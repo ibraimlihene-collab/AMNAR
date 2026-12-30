@@ -135,7 +135,26 @@ export class AmanarSoundEngine {
       this.initialized = true;
       this.applySettings(this.settings);
     } catch {
-      // Headless or restricted audio contexts safely no-op
+      // Transactional cleanup so partial AudioContext/nodes never leak on init failure
+      try {
+        this.droneOsc?.stop();
+        this.droneOsc?.disconnect();
+      } catch {
+        // ignore
+      }
+      if (this.ctx) {
+        void this.ctx.close().catch(() => {});
+      }
+      this.ctx = null;
+      this.masterGain = null;
+      this.sfxGain = null;
+      this.musicGain = null;
+      this.windFilter = null;
+      this.windGain = null;
+      this.droneOsc = null;
+      this.droneGain = null;
+      this.noiseBuffer = null;
+      this.initialized = false;
     }
   }
 

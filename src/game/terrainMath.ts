@@ -236,7 +236,8 @@ export function clampCameraAgainstWallBoxes(
   }
 
   if (!clipped) return { x: tx, z: tz, clipped: false };
-  const safeT = Math.max(0.22, bestT - 0.04);
+  const minSafeT = Math.min(bestT, 0.22);
+  const safeT = Math.min(bestT, Math.max(minSafeT, bestT - 0.04));
   return {
     x: ox + dx * safeT,
     z: oz + dz * safeT,

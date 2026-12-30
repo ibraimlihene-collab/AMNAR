@@ -76,7 +76,6 @@ import {
 } from './questSystem';
 import { CinematicDirector } from './cinematicDirector';
 import { sanitizeAmbienceInputs } from './soundEngine';
-import { WORLD_CLUES } from './puzzleLogic';
 
 test('terrain heightfield is continuous and classifies all 7 biomes accurately', () => {
   assert.equal(getBiomeAt(0, 34), 'village');
@@ -1093,4 +1092,67 @@ test('Cycle 9: stepWeatherState recovers from corrupted NaN duration', () => {
   assert.equal(Number.isFinite(next.duration), true);
   assert.ok(next.duration > 0);
   assert.equal(Number.isFinite(next.timer), true);
+});
+
+test('Cycle 10: clampCameraAgainstWallBoxes never overshoots a short ray starting inside a wall box', () => {
+  const boxes = [{ minX: -2, maxX: 2, minZ: -2, maxZ: 2, height: 4, active: true }];
+  const clamped = clampCameraAgainstWallBoxes(0, 0, 0.15, 0, boxes, 0.42);
+  assert.equal(clamped.clipped, true);
+  assert.ok(clamped.x >= 0 && clamped.x <= 0.15 + 1e-6);
+});
+
+test('Cycle 10: CinematicDirector.start sanitizes NaN/Infinity anchor coordinates', () => {
+  const director = new CinematicDirector();
+  director.start('intro_arrival', { x: Number.NaN, y: Number.POSITIVE_INFINITY, z: Number.NEGATIVE_INFINITY });
+  const frame = director.step(0.05);
+  assert.ok(frame !== null);
+  assert.ok(frame.camPos.every((v) => Number.isFinite(v)));
+  assert.ok(frame.lookAt.every((v) => Number.isFinite(v)));
+});
+
+test('Cycle 10: evaluateDynamicLighting sanitizes NaN timeOfDay and flash inputs', () => {
+  const sample = evaluateDynamicLighting({
+    timeOfDay: Number.NaN,
+    biome: 'village',
+    weatherCondition: 'clear',
+    indoorBlend: Number.NaN,
+    lightningFlash: Number.NaN,
+    pulseFlash: Number.POSITIVE_INFINITY,
+  });
+  assert.equal(Number.isFinite(sample.timeOfDay), true);
+  assert.equal(Number.isFinite(sample.keyIntensity), true);
+  assert.equal(Number.isFinite(sample.hemiIntensity), true);
+  assert.equal(Number.isFinite(sample.rimIntensity), true);
+  assert.ok(sample.keyColor.every((v) => Number.isFinite(v)));
+});
+
+test('Cycle 10: evaluateStreamingLod falls back cleanly when lodMult is NaN', () => {
+  const res = evaluateStreamingLod({
+    inFrustum: true,
+    dist: 18,
+    boundingRadius: 4,
+    nearDist: 35,
+    farDist: 75,
+    interiorDist: 30,
+    lodMult: Number.NaN,
+    prevLod: 0,
+    isPlayerInside: false,
+  });
+  assert.equal(res.lod, 0);
+  assert.equal(res.showDetail, true);
+});
+
+test('Cycle 10: canCraftRecipe and craftRecipe aggregate and consume across split inventory stacks', () => {
+  const splitInv = [
+    { id: 'atlas_thyme', name: 'زعتر الأطلس', category: 'resource' as const, quantity: 0, description: '' },
+    { id: 'atlas_thyme', name: 'زعتر الأطلس', category: 'resource' as const, quantity: 1, description: '' },
+    { id: 'atlas_thyme', name: 'زعتر الأطلس', category: 'resource' as const, quantity: 1, description: '' },
+  ];
+  assert.equal(canCraftRecipe(splitInv, 'craft_warm_tea'), true);
+  const { nextInventory, craftedName } = craftRecipe(splitInv, 'craft_warm_tea');
+  assert.ok(craftedName !== null);
+  const remainingThyme = nextInventory
+    .filter((i) => i.id === 'atlas_thyme')
+    .reduce((s, i) => s + i.quantity, 0);
+  assert.equal(remainingThyme, 1);
 });

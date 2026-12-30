@@ -139,10 +139,20 @@ export function evaluateDynamicLighting(params: {
   lightningFlash: number;
   pulseFlash: number;
 }): DynamicLightSample {
-  const { timeOfDay, biome, weatherCondition, indoorBlend, lightningFlash, pulseFlash } = params;
+  const {
+    timeOfDay: rawTimeOfDay,
+    biome,
+    weatherCondition,
+    indoorBlend: rawIndoorBlend,
+    lightningFlash: rawLightningFlash,
+    pulseFlash: rawPulseFlash,
+  } = params;
+  const timeOfDay = Number.isFinite(rawTimeOfDay) ? rawTimeOfDay : 12;
+  const lightningFlash = Number.isFinite(rawLightningFlash) ? clamp01(rawLightningFlash) : 0;
+  const pulseFlash = Number.isFinite(rawPulseFlash) ? clamp01(rawPulseFlash) : 0;
   const h = ((timeOfDay % 24) + 24) % 24;
   const isUnderground = biome === 'underground_caves' || biome === 'ancient_city';
-  const ib = clamp01(indoorBlend);
+  const ib = Number.isFinite(rawIndoorBlend) ? clamp01(rawIndoorBlend) : 0;
   const stormDim =
     weatherCondition === 'rain' ? 0.68 : weatherCondition === 'snow' ? 0.78 : weatherCondition === 'mist' ? 0.84 : 1.0;
 

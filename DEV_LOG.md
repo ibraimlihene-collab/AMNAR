@@ -229,3 +229,29 @@
 - [ ] تحصين `clampCameraAgainstWallBoxes` في `src/game/terrainMath.ts` لمنع تجاوز الهدف عند بدء الشعاع داخل صندوق جدار لمسافة أقصر من `0.22`.
 - [ ] تحصين `AmanarSoundEngine.unlock()` في `src/game/soundEngine.ts` لإغلاق وتنظيف `AudioContext` الجزئي عند حدوث خطأ أثناء التهيئة.
 - [ ] تحصين `buildCinematicSequence` في `src/game/cinematicDirector.ts` ضد إحداثيات الإرساء غير المنتهية (`NaN`/`Infinity`) مع اختبار وحدة.
+
+---
+
+## الدورة 10 — 2026-12-30 (23:47 UTC)
+
+### القفزة التطويرية الطموحة المُنفّذة (9 ملفات كود واختبارات + سجل التطوير)
+- **تحرير موارد شخصية أيور بالكامل (`src/game/entities3d.ts` + `src/game/engine.ts`):**
+  - إضافة دالة `dispose()` على واجهة `PlayerRig` لتحرير جميع المواد والهندسات والخامات المملوكة للشخصية (`leather`، `silverMat`، `lanternHaloMat`، `beamMat`/`beamGeo`، `pulseMat`/`pulseGeo` و`glbModel`) وإيقاف `AnimationMixer`، وربط استدعائها داخل `AmanarEngine.dispose()`.
+- **منع تجاوز الكاميرا للهدف في الأشعة القصيرة داخل الجدران (`src/game/terrainMath.ts`):**
+  - تقييد `safeT` داخل `clampCameraAgainstWallBoxes` بحيث لا يتجاوز أبداً `bestT` حتى عندما يبدأ الشعاع داخل صندوق جدار لمسافة أقصر من `0.22`.
+- **تنظيف تعاملي لمحرّك الصوتيات عند فشل التهيئة (`src/game/soundEngine.ts`):**
+  - ترقية كتلة `catch` في `AmanarSoundEngine.unlock()` لإيقاف وفصل العقد وإغلاق `AudioContext` الجزئي وإعادة تصفير المراجع حتى لا تتسرب موارد صوتية.
+- **تحصين الإخراج السينمائي والإضاءة الديناميكية وتدفق LOD ضد `NaN` (`src/game/cinematicDirector.ts` + `src/game/dynamicLighting.ts` + `src/game/streamingLod.ts`):**
+  - تنقية إحداثيات الإرساء (`x`, `y`, `z`) في `CinematicDirector.start`.
+  - تنقية `timeOfDay` و`indoorBlend` و`lightningFlash` و`pulseFlash` في `evaluateDynamicLighting`.
+  - تنقية `lodMult` والمسافات في `evaluateStreamingLod` للعودة إلى `1.0` بدل إخفاء التفاصيل القريبة.
+- **تجميع واستهلاك المكونات عبر الحزم المتعددة في التصنيع (`src/game/questSystem.ts`):**
+  - ترقية `canCraftRecipe` و`craftRecipe` لجمع كميات المكونات المتكررة عبر عدة خانات في الحقيبة واستهلاكها تدريجياً بدقة.
+- **إصلاح استيراد مكرر وتوسيع اختبارات الوحدة (`src/game/logic.test.ts`):**
+  - إزالة الاستيراد المكرر لـ `WORLD_CLUES` وإضافة 5 اختبارات حتمية جديدة (إجمالي **47/47 اختباراً ناجحاً**).
+
+### أولويات الدورة 11 (الساعة القادمة)
+- [ ] توسيع تحرير خامات `loadAyyurGlb` عند الرفض في `ayyurCharacter.ts` ليشمل `alphaMap` و`bumpMap` و`aoMap`.
+- [ ] إضافة حصر تركيز لوحة المفاتيح (`Tab` focus trap) وإعادة التركيز عند إغلاق النوافذ المودالية في `src/App.tsx`.
+- [ ] إضافة تباطؤ (Hysteresis) زمني أو هامشي لاستبعاد العناصر عند حافة مجال الرؤية في `StreamingLodController` لتقليل الوميض عند دوران الكاميرا السريع.
+- [ ] إضافة مسار تحرير لمواد رؤوس الشخصيات (`scleraMat` و`lipMat`) ومواد نوافذ القصبات (`winGlowMat`) في `entities3d.ts` و`worldBuilder.ts`.

@@ -38,11 +38,16 @@ export function evaluateStreamingLod(input: StreamingLodEvalInput): StreamingLod
     };
   }
 
-  const nearLimit = Math.max(12, input.nearDist * input.lodMult);
-  const farLimit = Math.max(nearLimit + 18, input.farDist * input.lodMult);
-  const interiorLimit = Math.max(10, input.interiorDist * input.lodMult);
+  const safeLodMult = Number.isFinite(input.lodMult) && input.lodMult > 0 ? input.lodMult : 1.0;
+  const safeNear = Number.isFinite(input.nearDist) ? input.nearDist : 32;
+  const safeFar = Number.isFinite(input.farDist) ? input.farDist : 72;
+  const safeInterior = Number.isFinite(input.interiorDist) ? input.interiorDist : 24;
+  const safeDist = Number.isFinite(input.dist) ? Math.max(0, input.dist) : 0;
+  const nearLimit = Math.max(12, safeNear * safeLodMult);
+  const farLimit = Math.max(nearLimit + 18, safeFar * safeLodMult);
+  const interiorLimit = Math.max(10, safeInterior * safeLodMult);
   const radius = Number.isFinite(input.boundingRadius) ? Math.max(0, input.boundingRadius!) : 0;
-  const surfaceDist = Math.max(0, input.dist - radius);
+  const surfaceDist = Math.max(0, safeDist - radius);
 
   if (!input.inFrustum) {
     // Behind or outside camera view: immediately drop full detail & interior props

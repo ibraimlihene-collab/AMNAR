@@ -34,6 +34,7 @@ export interface PlayerRig {
   squashY: number;
   slopePitch: number;
   gaitPhase: number;
+  dispose: () => void;
 }
 
 export interface NpcRig {
@@ -526,6 +527,36 @@ export function buildPlayerRig(
     squashY: 1,
     slopePitch: 0,
     gaitPhase: -1,
+    dispose: () => {
+      if (rig.mixer && rig.glbModel) {
+        rig.mixer.stopAllAction();
+        rig.mixer.uncacheRoot(rig.glbModel);
+      }
+      leather.dispose();
+      silverMat.dispose();
+      lanternHaloMat.dispose();
+      beamMat.dispose();
+      beamGeo.dispose();
+      pulseMat.dispose();
+      pulseGeo.dispose();
+      rig.glbModel?.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (mesh.isMesh) {
+          mesh.geometry?.dispose();
+          const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+          for (const m of mats) {
+            if (!m) continue;
+            const std = m as THREE.MeshStandardMaterial;
+            std.map?.dispose();
+            std.normalMap?.dispose();
+            std.roughnessMap?.dispose();
+            std.metalnessMap?.dispose();
+            std.emissiveMap?.dispose();
+            m.dispose();
+          }
+        }
+      });
+    },
   };
 
   // Load genuine sculpted & rigged GLB character asynchronously via GLTFLoader

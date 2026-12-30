@@ -389,7 +389,9 @@ export function canCraftRecipe(inventory: InventoryItem[], recipeId: string): bo
   const recipe = CRAFT_RECIPES.find((r) => r.id === recipeId);
   if (!recipe) return false;
   return recipe.ingredients.every((ing) => {
-    const held = inventory.find((i) => i.id === ing.itemId)?.quantity ?? 0;
+    const held = inventory
+      .filter((i) => i.id === ing.itemId)
+      .reduce((sum, i) => sum + Math.max(0, i.quantity), 0);
     return held >= ing.count;
   });
 }
@@ -405,9 +407,12 @@ export function craftRecipe(
 
   let next = inventory.map((item) => ({ ...item }));
   for (const ing of recipe.ingredients) {
-    const idx = next.findIndex((i) => i.id === ing.itemId);
-    if (idx >= 0) {
-      next[idx].quantity -= ing.count;
+    let remaining = ing.count;
+    for (let i = 0; i < next.length && remaining > 0; i++) {
+      if (next[i].id !== ing.itemId || next[i].quantity <= 0) continue;
+      const take = Math.min(next[i].quantity, remaining);
+      next[i].quantity -= take;
+      remaining -= take;
     }
   }
   next = next.filter((i) => i.quantity > 0 || i.category !== 'resource');

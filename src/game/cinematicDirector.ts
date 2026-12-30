@@ -142,7 +142,15 @@ export class CinematicDirector {
     anchor?: { x: number; y: number; z: number; title?: string; loreText?: string },
     onComplete?: () => void
   ): void {
-    const seq = buildCinematicSequence(id, anchor);
+    const safeAnchor = anchor
+      ? {
+          ...anchor,
+          x: Number.isFinite(anchor.x) ? anchor.x : 0,
+          y: Number.isFinite(anchor.y) ? anchor.y : 2,
+          z: Number.isFinite(anchor.z) ? anchor.z : 46,
+        }
+      : undefined;
+    const seq = buildCinematicSequence(id, safeAnchor);
     const totalDuration = seq.keyframes.reduce((acc, k) => acc + k.duration, 0);
     this.active = {
       id: seq.id,

@@ -2735,6 +2735,7 @@ export class AmanarEngine {
     this.resizeObserver?.disconnect();
     this.sound.dispose();
     this.footstepVfx.dispose();
+    this.playerRig?.dispose();
     this.world?.landmarks?.dispose();
     this.postProcessing?.dispose();
     this.materials.dispose();
