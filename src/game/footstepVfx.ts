@@ -1,0 +1,309 @@
+import * as THREE from 'three';
+import { FootstepSurface } from './soundEngine';
+
+interface PrintSlot {
+  mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
+  age: number;
+  maxAge: number;
+  baseOpacity: number;
+  active: boolean;
+}
+
+interface PuffSlot {
+  sprite: THREE.Sprite;
+  mat: THREE.SpriteMaterial;
+  vx: number;
+  vy: number;
+  vz: number;
+  age: number;
+  maxAge: number;
+  startScale: number;
+  endScale: number;
+  baseOpacity: number;
+  active: boolean;
+}
+
+const _upVec = new THREE.Vector3(0, 1, 0);
+const _normVec = new THREE.Vector3();
+const _alignQuat = new THREE.Quaternion();
+const _yawQuat = new THREE.Quaternion();
+
+function createBootPrintTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, 64, 128);
+    // Lugged mountain boot sole silhouette (forefoot pad + waist + heel block)
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+    // Forefoot tread pad
+    ctx.beginPath();
+    ctx.ellipse(32, 38, 18, 28, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Heel tread block
+    ctx.beginPath();
+    ctx.ellipse(32, 96, 15, 19, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Subtle arch bridge
+    ctx.fillRect(22, 58, 20, 22);
+
+    // Cut subtle boot lug grooves across sole for crisp close-up detail
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+    for (let y = 20; y <= 54; y += 9) {
+      ctx.fillRect(14, y, 36, 3);
+    }
+    ctx.fillRect(16, 86, 32, 3);
+    ctx.fillRect(16, 98, 32, 3);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createDustPuffTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const grad = ctx.createRadialGradient(32, 32, 3, 32, 32, 30);
+    grad.addColorStop(0, 'rgba(255, 255, 255, 0.92)');
+    grad.addColorStop(0.45, 'rgba(255, 255, 255, 0.46)');
+    grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 64, 64);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Zero-GC pooled 3D footstep VFX system:
+ * - Spawns terrain-aligned mountain-boot footprints on snow, dirt, and damp earth
+ * - Emits subtle surface-matched dust puffs, snow powder kicks, and water splashes under each heel strike
+ */
+export class FootstepVfxSystem {
+  public readonly group = new THREE.Group();
+  private readonly printGeo: THREE.PlaneGeometry;
+  private readonly printTex: THREE.CanvasTexture;
+  private readonly puffTex: THREE.CanvasTexture;
+  private readonly prints: PrintSlot[] = [];
+  private readonly puffs: PuffSlot[] = [];
+  private printCursor = 0;
+  private puffCursor = 0;
+
+  constructor(printPoolSize = 30, puffPoolSize = 40) {
+    this.group.name = 'Amanar_FootstepVfx';
+    this.printTex = createBootPrintTexture();
+    this.puffTex = createDustPuffTexture();
+    this.printGeo = new THREE.PlaneGeometry(0.18, 0.34);
+    this.printGeo.rotateX(-Math.PI / 2);
+
+    for (let i = 0; i < printPoolSize; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        map: this.printTex,
+        color: 0x2a2118,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      });
+      const mesh = new THREE.Mesh(this.printGeo, mat);
+      mesh.visible = false;
+      mesh.renderOrder = 2;
+      this.group.add(mesh);
+      this.prints.push({
+        mesh,
+        mat,
+        age: 0,
+        maxAge: 6,
+        baseOpacity: 0.45,
+        active: false,
+      });
+    }
+
+    for (let i = 0; i < puffPoolSize; i++) {
+      const mat = new THREE.SpriteMaterial({
+        map: this.puffTex,
+        color: 0xc2b29b,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      });
+      const sprite = new THREE.Sprite(mat);
+      sprite.visible = false;
+      this.group.add(sprite);
+      this.puffs.push({
+        sprite,
+        mat,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        age: 0,
+        maxAge: 0.6,
+        startScale: 0.25,
+        endScale: 0.7,
+        baseOpacity: 0.35,
+        active: false,
+      });
+    }
+  }
+
+  public emitStep(
+    x: number,
+    y: number,
+    z: number,
+    yaw: number,
+    surface: FootstepSurface,
+    footSide: -1 | 1,
+    intensity = 1.0,
+    normal?: { nx: number; ny: number; nz: number }
+  ) {
+    // 1. Spawn terrain-aligned boot print on deformable ground (snow, dirt, dusty stone)
+    if (surface === 'snow' || surface === 'dirt' || surface === 'stone') {
+      const slot = this.prints[this.printCursor];
+      this.printCursor = (this.printCursor + 1) % this.prints.length;
+
+      slot.active = true;
+      slot.age = 0;
+      slot.maxAge = surface === 'snow' ? 11.0 : surface === 'dirt' ? 7.0 : 3.8;
+      slot.baseOpacity =
+        surface === 'snow'
+          ? Math.min(0.74, 0.58 * intensity)
+          : surface === 'dirt'
+            ? Math.min(0.54, 0.4 * intensity)
+            : Math.min(0.28, 0.2 * intensity);
+
+      slot.mat.color.setHex(
+        surface === 'snow' ? 0x4b6482 : surface === 'dirt' ? 0x2f2115 : 0x282420
+      );
+      slot.mat.opacity = slot.baseOpacity;
+
+      slot.mesh.position.set(x, y + 0.032, z);
+      slot.mesh.scale.set(footSide < 0 ? 1.12 : -1.12, 1, 1.12);
+
+      if (normal) {
+        _normVec.set(normal.nx, normal.ny, normal.nz).normalize();
+        _alignQuat.setFromUnitVectors(_upVec, _normVec);
+      } else {
+        _alignQuat.identity();
+      }
+      _yawQuat.setFromAxisAngle(_upVec, yaw);
+      slot.mesh.quaternion.copy(_alignQuat).multiply(_yawQuat);
+      slot.mesh.visible = true;
+    }
+
+    // 2. Spawn subtle dust / snow powder / water spray puffs around boot heel
+    const puffCount = surface === 'water' ? 3 : intensity > 1.0 ? 2 : 2;
+    const puffColor =
+      surface === 'snow'
+        ? 0xe8f2fc
+        : surface === 'water'
+          ? 0x9ce3ea
+          : surface === 'cave'
+            ? 0x707884
+            : surface === 'wood'
+              ? 0xa38b6d
+              : 0xc2ab88;
+
+    for (let i = 0; i < puffCount; i++) {
+      const puff = this.puffs[this.puffCursor];
+      this.puffCursor = (this.puffCursor + 1) % this.puffs.length;
+
+      const angle = yaw + Math.PI + (Math.random() - 0.5) * 1.6;
+      const spread = (0.35 + Math.random() * 0.55) * Math.min(1.4, intensity);
+      puff.active = true;
+      puff.age = 0;
+      puff.maxAge = surface === 'water' ? 0.56 : 0.72 + Math.random() * 0.25;
+      puff.vx = Math.sin(angle) * spread;
+      puff.vz = Math.cos(angle) * spread;
+      puff.vy = surface === 'water' ? 0.95 + Math.random() * 0.5 : 0.45 + Math.random() * 0.35 * intensity;
+      puff.startScale = (0.2 + Math.random() * 0.08) * Math.min(1.3, intensity);
+      puff.endScale = (surface === 'snow' ? 0.84 : 0.74) * Math.min(1.35, intensity);
+      puff.baseOpacity =
+        surface === 'snow'
+          ? Math.min(0.56, 0.4 * intensity)
+          : surface === 'water'
+            ? Math.min(0.58, 0.44 * intensity)
+            : Math.min(0.44, 0.32 * intensity);
+
+      puff.mat.color.setHex(puffColor);
+      puff.mat.opacity = puff.baseOpacity;
+      puff.sprite.position.set(
+        x + (Math.random() - 0.5) * 0.08,
+        y + 0.07,
+        z + (Math.random() - 0.5) * 0.08
+      );
+      puff.sprite.scale.setScalar(puff.startScale);
+      puff.sprite.visible = true;
+    }
+  }
+
+  public emitLanding(
+    x: number,
+    y: number,
+    z: number,
+    yaw: number,
+    surface: FootstepSurface,
+    normal?: { nx: number; ny: number; nz: number }
+  ) {
+    const rightX = Math.cos(yaw);
+    const rightZ = -Math.sin(yaw);
+    this.emitStep(x - rightX * 0.14, y, z - rightZ * 0.14, yaw, surface, -1, 1.35, normal);
+    this.emitStep(x + rightX * 0.14, y, z + rightZ * 0.14, yaw, surface, 1, 1.35, normal);
+  }
+
+  public update(dt: number) {
+    for (let i = 0; i < this.prints.length; i++) {
+      const p = this.prints[i];
+      if (!p.active) continue;
+      p.age += dt;
+      if (p.age >= p.maxAge) {
+        p.active = false;
+        p.mesh.visible = false;
+      } else {
+        const lifeT = p.age / p.maxAge;
+        // Hold crisp footprint for first 55% of lifetime then fade smoothly
+        const fade = lifeT < 0.55 ? 1 : 1 - (lifeT - 0.55) / 0.45;
+        p.mat.opacity = p.baseOpacity * fade;
+      }
+    }
+
+    for (let i = 0; i < this.puffs.length; i++) {
+      const pf = this.puffs[i];
+      if (!pf.active) continue;
+      pf.age += dt;
+      if (pf.age >= pf.maxAge) {
+        pf.active = false;
+        pf.sprite.visible = false;
+      } else {
+        const t = pf.age / pf.maxAge;
+        pf.sprite.position.x += pf.vx * dt;
+        pf.sprite.position.y += pf.vy * dt;
+        pf.sprite.position.z += pf.vz * dt;
+        pf.vx *= Math.exp(-3.2 * dt);
+        pf.vz *= Math.exp(-3.2 * dt);
+        pf.vy = Math.max(-0.4, pf.vy - 1.45 * dt);
+
+        const scale = pf.startScale + (pf.endScale - pf.startScale) * (1 - (1 - t) * (1 - t));
+        pf.sprite.scale.setScalar(scale);
+        pf.mat.opacity = pf.baseOpacity * (1 - t) * (1 - t * 0.4);
+      }
+    }
+  }
+
+  public dispose() {
+    this.printGeo.dispose();
+    this.printTex.dispose();
+    this.puffTex.dispose();
+    this.prints.forEach((p) => p.mat.dispose());
+    this.puffs.forEach((p) => p.mat.dispose());
+  }
+}

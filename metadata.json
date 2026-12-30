@@ -1,0 +1,6 @@
+{
+  "name": "AMANAR",
+  "description": "3D survival horror and exploration set across an interconnected Middle Atlas mountain world with abandoned Amazigh villages, cedar forests, caves, and an ancient subterranean city.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

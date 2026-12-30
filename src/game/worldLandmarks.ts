@@ -1,0 +1,626 @@
+import * as THREE from 'three';
+import {
+  ColliderCircle,
+  groundHeightAt,
+} from './terrainMath';
+import { WorldMaterialLibrary, createGlyphPlaqueTexture } from './materials';
+import {
+  ClimbLedge,
+  SECRET_SHRINES,
+  SUPPLY_CHESTS,
+  TRAIL_BRAZIERS,
+  WORLD_CLIMB_LEDGES,
+} from './questSystem';
+import { ShrineId } from './types';
+import { WorldInteractable, WorldLightAnchor } from './worldBuilder';
+
+export interface ShrineVisual {
+  id: ShrineId;
+  orb: THREE.Mesh;
+  flame: THREE.Group;
+  halo: THREE.Sprite;
+  activated: boolean;
+}
+
+export interface BrazierVisual {
+  id: string;
+  flame: THREE.Group;
+  lightAnchorIndex: number;
+  lit: boolean;
+  x: number;
+  z: number;
+}
+
+export interface ChestVisual {
+  id: string;
+  lidPivot: THREE.Group;
+  glint: THREE.Mesh;
+  opened: boolean;
+  openProgress: number;
+}
+
+export interface ClimbPlatform {
+  id: string;
+  x: number;
+  z: number;
+  radius: number;
+  topY: number;
+}
+
+export interface WorldLandmarksResult {
+  shrines: Map<ShrineId, ShrineVisual>;
+  braziers: Map<string, BrazierVisual>;
+  chests: Map<string, ChestVisual>;
+  climbLedges: ClimbLedge[];
+  climbPlatforms: ClimbPlatform[];
+  windBanners: THREE.Mesh[];
+  starField: THREE.Points;
+  auroraVeil: THREE.Mesh;
+}
+
+export function buildWorldLandmarks(
+  group: THREE.Group,
+  mats: WorldMaterialLibrary,
+  collidersCircle: ColliderCircle[],
+  interactables: WorldInteractable[],
+  lightAnchors: WorldLightAnchor[],
+  buildVolumetricFlame: (mats: WorldMaterialLibrary, scale?: number) => THREE.Group
+): WorldLandmarksResult {
+  const shrines = new Map<ShrineId, ShrineVisual>();
+  const braziers = new Map<string, BrazierVisual>();
+  const chests = new Map<string, ChestVisual>();
+  const climbPlatforms: ClimbPlatform[] = [];
+  const windBanners: THREE.Mesh[] = [];
+
+  // Resolved climb ledges with exact terrain-relative topY
+  const climbLedges: ClimbLedge[] = WORLD_CLIMB_LEDGES.map((l) => {
+    const baseY = groundHeightAt(l.baseX, l.baseZ);
+    const topGroundY = groundHeightAt(l.topX, l.topZ);
+    const topY = Math.max(baseY + l.platformHeight, topGroundY + l.platformHeight * 0.65);
+    return { ...l, topY };
+  });
+
+  // =========================================================================
+  // 1. CLIMBABLE STONE TERRACES & HANDHOLD MARKERS
+  // =========================================================================
+  const chalkMat = new THREE.MeshStandardMaterial({
+    color: 0xe6d8be,
+    emissive: 0xc29852,
+    emissiveIntensity: 0.35,
+    roughness: 0.85,
+  });
+
+  climbLedges.forEach((ledge) => {
+    const topGround = groundHeightAt(ledge.topX, ledge.topZ);
+    const deckH = Math.max(1.2, ledge.topY - topGround + 0.8);
+    const platRadius = ledge.id === 'ledge_village_terrace' ? 3.2 : 3.8;
+
+    const platGroup = new THREE.Group();
+    platGroup.position.set(ledge.topX, ledge.topY - deckH * 0.5, ledge.topZ);
+
+    // Sculpted octagonal stone terrace platform
+    const masonry = new THREE.Mesh(
+      new THREE.CylinderGeometry(platRadius, platRadius + 0.45, deckH, 8),
+      mats.ancientStone
+    );
+    masonry.castShadow = true;
+    masonry.receiveShadow = true;
+    platGroup.add(masonry);
+
+    // Carved coping rim around top edge
+    const rim = new THREE.Mesh(
+      new THREE.CylinderGeometry(platRadius + 0.14, platRadius + 0.1, 0.22, 8),
+      mats.masonry
+    );
+    rim.position.y = deckH * 0.5 - 0.08;
+    rim.receiveShadow = true;
+    platGroup.add(rim);
+    group.add(platGroup);
+
+    // Subtle climbable handhold rungs / chalked stone ledges on the climb approach face
+    const dirX = ledge.baseX - ledge.topX;
+    const dirZ = ledge.baseZ - ledge.topZ;
+    const len = Math.hypot(dirX, dirZ) || 1;
+    const nx = dirX / len;
+    const nz = dirZ / len;
+    const faceYaw = Math.atan2(nx, nz);
+
+    // Weathered Atlas cedar climbing cleats anchored by wrought-iron/bronze pitons
+    const baseY = groundHeightAt(ledge.baseX, ledge.baseZ);
+    const cleatTrimMat = new THREE.MeshStandardMaterial({
+      color: 0xb9aa92,
+      roughness: 0.92,
+      metalness: 0.04,
+    });
+    for (let step = 0; step < 4; step++) {
+      const t = (step + 0.5) / 4;
+      const rungY = baseY + (ledge.topY - baseY) * t;
+      const cleatGroup = new THREE.Group();
+      cleatGroup.position.set(
+        ledge.topX + nx * (platRadius + 0.04),
+        rungY,
+        ledge.topZ + nz * (platRadius + 0.04)
+      );
+      cleatGroup.rotation.y = faceYaw;
+
+      const timber = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.09, 0.17), mats.cedarWood);
+      timber.castShadow = true;
+      timber.receiveShadow = true;
+      cleatGroup.add(timber);
+
+      // Subtle weathered chalk grip strip on top edge only
+      const grip = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.02, 0.06), cleatTrimMat);
+      grip.position.set(0, 0.052, 0.04);
+      cleatGroup.add(grip);
+
+      // Twin bronze piton brackets anchoring cleat to masonry
+      for (const sx of [-0.28, 0.28]) {
+        const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.13, 0.2), mats.bronze);
+        bracket.position.set(sx, 0, -0.01);
+        cleatGroup.add(bracket);
+      }
+
+      group.add(cleatGroup);
+    }
+
+    climbPlatforms.push({
+      id: ledge.id,
+      x: ledge.topX,
+      z: ledge.topZ,
+      radius: platRadius + 0.35,
+      topY: ledge.topY,
+    });
+  });
+
+  // =========================================================================
+  // 2. THREE SECRET ANCIENT AMAZIGH SHRINES (Carved Obelisks + Archways)
+  // =========================================================================
+  const shrineGlyphChars = ['ⴰ', 'ⵎ', 'ⵔ'];
+  SECRET_SHRINES.forEach((shrine, idx) => {
+    const plat = climbPlatforms.find(
+      (p) => Math.hypot(p.x - shrine.x, p.z - shrine.z) < 4.5
+    );
+    const sy = plat ? plat.topY : groundHeightAt(shrine.x, shrine.z);
+    const sg = new THREE.Group();
+    sg.position.set(shrine.x, sy, shrine.z);
+
+    // Stepped circular altar plinth
+    const basePlinth = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.55, 1.85, 0.42, 8),
+      mats.ancientStone
+    );
+    basePlinth.position.y = 0.21;
+    basePlinth.castShadow = true;
+    basePlinth.receiveShadow = true;
+    sg.add(basePlinth);
+
+    // Twin Amazigh carved stone pillars + lintel archway behind the altar
+    for (const side of [-1, 1]) {
+      const pillar = new THREE.Mesh(
+        new THREE.BoxGeometry(0.46, 3.3, 0.46),
+        mats.ancientStone
+      );
+      pillar.position.set(side * 1.45, 1.65, -0.95);
+      pillar.castShadow = true;
+      pillar.receiveShadow = true;
+      sg.add(pillar);
+
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.24, 0.62), mats.bronze);
+      cap.position.set(side * 1.45, 3.35, -0.95);
+      sg.add(cap);
+    }
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(3.7, 0.42, 0.56), mats.ancientStone);
+    lintel.position.set(0, 3.6, -0.95);
+    lintel.castShadow = true;
+    sg.add(lintel);
+
+    // Tifinagh plaque mounted on archway center
+    const plaqueTex = createGlyphPlaqueTexture(shrineGlyphChars[idx % shrineGlyphChars.length]);
+    const plaqueMat = new THREE.MeshStandardMaterial({
+      map: plaqueTex,
+      roughness: 0.42,
+      metalness: 0.55,
+      emissive: 0x3b2610,
+      emissiveIntensity: 0.65,
+    });
+    const plaque = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.76), plaqueMat);
+    plaque.position.set(0, 3.6, -0.65);
+    sg.add(plaque);
+
+    // Central bronze offering bowl + floating crystal orb + dormant volumetric flame
+    const bowl = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.56, 0.34, 0.52, 8),
+      mats.bronze
+    );
+    bowl.position.y = 0.68;
+    bowl.castShadow = true;
+    sg.add(bowl);
+
+    const orbMat = mats.glowCyan.clone();
+    orbMat.emissiveIntensity = 1.2;
+    const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), orbMat);
+    orb.position.y = 1.48;
+    sg.add(orb);
+
+    const flame = buildVolumetricFlame(mats, 0.85);
+    flame.position.y = 0.92;
+    flame.visible = false;
+    sg.add(flame);
+
+    const halo = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: mats.warmGlowTex,
+        color: 0x76e0ff,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        opacity: 0.52,
+      })
+    );
+    halo.position.y = 1.48;
+    halo.scale.set(1.6, 1.6, 1);
+    sg.add(halo);
+
+    group.add(sg);
+
+    // Solid shrine altar plinth & twin archway pillars (prevent walking through sacred masonry)
+    collidersCircle.push(
+      { id: `col_shrine_altar_${shrine.id}`, x: shrine.x, z: shrine.z, radius: 1.45 },
+      { id: `col_shrine_pil_l_${shrine.id}`, x: shrine.x - 1.45, z: shrine.z - 0.95, radius: 0.42 },
+      { id: `col_shrine_pil_r_${shrine.id}`, x: shrine.x + 1.45, z: shrine.z - 0.95, radius: 0.42 }
+    );
+
+    shrines.set(shrine.id, {
+      id: shrine.id,
+      orb,
+      flame,
+      halo,
+      activated: false,
+    });
+
+    interactables.push({
+      id: `interact_${shrine.id}`,
+      x: shrine.x,
+      y: sy + 1.4,
+      z: shrine.z,
+      radius: 3.6,
+      kind: 'shrine',
+      label: `إيقاظ مزار: ${shrine.name}`,
+      sublabel: shrine.tifinagh,
+      mesh: sg,
+    });
+  });
+
+  // =========================================================================
+  // 3. FIVE INTERACTIVE TRAIL BRAZIERS (Ignite for permanent warmth & light)
+  // =========================================================================
+  TRAIL_BRAZIERS.forEach((b) => {
+    const by = groundHeightAt(b.x, b.z);
+    const bg = new THREE.Group();
+    bg.position.set(b.x, by, b.z);
+
+    // Carved octagonal stone pedestal + wrought-iron fire bowl
+    const ped = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.42, 0.56, 0.86, 8),
+      mats.ancientStone
+    );
+    ped.position.y = 0.43;
+    ped.castShadow = true;
+    ped.receiveShadow = true;
+
+    const bowl = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.62, 0.32, 0.4, 8),
+      mats.wroughtIron
+    );
+    bowl.position.y = 1.02;
+    bowl.castShadow = true;
+
+    const coals = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.5, 0.46, 0.14, 8),
+      mats.caveRock
+    );
+    coals.position.y = 1.18;
+
+    const flame = buildVolumetricFlame(mats, 0.92);
+    flame.position.y = 1.24;
+    flame.visible = false;
+
+    bg.add(ped, bowl, coals, flame);
+    group.add(bg);
+    collidersCircle.push({ id: `col_${b.id}`, x: b.x, z: b.z, radius: 0.62 });
+
+    // Pre-register dormant light anchor (intensity 0 until player ignites it!)
+    const lightAnchorIndex = lightAnchors.length;
+    lightAnchors.push({
+      x: b.x,
+      y: by + 2.0,
+      z: b.z,
+      color: 0xff9a38,
+      baseIntensity: 0,
+      distance: 22,
+      decay: 1.45,
+      flickerAmp: 1.3,
+    });
+
+    braziers.set(b.id, {
+      id: b.id,
+      flame,
+      lightAnchorIndex,
+      lit: false,
+      x: b.x,
+      z: b.z,
+    });
+
+    interactables.push({
+      id: b.id,
+      x: b.x,
+      y: by + 1.2,
+      z: b.z,
+      radius: 3.3,
+      kind: 'brazier',
+      label: `إشعال ${b.name}`,
+      sublabel: 'مهمة جانبية · درب المواقد',
+      mesh: bg,
+    });
+  });
+
+  // =========================================================================
+  // 4. FOUR INTERACTIVE HINGED SUPPLY CHESTS (Lid physically swings open!)
+  // =========================================================================
+  SUPPLY_CHESTS.forEach((chest) => {
+    const plat = climbPlatforms.find(
+      (p) => Math.hypot(p.x - chest.x, p.z - chest.z) < 4.0
+    );
+    const cy = plat ? plat.topY : groundHeightAt(chest.x, chest.z);
+    const cg = new THREE.Group();
+    cg.position.set(chest.x, cy, chest.z);
+
+    // Chest base box + bronze corner bands
+    const baseBox = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.46, 0.58), mats.cedarWood);
+    baseBox.position.y = 0.23;
+    baseBox.castShadow = true;
+    baseBox.receiveShadow = true;
+    cg.add(baseBox);
+
+    for (const sx of [-0.42, 0.42]) {
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.48, 0.61), mats.bronze);
+      band.position.set(sx, 0.24, 0);
+      cg.add(band);
+    }
+
+    // Hinged lid pivot at rear top edge
+    const lidPivot = new THREE.Group();
+    lidPivot.position.set(0, 0.46, -0.29);
+    const lid = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.16, 0.6), mats.cedarWood);
+    lid.position.set(0, 0.08, 0.29);
+    lid.castShadow = true;
+    const clasp = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.18, 0.06), mats.bronze);
+    clasp.position.set(0, 0.02, 0.6);
+    lidPivot.add(lid, clasp);
+    cg.add(lidPivot);
+
+    const glint = new THREE.Mesh(new THREE.OctahedronGeometry(0.13, 0), mats.glowAmber);
+    glint.position.set(0, 0.96, 0);
+    cg.add(glint);
+
+    group.add(cg);
+    collidersCircle.push({ id: `col_${chest.id}`, x: chest.x, z: chest.z, radius: 0.58 });
+
+    chests.set(chest.id, {
+      id: chest.id,
+      lidPivot,
+      glint,
+      opened: false,
+      openProgress: 0,
+    });
+
+    interactables.push({
+      id: chest.id,
+      x: chest.x,
+      y: cy + 0.7,
+      z: chest.z,
+      radius: 3.1,
+      kind: 'chest',
+      label: `فتح: ${chest.name}`,
+      sublabel: 'إمدادات ومكونات تصنيع',
+      mesh: cg,
+    });
+  });
+
+  // =========================================================================
+  // 5. AMAZIGH WOVEN TRAIL BANNERS & TIFINAGH STONE WAYSTONES
+  // =========================================================================
+  const bannerMat = new THREE.MeshStandardMaterial({
+    color: 0x8f2e24,
+    roughness: 0.88,
+    metalness: 0.04,
+    side: THREE.DoubleSide,
+  });
+  const bannerGoldMat = new THREE.MeshStandardMaterial({
+    color: 0xc99a54,
+    roughness: 0.78,
+    side: THREE.DoubleSide,
+  });
+
+  const bannerSpots: [number, number, number][] = [
+    [-8, 25, 0.3],
+    [8, 25, -0.3],
+    [-26, 20, 0.8],
+    [24, 20, -0.7],
+    [-34, -18, 0.4],
+    [34, -18, -0.5],
+    [-5, -15, 0.0],
+    [5, -15, 0.0],
+  ];
+
+  bannerSpots.forEach(([bx, bz, rotY], idx) => {
+    const by = groundHeightAt(bx, bz);
+    const bg = new THREE.Group();
+    bg.position.set(bx, by, bz);
+    bg.rotation.y = rotY;
+
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 3.8, 7), mats.cedarWood);
+    pole.position.y = 1.9;
+    pole.castShadow = true;
+
+    const crossBar = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.9, 6), mats.cedarWood);
+    crossBar.rotation.z = Math.PI / 2;
+    crossBar.position.set(0.4, 3.55, 0);
+
+    const clothGeo = new THREE.PlaneGeometry(0.72, 1.55, 2, 5);
+    clothGeo.translate(0, -0.77, 0);
+    const cloth = new THREE.Mesh(clothGeo, idx % 2 === 0 ? bannerMat : bannerGoldMat);
+    cloth.position.set(0.42, 3.52, 0);
+    cloth.userData.phase = idx * 1.13;
+    windBanners.push(cloth);
+
+    bg.add(pole, crossBar, cloth);
+    group.add(bg);
+    collidersCircle.push({ id: `col_banner_${idx}`, x: bx, z: bz, radius: 0.26 });
+  });
+
+  // Stone trail waystones guiding players naturally along mountain roads
+  const waystoneSpots: [number, number][] = [
+    [-18, 22],
+    [-30, 14],
+    [18, 22],
+    [32, 14],
+    [-16, -6],
+    [-30, -20],
+    [18, -8],
+    [30, -20],
+  ];
+  waystoneSpots.forEach(([wx, wz], i) => {
+    const wy = groundHeightAt(wx, wz);
+    const wg = new THREE.Group();
+    wg.position.set(wx, wy, wz);
+    wg.rotation.y = i * 0.9;
+    const s1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.55, 0), mats.rock);
+    s1.scale.set(1.1, 0.65, 1.0);
+    s1.position.y = 0.25;
+    const s2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.38, 0), mats.ancientStone);
+    s2.position.y = 0.72;
+    const s3 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.22, 0), mats.rock);
+    s3.position.y = 1.1;
+    wg.add(s1, s2, s3);
+    group.add(wg);
+    collidersCircle.push({ id: `col_waystone_${i}`, x: wx, z: wz, radius: 0.62 });
+  });
+
+  // =========================================================================
+  // 6. ENVIRONMENTAL STORYTELLING VIGNETTE: ABANDONED EXPEDITION CAMP
+  // =========================================================================
+  const campX = -52;
+  const campZ = 24;
+  const campY = groundHeightAt(campX, campZ);
+  const campGroup = new THREE.Group();
+  campGroup.position.set(campX, campY, campZ);
+  campGroup.rotation.y = 0.6;
+
+  // Weathered canvas A-frame mountain expedition tent
+  const tentMat = new THREE.MeshStandardMaterial({
+    color: 0x6b5c49,
+    roughness: 0.94,
+    side: THREE.DoubleSide,
+  });
+  const tentGeo = new THREE.ConeGeometry(1.75, 2.0, 4);
+  tentGeo.rotateY(Math.PI / 4);
+  const tent = new THREE.Mesh(tentGeo, tentMat);
+  tent.scale.set(1.2, 1.0, 1.55);
+  tent.position.set(-1.5, 1.0, -0.8);
+  tent.castShadow = true;
+  tent.receiveShadow = true;
+  campGroup.add(tent);
+
+  // Cold stone campfire ring in front of tent
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2;
+    const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.18, 0), mats.rock);
+    stone.position.set(Math.cos(a) * 0.65, 0.1, Math.sin(a) * 0.65);
+    campGroup.add(stone);
+  }
+  group.add(campGroup);
+  // Solid collider at exact world-rotated tent footprint + campfire ring
+  const campCos = Math.cos(0.6);
+  const campSin = Math.sin(0.6);
+  const tentWorldX = campX + -1.5 * campCos + -0.8 * campSin;
+  const tentWorldZ = campZ - -1.5 * campSin + -0.8 * campCos;
+  collidersCircle.push(
+    { id: 'col_abandoned_camp_tent', x: tentWorldX, z: tentWorldZ, radius: 1.85 },
+    { id: 'col_abandoned_camp_ring', x: campX, z: campZ, radius: 0.72 }
+  );
+
+  // =========================================================================
+  // 7. MIDDLE ATLAS NIGHT STARFIELD & SUBTLE ALPINE AURORA VEIL
+  // =========================================================================
+  const starCount = 420;
+  const starPos = new Float32Array(starCount * 3);
+  for (let i = 0; i < starCount; i++) {
+    const theta = ((i * 2.399963) % (Math.PI * 2));
+    const phi = Math.acos(0.18 + ((i * 0.618033) % 1) * 0.8); // Upper hemisphere
+    const r = 182;
+    starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+    starPos[i * 3 + 1] = r * Math.cos(phi);
+    starPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+  }
+  const starGeo = new THREE.BufferGeometry();
+  starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+  const starMat = new THREE.PointsMaterial({
+    color: 0xe6f0ff,
+    size: 1.35,
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false,
+    fog: false,
+  });
+  const starField = new THREE.Points(starGeo, starMat);
+  group.add(starField);
+
+  // Subtle translucent emerald-amber aurora ribbon arched above northern snow peaks
+  const auroraGeo = new THREE.CylinderGeometry(135, 148, 28, 32, 1, true, Math.PI * 0.68, Math.PI * 0.64);
+  const auroraMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    fog: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uTime: { value: 0 },
+      uOpacity: { value: 0.22 },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform float uOpacity;
+      varying vec2 vUv;
+      void main() {
+        float wave = sin(vUv.x * 16.0 + uTime * 0.35) * 0.5 + 0.5;
+        float shimmer = sin(vUv.x * 31.0 - uTime * 0.55) * 0.5 + 0.5;
+        float edgeX = smoothstep(0.0, 0.22, vUv.x) * (1.0 - smoothstep(0.78, 1.0, vUv.x));
+        float edgeY = smoothstep(0.0, 0.35, vUv.y) * (1.0 - smoothstep(0.58, 1.0, vUv.y));
+        vec3 col = mix(vec3(0.24, 0.78, 0.72), vec3(0.95, 0.72, 0.38), shimmer * 0.45);
+        gl_FragColor = vec4(col, edgeX * edgeY * (0.45 + 0.55 * wave) * uOpacity);
+      }
+    `,
+  });
+  const auroraVeil = new THREE.Mesh(auroraGeo, auroraMat);
+  auroraVeil.position.set(0, 62, 0);
+  group.add(auroraVeil);
+
+  return {
+    shrines,
+    braziers,
+    chests,
+    climbLedges,
+    climbPlatforms,
+    windBanners,
+    starField,
+    auroraVeil,
+  };
+}

@@ -1,0 +1,605 @@
+import { BiomeId, GameSettings } from './types';
+
+export type FootstepSurface = 'dirt' | 'snow' | 'stone' | 'wood' | 'water' | 'cave';
+
+/**
+ * Procedural Web Audio API sound & Middle Atlas music engine for AMANAR.
+ * Generates layered alpine wind, cave resonance, Outar (lute) pentatonic phrases,
+ * Bendir frame-drum pulses, breathy Ney flute wisps, horror dread heartbeats,
+ * surface-aware footsteps, and physical interaction Foley with zero external assets.
+ */
+export class AmanarSoundEngine {
+  private ctx: AudioContext | null = null;
+  private masterGain: GainNode | null = null;
+  private sfxGain: GainNode | null = null;
+  private musicGain: GainNode | null = null;
+  private noiseBuffer: AudioBuffer | null = null;
+  private windFilter: BiquadFilterNode | null = null;
+  private windGain: GainNode | null = null;
+  private droneOsc: OscillatorNode | null = null;
+  private droneGain: GainNode | null = null;
+  private initialized = false;
+  private settings: GameSettings = {
+    graphicsQuality: 'medium',
+    lightingCycle: 'dynamic',
+    masterVolume: 0.75,
+    musicVolume: 0.55,
+    sfxVolume: 0.8,
+    mouseSensitivity: 1.0,
+    invertY: false,
+    muted: false,
+  };
+  private motifTimer = 3.5;
+  private bendirTimer = 6.0;
+  private neyTimer = 11.0;
+  private heartbeatTimer = 0.8;
+
+  public unlock() {
+    if (this.initialized) {
+      if (this.ctx && this.ctx.state === 'suspended') {
+        void this.ctx.resume();
+      }
+      return;
+    }
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      this.ctx = ctx;
+
+      const master = ctx.createGain();
+      master.connect(ctx.destination);
+      this.masterGain = master;
+
+      const sfx = ctx.createGain();
+      sfx.connect(master);
+      this.sfxGain = sfx;
+
+      const music = ctx.createGain();
+      music.connect(master);
+      this.musicGain = music;
+
+      // Shared white-noise buffer for wind, surface footsteps, whispers, fire crackles
+      const bufSize = ctx.sampleRate * 2;
+      const noiseBuf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+      const data = noiseBuf.getChannelData(0);
+      for (let i = 0; i < bufSize; i++) {
+        data[i] = Math.random() * 2 - 1;
+      }
+      this.noiseBuffer = noiseBuf;
+
+      // Continuous alpine wind noise bed
+      const noise = ctx.createBufferSource();
+      noise.buffer = noiseBuf;
+      noise.loop = true;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 320;
+      filter.Q.value = 2.4;
+      this.windFilter = filter;
+
+      const windG = ctx.createGain();
+      windG.gain.value = 0.06;
+      this.windGain = windG;
+
+      noise.connect(filter);
+      filter.connect(windG);
+      windG.connect(music);
+      noise.start();
+
+      // Subterranean / mountain harmonic drone
+      const drone = ctx.createOscillator();
+      drone.type = 'triangle';
+      drone.frequency.value = 73.42; // D2
+      const droneG = ctx.createGain();
+      droneG.gain.value = 0.028;
+      const droneLP = ctx.createBiquadFilter();
+      droneLP.type = 'lowpass';
+      droneLP.frequency.value = 175;
+      drone.connect(droneLP);
+      droneLP.connect(droneG);
+      droneG.connect(music);
+      drone.start();
+      this.droneOsc = drone;
+      this.droneGain = droneG;
+
+      this.initialized = true;
+      this.applySettings(this.settings);
+    } catch {
+      // Headless or restricted audio contexts safely no-op
+    }
+  }
+
+  public applySettings(settings: GameSettings) {
+    this.settings = { ...settings };
+    if (!this.ctx || !this.masterGain || !this.sfxGain || !this.musicGain) return;
+    const now = this.ctx.currentTime;
+    this.masterGain.gain.setTargetAtTime(settings.muted ? 0 : settings.masterVolume, now, 0.05);
+    this.sfxGain.gain.setTargetAtTime(settings.sfxVolume, now, 0.05);
+    this.musicGain.gain.setTargetAtTime(settings.musicVolume, now, 0.05);
+  }
+
+  public setPaused(paused: boolean) {
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    const target = paused || this.settings.muted ? 0 : this.settings.masterVolume;
+    this.masterGain.gain.setTargetAtTime(target, now, 0.08);
+  }
+
+  public updateAmbience(biome: BiomeId, threatLevel: number, dt: number, dreadLevel = 0) {
+    if (!this.ctx || !this.windFilter || !this.windGain || !this.droneOsc || !this.droneGain) return;
+    const now = this.ctx.currentTime;
+
+    let windFreq = 320;
+    let windVol = 0.06;
+    let droneFreq = 73.42; // D2
+    let droneVol = 0.026;
+
+    if (biome === 'snow_mountains') {
+      windFreq = 680;
+      windVol = 0.14;
+      droneFreq = 82.41;
+    } else if (biome === 'valley_waterfall') {
+      windFreq = 920;
+      windVol = 0.15;
+    } else if (biome === 'underground_caves' || biome === 'ancient_city') {
+      windFreq = 155;
+      windVol = 0.04;
+      droneFreq = 55.0; // A1
+      droneVol = 0.068;
+    } else if (biome === 'fog_region') {
+      windFreq = 250;
+      windVol = 0.095;
+      droneFreq = 65.41; // C2
+      droneVol = 0.055;
+    }
+
+    const tension = Math.max(threatLevel, dreadLevel * 0.85);
+    if (tension > 0.25) {
+      droneVol += tension * 0.065;
+      droneFreq *= 1 + tension * 0.06;
+    }
+
+    this.windFilter.frequency.setTargetAtTime(windFreq, now, 0.4);
+    this.windGain.gain.setTargetAtTime(windVol, now, 0.4);
+    this.droneOsc.frequency.setTargetAtTime(droneFreq, now, 0.5);
+    this.droneGain.gain.setTargetAtTime(droneVol, now, 0.35);
+
+    // 1. Middle Atlas Outar (3-string Amazigh lute) 2-3 note sparse pentatonic phrase
+    this.motifTimer -= dt;
+    if (this.motifTimer <= 0 && this.musicGain) {
+      this.motifTimer = 8 + Math.random() * 7;
+      if (threatLevel < 0.52) {
+        const scale =
+          biome === 'ancient_city' || biome === 'underground_caves'
+            ? [146.83, 164.81, 174.61, 220.0, 233.08, 293.66] // Dark D Phrygian/Hijaz tint
+            : [146.83, 174.61, 196.0, 220.0, 261.63, 293.66]; // Middle Atlas D minor pentatonic
+        const rootIdx = Math.floor(Math.random() * (scale.length - 1));
+        const phrase = [scale[rootIdx], scale[Math.min(scale.length - 1, rootIdx + 1)]];
+        if (Math.random() > 0.4) {
+          phrase.push(scale[Math.max(0, rootIdx - 1)]);
+        }
+        phrase.forEach((f, idx) => {
+          window.setTimeout(() => {
+            if (this.musicGain) this.playOutarPluck(f, 0.055, 1.9, this.musicGain);
+          }, idx * 290);
+        });
+      }
+    }
+
+    // 2. Gentle Bendir (Middle Atlas frame drum) soft pulse during calm exploration
+    this.bendirTimer -= dt;
+    if (this.bendirTimer <= 0 && this.musicGain) {
+      this.bendirTimer = 4.6 + Math.random() * 3.8;
+      if (threatLevel < 0.4 && (biome === 'village' || biome === 'cedar_forest' || biome === 'valley_waterfall')) {
+        this.playBendirTap(0.045, this.musicGain);
+        window.setTimeout(() => {
+          if (this.musicGain) this.playBendirTap(0.028, this.musicGain, 118);
+        }, 320);
+      }
+    }
+
+    // 3. Breathy Alpine Ney flute wisp in high mountains & waterfall valleys
+    this.neyTimer -= dt;
+    if (this.neyTimer <= 0 && this.musicGain) {
+      this.neyTimer = 14 + Math.random() * 11;
+      if (threatLevel < 0.35 && (biome === 'snow_mountains' || biome === 'valley_waterfall' || biome === 'village')) {
+        const neyScale = [587.33, 659.25, 698.46, 880.0];
+        const freq = neyScale[Math.floor(Math.random() * neyScale.length)];
+        this.playNeyBreath(freq, 0.028, 2.8, this.musicGain);
+      }
+    }
+
+    // 4. Psychological Dread Heartbeat when tension or dread is elevated
+    if (tension > 0.38 && this.sfxGain) {
+      this.heartbeatTimer -= dt;
+      if (this.heartbeatTimer <= 0) {
+        const interval = Math.max(0.42, 1.15 - tension * 0.68);
+        this.heartbeatTimer = interval;
+        const vol = Math.min(0.18, (tension - 0.32) * 0.26);
+        this.playHeartbeat(vol);
+      }
+    }
+  }
+
+  private playOutarPluck(freq: number, vol: number, duration: number, dest: AudioNode) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc1 = this.ctx.createOscillator();
+    const osc2 = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const g = this.ctx.createGain();
+
+    osc1.type = 'triangle';
+    osc2.type = 'sawtooth';
+    osc1.frequency.setValueAtTime(freq, now);
+    osc2.frequency.setValueAtTime(freq * 2.002, now); // subtle plucked string overtone
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(freq * 5.2, now);
+    filter.frequency.exponentialRampToValueAtTime(freq * 1.4, now + duration * 0.7);
+
+    const g2 = this.ctx.createGain();
+    g2.gain.value = 0.22;
+
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(vol, now + 0.014);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+    osc1.connect(filter);
+    osc2.connect(g2);
+    g2.connect(filter);
+    filter.connect(g);
+    g.connect(dest);
+
+    osc1.start(now);
+    osc2.start(now);
+    osc1.stop(now + duration + 0.05);
+    osc2.stop(now + duration + 0.05);
+  }
+
+  private playBendirTap(vol: number, dest: AudioNode, pitch = 84) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(pitch * 1.25, now);
+    osc.frequency.exponentialRampToValueAtTime(pitch * 0.58, now + 0.22);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(vol, now + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
+    osc.connect(g);
+    g.connect(dest);
+    osc.start(now);
+    osc.stop(now + 0.28);
+  }
+
+  private playNeyBreath(freq: number, vol: number, duration: number, dest: AudioNode) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const vib = this.ctx.createOscillator();
+    const vibG = this.ctx.createGain();
+    const g = this.ctx.createGain();
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, now);
+    vib.frequency.value = 4.6;
+    vibG.gain.value = 6.5;
+    vib.connect(vibG);
+    vibG.connect(osc.frequency);
+
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(vol, now + duration * 0.35);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+    osc.connect(g);
+    g.connect(dest);
+    osc.start(now);
+    vib.start(now);
+    osc.stop(now + duration + 0.05);
+    vib.stop(now + duration + 0.05);
+  }
+
+  private playHeartbeat(vol: number) {
+    if (!this.ctx || !this.sfxGain) return;
+    const pulse = (delay: number, gainMult: number) => {
+      if (!this.ctx || !this.sfxGain) return;
+      const t = this.ctx.currentTime + delay;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(62, t);
+      osc.frequency.exponentialRampToValueAtTime(32, t + 0.14);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(vol * gainMult, t + 0.025);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(t);
+      osc.stop(t + 0.2);
+    };
+    pulse(0, 1.0);
+    pulse(0.18, 0.65);
+  }
+
+  public playFootstep(surface: FootstepSurface | boolean, isCaveOrIntensity: boolean | number = 1.0) {
+    if (!this.ctx || !this.sfxGain) return;
+    const isCaveLegacy = typeof isCaveOrIntensity === 'boolean' ? isCaveOrIntensity : false;
+    const intensity =
+      typeof isCaveOrIntensity === 'number'
+        ? Math.max(0.35, Math.min(1.5, isCaveOrIntensity))
+        : 1.0;
+
+    const surf: FootstepSurface =
+      typeof surface === 'boolean'
+        ? surface
+          ? 'snow'
+          : isCaveLegacy
+            ? 'cave'
+            : 'dirt'
+        : surface;
+
+    const now = this.ctx.currentTime;
+    const jitter = 0.91 + Math.random() * 0.18;
+
+    // 1. Grounded heel-strike low impact thud
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    const basePitch =
+      surf === 'wood'
+        ? 142
+        : surf === 'stone' || surf === 'cave'
+          ? 128
+          : surf === 'snow'
+            ? 82
+            : surf === 'water'
+              ? 108
+              : 94;
+    osc.type = surf === 'wood' ? 'triangle' : 'sine';
+    osc.frequency.setValueAtTime(basePitch * jitter, now);
+    osc.frequency.exponentialRampToValueAtTime(34, now + 0.088);
+    const heelGain = (surf === 'snow' ? 0.052 : surf === 'wood' ? 0.095 : 0.082) * intensity;
+    g.gain.setValueAtTime(heelGain, now);
+    g.gain.exponentialRampToValueAtTime(0.0008, now + 0.105);
+    osc.connect(g);
+    g.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.115);
+
+    // 2. Surface texture crunch / gravel grit / snow compression / water splash
+    if (this.noiseBuffer) {
+      const triggerTextureLayer = (delay: number, freqMult: number, gainMult: number, dur: number) => {
+        if (!this.ctx || !this.sfxGain || !this.noiseBuffer) return;
+        const t = now + delay;
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuffer;
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value =
+          (surf === 'snow'
+            ? 1720
+            : surf === 'water'
+              ? 1280
+              : surf === 'stone' || surf === 'cave'
+                ? 980
+                : surf === 'wood'
+                  ? 520
+                  : 720) *
+          jitter *
+          freqMult;
+        bp.Q.value = surf === 'snow' ? 1.25 : surf === 'water' ? 0.82 : surf === 'wood' ? 2.6 : 1.9;
+        const ng = this.ctx.createGain();
+        const peak =
+          (surf === 'snow' ? 0.068 : surf === 'water' ? 0.072 : surf === 'dirt' ? 0.044 : 0.036) *
+          intensity *
+          gainMult;
+        ng.gain.setValueAtTime(0.001, t);
+        ng.gain.linearRampToValueAtTime(peak, t + 0.012);
+        ng.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+        src.connect(bp);
+        bp.connect(ng);
+        ng.connect(this.sfxGain);
+        src.start(t, Math.random() * 1.4, dur + 0.03);
+      };
+
+      // Heel contact crunch
+      const mainDur = surf === 'water' ? 0.18 : surf === 'snow' ? 0.13 : 0.075;
+      triggerTextureLayer(0, 1.0, 1.0, mainDur);
+
+      // Delayed forefoot/toe weight roll-off (+38ms) for realistic human stride cadence
+      const toeDelay = surf === 'snow' ? 0.044 : 0.036;
+      triggerTextureLayer(toeDelay, surf === 'snow' ? 1.28 : 1.15, 0.58, mainDur * 0.78);
+
+      // Subtle stone cavern slapback reflection in caves/ruins
+      if (surf === 'cave') {
+        triggerTextureLayer(0.115, 0.88, 0.28, 0.07);
+      }
+    }
+  }
+
+  public playClimbMantle() {
+    if (!this.ctx || !this.sfxGain) return;
+    this.playFootstep('stone');
+    window.setTimeout(() => this.playFootstep('dirt'), 240);
+    window.setTimeout(() => this.playFootstep('stone'), 520);
+  }
+
+  public playChestOpen() {
+    if (!this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+    // Wooden creak + bronze latch click
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(160, now);
+    osc.frequency.linearRampToValueAtTime(290, now + 0.28);
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 620;
+    g.gain.setValueAtTime(0.07, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+    osc.connect(lp);
+    lp.connect(g);
+    g.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.36);
+    window.setTimeout(() => {
+      if (this.sfxGain) this.playOutarPluck(440, 0.11, 0.6, this.sfxGain);
+    }, 180);
+  }
+
+  public playBrazierIgnite() {
+    if (!this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+    if (this.noiseBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(340, now);
+      bp.frequency.exponentialRampToValueAtTime(1150, now + 0.22);
+      bp.frequency.exponentialRampToValueAtTime(280, now + 0.72);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.22, now + 0.08);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.78);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(this.sfxGain);
+      src.start(now, 0, 0.8);
+    }
+    this.playOutarPluck(293.66, 0.12, 1.2, this.sfxGain);
+  }
+
+  public playShrineAwaken() {
+    if (!this.ctx || !this.sfxGain) return;
+    const chord = [220.0, 293.66, 349.23, 440.0, 587.33];
+    chord.forEach((f, idx) => {
+      window.setTimeout(() => {
+        if (this.sfxGain) this.playOutarPluck(f, 0.14, 2.2, this.sfxGain);
+      }, idx * 140);
+    });
+  }
+
+  public playMountainTremor() {
+    if (!this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(48, now);
+    osc.frequency.linearRampToValueAtTime(32, now + 1.8);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.18, now + 0.35);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 2.1);
+    osc.connect(g);
+    g.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 2.15);
+  }
+
+  public playPulse() {
+    if (!this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(420, now);
+    osc.frequency.exponentialRampToValueAtTime(72, now + 0.65);
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(1400, now);
+    lp.frequency.exponentialRampToValueAtTime(220, now + 0.65);
+    g.gain.setValueAtTime(0.24, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
+    osc.connect(lp);
+    lp.connect(g);
+    g.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.75);
+  }
+
+  public playDetectorPing(strength: number) {
+    if (!this.ctx || !this.sfxGain) return;
+    const freq = 660 + strength * 580;
+    this.playOutarPluck(freq, 0.08, 0.14, this.sfxGain);
+  }
+
+  public playChimeNote(noteIndex: number) {
+    if (!this.ctx || !this.sfxGain) return;
+    const notes = [293.66, 349.23, 440.0, 523.25];
+    const freq = notes[noteIndex % notes.length];
+    this.playOutarPluck(freq, 0.16, 1.4, this.sfxGain);
+  }
+
+  public playCreatureTelegraph() {
+    if (!this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(110, now);
+    osc.frequency.linearRampToValueAtTime(240, now + 0.45);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.14, now + 0.18);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+    osc.connect(g);
+    g.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.58);
+  }
+
+  public playPlayerHurt() {
+    if (!this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(140, now);
+    osc.frequency.exponentialRampToValueAtTime(42, now + 0.35);
+    g.gain.setValueAtTime(0.28, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+    osc.connect(g);
+    g.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.4);
+  }
+
+  public playPuzzleSolved() {
+    if (!this.ctx || !this.sfxGain) return;
+    const chord = [293.66, 369.99, 440.0, 587.33];
+    chord.forEach((f, idx) => {
+      window.setTimeout(() => {
+        if (this.sfxGain) this.playOutarPluck(f, 0.14, 1.8, this.sfxGain);
+      }, idx * 110);
+    });
+  }
+
+  public playVictoryFanfare() {
+    if (!this.ctx || !this.sfxGain) return;
+    const notes = [293.66, 349.23, 440.0, 523.25, 587.33];
+    notes.forEach((f, idx) => {
+      window.setTimeout(() => {
+        if (this.sfxGain) this.playOutarPluck(f, 0.16, 2.4, this.sfxGain);
+      }, idx * 150);
+    });
+  }
+
+  public playInteract() {
+    if (!this.ctx || !this.sfxGain) return;
+    this.playOutarPluck(520, 0.09, 0.18, this.sfxGain);
+  }
+
+  public dispose() {
+    if (this.ctx) {
+      void this.ctx.close();
+      this.ctx = null;
+      this.initialized = false;
+    }
+  }
+}

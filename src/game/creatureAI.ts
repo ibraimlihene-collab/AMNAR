@@ -1,0 +1,511 @@
+import { isPointInSafeHearth, groundHeightAt } from './terrainMath';
+import { CreatureState } from './types';
+
+export interface PlayerPerception {
+  x: number;
+  z: number;
+  yaw: number;
+  crouching: boolean;
+  sprinting: boolean;
+  lanternOn: boolean;
+  flashlightOn: boolean;
+  inSafeZone: boolean;
+}
+
+export interface CreatureStepResult {
+  creatures: CreatureState[];
+  damageDealt: number;
+  attackerName: string | null;
+  triggeredAlert: boolean;
+  triggeredTelegraph: boolean;
+}
+
+const MAX_ATTACK_TOKENS = 2;
+
+export function createInitialCreatures(): CreatureState[] {
+  const mk = (
+    id: string,
+    name: string,
+    archetype: CreatureState['archetype'],
+    biome: CreatureState['biome'],
+    patrolPoints: { x: number; z: number }[],
+    cfg: {
+      hp: number;
+      speed: number;
+      sight: number;
+      hearing: number;
+      attackRange: number;
+      damage: number;
+    }
+  ): CreatureState => {
+    const home = patrolPoints[0];
+    return {
+      id,
+      name,
+      archetype,
+      biome,
+      x: home.x,
+      y: groundHeightAt(home.x, home.z),
+      z: home.z,
+      yaw: 0,
+      homeX: home.x,
+      homeZ: home.z,
+      patrolPoints,
+      patrolIndex: 1 % patrolPoints.length,
+      state: 'patrol',
+      stateTimer: 0,
+      alertLevel: 0,
+      stunTimer: 0,
+      attackCooldown: 0,
+      investigateX: home.x,
+      investigateZ: home.z,
+      hp: cfg.hp,
+      maxHp: cfg.hp,
+      hitFlash: 0,
+      telegraphProgress: 0,
+      speed: cfg.speed,
+      sightRange: cfg.sight,
+      hearingRange: cfg.hearing,
+      attackRange: cfg.attackRange,
+      damage: cfg.damage,
+      hasAttackToken: false,
+    };
+  };
+
+  return [
+    // 1. Forest Guardian — stalker patrolling Cedar Forest glades
+    mk(
+      'creature_forest_guardian',
+      'حارس الغابة',
+      'forest_guardian',
+      'cedar_forest',
+      [
+        { x: -56, z: 6 },
+        { x: -38, z: -2 },
+        { x: -58, z: -12 },
+        { x: -64, z: 14 },
+      ],
+      { hp: 100, speed: 4.1, sight: 18, hearing: 13, attackRange: 2.8, damage: 18 }
+    ),
+    // 2. Cave Dweller — subterranean ambush lurker inside Underground Caves
+    mk(
+      'creature_cave_dweller',
+      'ساكن الكهوف',
+      'cave_dweller',
+      'underground_caves',
+      [
+        { x: -6, z: -30 },
+        { x: 6, z: -42 },
+        { x: -5, z: -48 },
+        { x: 5, z: -28 },
+      ],
+      { hp: 90, speed: 4.6, sight: 15, hearing: 16, attackRange: 2.6, damage: 22 }
+    ),
+    // 3. Fog Shadow — erratic flanker/orbiter in The Fog Region (recoils from Signal Flashlight)
+    mk(
+      'creature_fog_shadow',
+      'ظل الضباب',
+      'fog_shadow',
+      'fog_region',
+      [
+        { x: 40, z: -34 },
+        { x: 56, z: -44 },
+        { x: 48, z: -56 },
+        { x: 34, z: -48 },
+      ],
+      { hp: 80, speed: 5.0, sight: 20, hearing: 14, attackRange: 2.9, damage: 16 }
+    ),
+    // 4. Snow Stalker — frost-furred apex predator stalking Snow Mountains passes
+    mk(
+      'creature_snow_stalker',
+      'مطارد الثلوج',
+      'snow_stalker',
+      'snow_mountains',
+      [
+        { x: -50, z: -42 },
+        { x: -34, z: -52 },
+        { x: -56, z: -54 },
+        { x: -46, z: -30 },
+      ],
+      { hp: 110, speed: 4.8, sight: 21, hearing: 15, attackRange: 3.0, damage: 20 }
+    ),
+    // 5. Ancient Mutant — major subterranean boss guarding the Underground Ancient City seal
+    mk(
+      'creature_ancient_mutant',
+      'المتحوّل العتيق',
+      'ancient_mutant',
+      'ancient_city',
+      [
+        { x: -10, z: -80 },
+        { x: 10, z: -80 },
+        { x: 10, z: -94 },
+        { x: -10, z: -94 },
+      ],
+      { hp: 180, speed: 4.4, sight: 24, hearing: 18, attackRange: 3.6, damage: 28 }
+    ),
+  ];
+}
+
+function moveToward(
+  cx: number,
+  cz: number,
+  tx: number,
+  tz: number,
+  speed: number,
+  dt: number
+): { x: number; z: number; yaw: number; dist: number } {
+  const dx = tx - cx;
+  const dz = tz - cz;
+  const dist = Math.hypot(dx, dz);
+  if (dist < 0.001) return { x: cx, z: cz, yaw: 0, dist: 0 };
+  const step = Math.min(dist, speed * dt);
+  return {
+    x: cx + (dx / dist) * step,
+    z: cz + (dz / dist) * step,
+    yaw: Math.atan2(dx, dz),
+    dist,
+  };
+}
+
+/**
+ * Trigger the Defensive Pulse Device around (px, pz), stunning creatures within radius
+ * and interrupting active telegraphs or chases.
+ */
+export function applyDefensivePulse(
+  creatures: CreatureState[],
+  px: number,
+  pz: number,
+  radius = 12.5
+): { creatures: CreatureState[]; hitCount: number } {
+  let hitCount = 0;
+  const updated = creatures.map((c) => {
+    if (c.state === 'banished') return c;
+    const dist = Math.hypot(c.x - px, c.z - pz);
+    if (dist <= radius) {
+      hitCount++;
+      const pushDirX = dist > 0.01 ? (c.x - px) / dist : 1;
+      const pushDirZ = dist > 0.01 ? (c.z - pz) / dist : 0;
+      const nx = c.x + pushDirX * 2.2;
+      const nz = c.z + pushDirZ * 2.2;
+      return {
+        ...c,
+        x: nx,
+        z: nz,
+        y: groundHeightAt(nx, nz),
+        state: 'stunned' as const,
+        stunTimer: c.archetype === 'ancient_mutant' ? 4.2 : 5.0,
+        telegraphProgress: 0,
+        hitFlash: 0.35,
+        hasAttackToken: false,
+        hp: Math.max(15, c.hp - 25),
+      };
+    }
+    return c;
+  });
+  return { creatures: updated, hitCount };
+}
+
+/**
+ * Pure finite-state-machine update for all 4 creature archetypes.
+ * Implements distinct movement/detection behaviors, visible attack telegraphs,
+ * and a shared attack token pool so encounters stay tense yet fair.
+ */
+export function stepCreatures(
+  creatures: CreatureState[],
+  player: PlayerPerception,
+  dtRaw: number
+): CreatureStepResult {
+  const dt = Math.min(Math.max(dtRaw, 0), 0.05);
+  let damageDealt = 0;
+  let attackerName: string | null = null;
+  let triggeredAlert = false;
+  let triggeredTelegraph = false;
+
+  // Count currently held attack tokens
+  let usedTokens = creatures.filter((c) => c.hasAttackToken && c.state !== 'banished').length;
+
+  const nextCreatures = creatures.map((orig) => {
+    if (orig.state === 'banished') return orig;
+    const c: CreatureState = { ...orig };
+    c.stateTimer += dt;
+    if (c.attackCooldown > 0) c.attackCooldown = Math.max(0, c.attackCooldown - dt);
+    if (c.hitFlash > 0) c.hitFlash = Math.max(0, c.hitFlash - dt);
+
+    // 1. Stunned state takes precedence
+    if (c.state === 'stunned') {
+      c.stunTimer -= dt;
+      c.telegraphProgress = 0;
+      if (c.stunTimer <= 0) {
+        c.state = 'search';
+        c.stateTimer = 0;
+        c.investigateX = player.x;
+        c.investigateZ = player.z;
+      }
+      return c;
+    }
+
+    const dxToPlayer = player.x - c.x;
+    const dzToPlayer = player.z - c.z;
+    const distToPlayer = Math.hypot(dxToPlayer, dzToPlayer);
+    const distFromHome = Math.hypot(c.x - c.homeX, c.z - c.homeZ);
+
+    // Player visibility/stealth modifiers
+    const stealthMult = player.crouching ? 0.52 : player.sprinting ? 1.38 : 1.0;
+    const lightSightBoost = player.lanternOn || player.flashlightOn ? 1.18 : 0.9;
+    const effectiveSight = c.sightRange * stealthMult * lightSightBoost;
+    const effectiveHearing = c.hearingRange * (player.sprinting ? 1.45 : player.crouching ? 0.35 : 0.85);
+
+    // Check if Fog Shadow is hit directly by Signal Flashlight beam -> recoils!
+    if (c.archetype === 'fog_shadow' && player.flashlightOn && distToPlayer < 16) {
+      const playerForwardX = Math.sin(player.yaw);
+      const playerForwardZ = Math.cos(player.yaw);
+      const toCreatureX = (c.x - player.x) / (distToPlayer || 1);
+      const toCreatureZ = (c.z - player.z) / (distToPlayer || 1);
+      const dot = playerForwardX * toCreatureX + playerForwardZ * toCreatureZ;
+      if (dot > 0.78) {
+        // Beam repels Fog Shadow
+        c.x += toCreatureX * c.speed * 1.15 * dt;
+        c.z += toCreatureZ * c.speed * 1.15 * dt;
+        c.y = groundHeightAt(c.x, c.z);
+        c.hitFlash = 0.15;
+        c.telegraphProgress = 0;
+        if (c.state === 'chase' || c.state === 'telegraph') {
+          c.state = 'search';
+          c.stateTimer = 0;
+          if (c.hasAttackToken) {
+            c.hasAttackToken = false;
+            usedTokens = Math.max(0, usedTokens - 1);
+          }
+        }
+        return c;
+      }
+    }
+
+    // Safe hearth protection: creatures never enter safe hearth radii
+    const playerSafe = player.inSafeZone || isPointInSafeHearth(player.x, player.z) !== null;
+    if (playerSafe && (c.state === 'chase' || c.state === 'telegraph' || c.state === 'detect')) {
+      c.state = 'return';
+      c.stateTimer = 0;
+      c.telegraphProgress = 0;
+      if (c.hasAttackToken) {
+        c.hasAttackToken = false;
+        usedTokens = Math.max(0, usedTokens - 1);
+      }
+    }
+
+    // Perception update
+    const canSee = !playerSafe && distToPlayer < effectiveSight;
+    const canHear = !playerSafe && distToPlayer < effectiveHearing;
+
+    if (canSee) {
+      c.alertLevel = Math.min(1, c.alertLevel + dt * (distToPlayer < 9 ? 1.5 : 0.75));
+      c.investigateX = player.x;
+      c.investigateZ = player.z;
+    } else if (canHear) {
+      c.alertLevel = Math.min(0.85, c.alertLevel + dt * 0.5);
+      c.investigateX = player.x;
+      c.investigateZ = player.z;
+    } else {
+      c.alertLevel = Math.max(0, c.alertLevel - dt * 0.28);
+    }
+
+    // State machine transitions & archetype-specific movement policies
+    switch (c.state) {
+      case 'idle': {
+        if (c.alertLevel > 0.35) {
+          c.state = 'investigate';
+          c.stateTimer = 0;
+        } else if (c.stateTimer > 2.2) {
+          c.state = 'patrol';
+          c.stateTimer = 0;
+        }
+        break;
+      }
+
+      case 'patrol': {
+        const wp = c.patrolPoints[c.patrolIndex];
+        const m = moveToward(c.x, c.z, wp.x, wp.z, c.speed * 0.48, dt);
+        c.x = m.x;
+        c.z = m.z;
+        c.yaw = m.yaw;
+        if (m.dist < 1.2) {
+          c.patrolIndex = (c.patrolIndex + 1) % c.patrolPoints.length;
+          c.state = 'idle';
+          c.stateTimer = 0;
+        }
+        if (c.alertLevel >= 0.8) {
+          c.state = 'detect';
+          c.stateTimer = 0;
+          triggeredAlert = true;
+        } else if (c.alertLevel >= 0.35) {
+          c.state = 'investigate';
+          c.stateTimer = 0;
+        }
+        break;
+      }
+
+      case 'investigate': {
+        const m = moveToward(c.x, c.z, c.investigateX, c.investigateZ, c.speed * 0.65, dt);
+        c.x = m.x;
+        c.z = m.z;
+        c.yaw = m.yaw;
+        if (c.alertLevel >= 0.82 && !playerSafe) {
+          c.state = 'detect';
+          c.stateTimer = 0;
+          triggeredAlert = true;
+        } else if (m.dist < 1.5 || c.stateTimer > 5.5) {
+          c.state = 'search';
+          c.stateTimer = 0;
+        }
+        break;
+      }
+
+      case 'detect': {
+        // Brief 0.55s roar/lock-on stance before full chase
+        c.yaw = Math.atan2(dxToPlayer, dzToPlayer);
+        if (c.stateTimer >= 0.55) {
+          c.state = 'chase';
+          c.stateTimer = 0;
+        }
+        break;
+      }
+
+      case 'chase': {
+        // Leash back to biome territory so creatures stay grounded in their regions
+        if (distFromHome > 38 || (!canSee && c.stateTimer > 6.5)) {
+          c.state = 'search';
+          c.stateTimer = 0;
+          if (c.hasAttackToken) {
+            c.hasAttackToken = false;
+            usedTokens = Math.max(0, usedTokens - 1);
+          }
+          break;
+        }
+
+        // Distinct per-archetype movement policy:
+        let targetX = player.x;
+        let targetZ = player.z;
+        let moveSpeed = c.speed;
+
+        if (c.archetype === 'fog_shadow') {
+          // Flanker/Orbiter: spirals laterally around the player before striking
+          const orbitAngle = Math.atan2(c.z - player.z, c.x - player.x) + dt * 1.9;
+          const desiredR = Math.max(c.attackRange * 0.85, distToPlayer - 2.2);
+          targetX = player.x + Math.cos(orbitAngle) * desiredR;
+          targetZ = player.z + Math.sin(orbitAngle) * desiredR;
+        } else if (c.archetype === 'cave_dweller') {
+          // Ambush Lunge: slows slightly when bathed in Discovery Lantern light
+          if (player.lanternOn && distToPlayer < 10) {
+            moveSpeed *= 0.68;
+          } else {
+            moveSpeed *= 1.12;
+          }
+        } else if (c.archetype === 'snow_stalker') {
+          // Frost Prowler: creeps swiftly and bursts forward in short closing pounces
+          if (distToPlayer < 10.5 && distToPlayer > c.attackRange) {
+            moveSpeed *= 1.24;
+          }
+        } else if (c.archetype === 'ancient_mutant') {
+          // Heavy Line-of-Sight Charger: steady inexorable stride, surges when mid-range
+          if (distToPlayer > 5 && distToPlayer < 14) {
+            moveSpeed *= 1.2;
+          }
+        }
+
+        const m = moveToward(c.x, c.z, targetX, targetZ, moveSpeed, dt);
+        // Prevent crossing into safe hearth radius
+        if (!isPointInSafeHearth(m.x, m.z)) {
+          c.x = m.x;
+          c.z = m.z;
+        }
+        c.yaw = Math.atan2(dxToPlayer, dzToPlayer);
+
+        // Request an attack token before entering windup telegraph
+        if (distToPlayer <= c.attackRange && c.attackCooldown <= 0) {
+          if (!c.hasAttackToken && usedTokens < MAX_ATTACK_TOKENS) {
+            c.hasAttackToken = true;
+            usedTokens++;
+          }
+          if (c.hasAttackToken) {
+            c.state = 'telegraph';
+            c.stateTimer = 0;
+            c.telegraphProgress = 0;
+            triggeredTelegraph = true;
+          }
+        }
+        break;
+      }
+
+      case 'telegraph': {
+        // 0.65s readable visual + audio attack windup so player can sprint away or fire Defensive Pulse
+        const windupDuration = c.archetype === 'ancient_mutant' ? 0.78 : 0.62;
+        c.yaw = Math.atan2(dxToPlayer, dzToPlayer);
+        c.telegraphProgress = Math.min(1, c.stateTimer / windupDuration);
+        if (c.stateTimer >= windupDuration) {
+          c.state = 'attack';
+          c.stateTimer = 0;
+          c.telegraphProgress = 0;
+          if (!playerSafe && distToPlayer <= c.attackRange + 1.15) {
+            damageDealt += c.damage;
+            attackerName = c.name;
+          }
+        }
+        break;
+      }
+
+      case 'attack': {
+        // Recovery pause after strike
+        if (c.stateTimer >= 0.7) {
+          c.attackCooldown = c.archetype === 'ancient_mutant' ? 2.4 : 2.0;
+          if (c.hasAttackToken) {
+            c.hasAttackToken = false;
+            usedTokens = Math.max(0, usedTokens - 1);
+          }
+          c.state = distToPlayer < effectiveSight ? 'chase' : 'search';
+          c.stateTimer = 0;
+        }
+        break;
+      }
+
+      case 'search': {
+        // Look left and right around last known position
+        c.yaw += Math.sin(c.stateTimer * 2.4) * dt * 1.4;
+        if (c.alertLevel >= 0.8 && !playerSafe) {
+          c.state = 'chase';
+          c.stateTimer = 0;
+        } else if (c.stateTimer > 4.2) {
+          c.state = 'return';
+          c.stateTimer = 0;
+        }
+        break;
+      }
+
+      case 'return': {
+        const m = moveToward(c.x, c.z, c.homeX, c.homeZ, c.speed * 0.58, dt);
+        c.x = m.x;
+        c.z = m.z;
+        c.yaw = m.yaw;
+        if (m.dist < 2.0) {
+          c.state = 'patrol';
+          c.stateTimer = 0;
+          c.alertLevel = 0;
+        } else if (c.alertLevel >= 0.88 && !playerSafe) {
+          c.state = 'chase';
+          c.stateTimer = 0;
+        }
+        break;
+      }
+    }
+
+    c.y = groundHeightAt(c.x, c.z);
+    return c;
+  });
+
+  return {
+    creatures: nextCreatures,
+    damageDealt,
+    attackerName,
+    triggeredAlert,
+    triggeredTelegraph,
+  };
+}

@@ -1,0 +1,226 @@
+import { BiomeId, GraphicsQuality, WeatherCondition } from './types';
+
+export interface GraphicsPresetConfig {
+  id: GraphicsQuality;
+  label: string;
+  description: string;
+  pixelRatioCap: number;
+  shadowMapEnabled: boolean;
+  shadowMapSize: number;
+  shadowFrustum: number;
+  enablePostProcessing: boolean;
+  enableBloom: boolean;
+  bloomStrength: number;
+  enableFxaa: boolean;
+  enableDofSoftness: number; // 0..1 subtle edge depth softness
+  enableMotionBlur: boolean;
+  particleRatio: number; // 0.35..1.0
+  lightCullDistance: number;
+  mistOpacityMult: number;
+  lodDistanceMult: number;
+  cameraFar: number;
+}
+
+export const GRAPHICS_PRESETS: Record<GraphicsQuality, GraphicsPresetConfig> = {
+  low: {
+    id: 'low',
+    label: 'منخفض',
+    description: 'أعلى سرعة إطارات · تقليل الظلال والجسيمات',
+    pixelRatioCap: 0.85,
+    shadowMapEnabled: false,
+    shadowMapSize: 512,
+    shadowFrustum: 24,
+    enablePostProcessing: false,
+    enableBloom: false,
+    bloomStrength: 0,
+    enableFxaa: false,
+    enableDofSoftness: 0,
+    enableMotionBlur: false,
+    particleRatio: 0.35,
+    lightCullDistance: 46,
+    mistOpacityMult: 0.65,
+    lodDistanceMult: 0.72,
+    cameraFar: 240,
+  },
+  medium: {
+    id: 'medium',
+    label: 'متوسط',
+    description: 'توازن مثالي بين الظلال وتنعيم الحواف والألوان',
+    pixelRatioCap: 1.0,
+    shadowMapEnabled: true,
+    shadowMapSize: 1024,
+    shadowFrustum: 32,
+    enablePostProcessing: true,
+    enableBloom: false,
+    bloomStrength: 0,
+    enableFxaa: true,
+    enableDofSoftness: 0,
+    enableMotionBlur: false,
+    particleRatio: 0.65,
+    lightCullDistance: 68,
+    mistOpacityMult: 0.85,
+    lodDistanceMult: 0.9,
+    cameraFar: 280,
+  },
+  high: {
+    id: 'high',
+    label: 'عالي',
+    description: 'ظلال ناعمة وتوهّج متوازن وأجواء كاملة',
+    pixelRatioCap: 1.5,
+    shadowMapEnabled: true,
+    shadowMapSize: 2048,
+    shadowFrustum: 40,
+    enablePostProcessing: true,
+    enableBloom: true,
+    bloomStrength: 0.34,
+    enableFxaa: true,
+    enableDofSoftness: 0.25,
+    enableMotionBlur: true,
+    particleRatio: 0.85,
+    lightCullDistance: 92,
+    mistOpacityMult: 1.0,
+    lodDistanceMult: 1.08,
+    cameraFar: 320,
+  },
+  ultra: {
+    id: 'ultra',
+    label: 'فائق',
+    description: 'أقصى دقّة للخامات والإضاءة وعمق المجال والضباب الكامل',
+    pixelRatioCap: 2.0,
+    shadowMapEnabled: true,
+    shadowMapSize: 2048,
+    shadowFrustum: 48,
+    enablePostProcessing: true,
+    enableBloom: true,
+    bloomStrength: 0.42,
+    enableFxaa: true,
+    enableDofSoftness: 0.45,
+    enableMotionBlur: true,
+    particleRatio: 1.0,
+    lightCullDistance: 130,
+    mistOpacityMult: 1.15,
+    lodDistanceMult: 1.3,
+    cameraFar: 360,
+  },
+};
+
+export interface WeatherState {
+  condition: WeatherCondition;
+  timer: number;
+  duration: number;
+  wetness: number; // 0..1 darkened specular wet sheen on rocks & terrain
+  windStrength: number; // 0.3..1.8 drives cedar foliage & precipitation slant
+  fogMultiplier: number; // 0.85..1.55
+  snowIntensity: number; // 0..1
+  rainIntensity: number; // 0..1
+}
+
+export function createInitialWeatherState(): WeatherState {
+  return {
+    condition: 'clear_dusk',
+    timer: 0,
+    duration: 55,
+    wetness: 0.15,
+    windStrength: 0.65,
+    fogMultiplier: 1.0,
+    snowIntensity: 0.15,
+    rainIntensity: 0,
+  };
+}
+
+const WEATHER_ORDER: WeatherCondition[] = ['clear_dusk', 'mist', 'rain', 'snow'];
+
+export function getWeatherDisplayName(condition: WeatherCondition, biome: BiomeId): string {
+  if (biome === 'underground_caves' || biome === 'ancient_city') {
+    return 'هواء جوفيّ رطب';
+  }
+  if (biome === 'snow_mountains') {
+    return condition === 'snow' ? 'عاصفة ثلجية جبلية كثيفة' : 'تساقط ثلجي بارد على القمم';
+  }
+  if (biome === 'fog_region') {
+    return condition === 'rain' ? 'رذاذ مشبع بالأبواغ' : 'ضباب وادٍ خانق';
+  }
+  switch (condition) {
+    case 'clear_dusk':
+      return 'غسق الأطلس المقمر';
+    case 'mist':
+      return 'ضباب الأرز المتهادِي';
+    case 'rain':
+      return 'مطر جبليّ بارد';
+    case 'snow':
+      return 'تساقط ثلوج المرتفعات';
+  }
+}
+
+export function stepWeatherState(
+  prev: WeatherState,
+  biome: BiomeId,
+  dt: number
+): WeatherState {
+  let condition = prev.condition;
+  let timer = prev.timer + dt;
+  let duration = prev.duration;
+
+  if (timer >= duration) {
+    timer = 0;
+    duration = 48 + ((Math.floor(prev.duration * 17) + 13) % 30);
+    const idx = WEATHER_ORDER.indexOf(condition);
+    condition = WEATHER_ORDER[(idx + 1) % WEATHER_ORDER.length];
+  }
+
+  // Biome bias blends natural regional climate with the global weather cycle
+  const isUnderground = biome === 'underground_caves' || biome === 'ancient_city';
+  const targetRain = isUnderground
+    ? 0
+    : biome === 'snow_mountains'
+      ? 0
+      : condition === 'rain'
+        ? 1.0
+        : biome === 'valley_waterfall'
+          ? 0.25
+          : 0;
+  const targetSnow = isUnderground
+    ? 0
+    : biome === 'snow_mountains'
+      ? 1.0
+      : condition === 'snow'
+        ? 0.85
+        : 0.08;
+  const targetWetness = isUnderground
+    ? 0.45
+    : biome === 'valley_waterfall'
+      ? 0.78
+      : condition === 'rain'
+        ? 0.92
+        : condition === 'mist'
+          ? 0.42
+          : 0.14;
+  const targetWind = isUnderground
+    ? 0.2
+    : condition === 'rain' || condition === 'snow'
+      ? 1.45
+      : condition === 'mist'
+        ? 0.8
+        : 0.58;
+  const targetFogMult = isUnderground
+    ? 1.0
+    : condition === 'mist'
+      ? 1.38
+      : condition === 'rain'
+        ? 1.22
+        : condition === 'snow'
+          ? 1.26
+          : 0.95;
+
+  const alpha = 1 - Math.exp(-0.45 * dt);
+  return {
+    condition,
+    timer,
+    duration,
+    wetness: prev.wetness + (targetWetness - prev.wetness) * alpha,
+    windStrength: prev.windStrength + (targetWind - prev.windStrength) * alpha,
+    fogMultiplier: prev.fogMultiplier + (targetFogMult - prev.fogMultiplier) * alpha,
+    snowIntensity: prev.snowIntensity + (targetSnow - prev.snowIntensity) * alpha,
+    rainIntensity: prev.rainIntensity + (targetRain - prev.rainIntensity) * alpha,
+  };
+}

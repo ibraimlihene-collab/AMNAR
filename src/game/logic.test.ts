@@ -1,0 +1,665 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { computeAyyurAnimationWeights } from './ayyurCharacter';
+import {
+  clampCameraAgainstWallBoxes,
+  computeSlopeMovement,
+  findActiveInteriorZone,
+  getBiomeAt,
+  getTerrainSlope,
+  getWaterDepthAt,
+  groundHeightAt,
+  isPointInSafeHearth,
+  moveWithSubsteppedCollisions,
+  resolveWorldCollisions,
+  WATER_LEVEL,
+  WORLD_PLAY_RADIUS,
+} from './terrainMath';
+import { evaluateStreamingLod } from './streamingLod';
+import {
+  advanceTimeOfDay,
+  evaluateDynamicLighting,
+  evaluateLanternFlicker,
+  stepStormLightning,
+} from './dynamicLighting';
+import {
+  applyCreatureDamage,
+  createInitialInventory,
+  createInitialSurvivalState,
+  deserializeSavePayload,
+  serializeSavePayload,
+  stepSurvival,
+  useInventoryConsumable,
+} from './survivalLogic';
+import {
+  applyDefensivePulse,
+  createInitialCreatures,
+  stepCreatures,
+} from './creatureAI';
+import {
+  checkChimesSolved,
+  checkMirrorsSolved,
+  checkSluicesSolved,
+  checkTifinaghSolved,
+  CHIME_SOLUTION,
+  createInitialPuzzleProgress,
+  createInitialStoryFlags,
+  getActiveObjective,
+  MIRROR_SOLUTION,
+  SLUICE_SOLUTION,
+  TIFINAGH_SOLUTION,
+} from './puzzleLogic';
+import {
+  createInitialWeatherState,
+  getWeatherDisplayName,
+  GRAPHICS_PRESETS,
+  stepWeatherState,
+} from './graphicsConfig';
+import {
+  canCraftRecipe,
+  craftRecipe,
+  evaluateEnding,
+  evaluateQuests,
+  findNearestClimbLedge,
+  SECRET_SHRINES,
+  TRAIL_BRAZIERS,
+  WORLD_CLIMB_LEDGES,
+} from './questSystem';
+import { CinematicDirector } from './cinematicDirector';
+import { WORLD_CLUES } from './puzzleLogic';
+
+test('terrain heightfield is continuous and classifies all 7 biomes accurately', () => {
+  assert.equal(getBiomeAt(0, 34), 'village');
+  assert.equal(getBiomeAt(-48, 12), 'cedar_forest');
+  assert.equal(getBiomeAt(48, 12), 'valley_waterfall');
+  assert.equal(getBiomeAt(-42, -44), 'snow_mountains');
+  assert.equal(getBiomeAt(46, -42), 'fog_region');
+  assert.equal(getBiomeAt(0, -34), 'underground_caves');
+  assert.equal(getBiomeAt(0, -86), 'ancient_city');
+
+  // Snow mountains should be significantly higher than village and underground city
+  const yVillage = groundHeightAt(0, 34);
+  const ySnow = groundHeightAt(-44, -48);
+  const yCity = groundHeightAt(0, -84);
+  assert.ok(ySnow > yVillage + 5, `Expected snow (${ySnow}) > village (${yVillage})`);
+  assert.ok(yCity < yVillage - 5, `Expected ancient city (${yCity}) < village (${yVillage})`);
+});
+
+test('safe hearth detection and collision clamping work deterministically', () => {
+  assert.ok(isPointInSafeHearth(0, 34) !== null);
+  assert.equal(isPointInSafeHearth(30, 30), null);
+
+  const resolvedCircle = resolveWorldCollisions(
+    0.5,
+    0,
+    0.5,
+    [{ id: 'pillar', x: 0, z: 0, radius: 1.0 }],
+    []
+  );
+  assert.equal(resolvedCircle.collided, true);
+  assert.ok(Math.hypot(resolvedCircle.x, resolvedCircle.z) >= 1.49);
+
+  const clampedOuter = resolveWorldCollisions(WORLD_PLAY_RADIUS + 40, 0, 0.5, [], []);
+  assert.equal(clampedOuter.collided, true);
+  assert.ok(Math.hypot(clampedOuter.x, clampedOuter.z) <= WORLD_PLAY_RADIUS);
+});
+
+test('survival system balances cold, fog mask mitigation, amulet ward, consumables, and save/load', () => {
+  let state = createInitialSurvivalState();
+  state.inSafeZone = false;
+  state.lanternOn = false;
+
+  // Cold drains temperature in Snow Mountains
+  for (let i = 0; i < 60; i++) {
+    state = stepSurvival(state, {
+      dt: 0.1,
+      biome: 'snow_mountains',
+      inSafeZone: false,
+      isMoving: true,
+      isSprinting: true,
+      isCrouching: false,
+    });
+  }
+  assert.ok(state.temperature < 36.0);
+  assert.ok(state.stamina < 50);
+
+  // Protective amulet reduces incoming creature damage by 35%
+  const unwarded = applyCreatureDamage({ ...createInitialSurvivalState(), inSafeZone: false, amuletEquipped: false }, 20);
+  const warded = applyCreatureDamage({ ...createInitialSurvivalState(), inSafeZone: false, amuletEquipped: true }, 20);
+  assert.ok(warded.health > unwarded.health);
+
+  // Fog mask prevents rapid toxic exposure buildup in Fog Region
+  let noMask = { ...createInitialSurvivalState(), inSafeZone: false, maskOn: false };
+  let withMask = { ...createInitialSurvivalState(), inSafeZone: false, maskOn: true };
+  for (let i = 0; i < 40; i++) {
+    noMask = stepSurvival(noMask, {
+      dt: 0.1,
+      biome: 'fog_region',
+      inSafeZone: false,
+      isMoving: false,
+      isSprinting: false,
+      isCrouching: false,
+    });
+    withMask = stepSurvival(withMask, {
+      dt: 0.1,
+      biome: 'fog_region',
+      inSafeZone: false,
+      isMoving: false,
+      isSprinting: false,
+      isCrouching: false,
+    });
+  }
+  assert.ok(noMask.fogExposure > withMask.fogExposure * 3);
+
+  // Consumables restore health and decrement inventory quantity
+  const inv = createInitialInventory();
+  const healed = useInventoryConsumable({ ...unwarded, health: 50 }, inv, 'item_thyme_salve');
+  assert.equal(healed.survival.health, 88);
+  assert.equal(healed.inventory.find((i) => i.id === 'item_thyme_salve')?.quantity, 2);
+
+  // Save/load round trip
+  const raw = serializeSavePayload({
+    version: 1,
+    savedAt: '2026-12-27T00:00:00Z',
+    playerX: 12,
+    playerZ: -18,
+    playerYaw: 1.2,
+    elapsedSeconds: 145,
+    survival: healed.survival,
+    inventory: healed.inventory,
+    puzzles: createInitialPuzzleProgress(),
+    story: createInitialStoryFlags(),
+  });
+  const loaded = deserializeSavePayload(raw);
+  assert.ok(loaded !== null);
+  assert.equal(loaded?.playerX, 12);
+  assert.equal(loaded?.survival.health, 88);
+});
+
+test('creature AI transitions through detect/chase/telegraph/attack and responds to pulse stun', () => {
+  let creatures = createInitialCreatures();
+  assert.equal(creatures.length, 5);
+  assert.ok(
+    creatures.some((c) => c.archetype === 'snow_stalker' && c.biome === 'snow_mountains'),
+    'Expected 5th Frost Stalker creature in snow_mountains'
+  );
+
+  // Place player close to Forest Guardian outside safe zone -> should alert and chase
+  const fg = creatures[0];
+  let result = stepCreatures(
+    creatures,
+    {
+      x: fg.x + 2.0,
+      z: fg.z,
+      yaw: 0,
+      crouching: false,
+      sprinting: true,
+      lanternOn: true,
+      flashlightOn: false,
+      inSafeZone: false,
+    },
+    0.05
+  );
+  for (let i = 0; i < 45; i++) {
+    result = stepCreatures(
+      result.creatures,
+      {
+        x: result.creatures[0].x + 1.5,
+        z: result.creatures[0].z,
+        yaw: 0,
+        crouching: false,
+        sprinting: true,
+        lanternOn: true,
+        flashlightOn: false,
+        inSafeZone: false,
+      },
+      0.05
+    );
+  }
+  assert.ok(['detect', 'chase', 'telegraph', 'attack'].includes(result.creatures[0].state));
+
+  // Defensive pulse stuns creatures within radius
+  const pulsed = applyDefensivePulse(result.creatures, result.creatures[0].x, result.creatures[0].z, 10);
+  assert.equal(pulsed.hitCount, 1);
+  assert.equal(pulsed.creatures[0].state, 'stunned');
+  assert.ok(pulsed.creatures[0].stunTimer > 4.0);
+});
+
+test('puzzle validation verifies Tifinagh lock, mirrors, sluices, chimes, and objective progression', () => {
+  assert.equal(checkTifinaghSolved([0, 0, 0, 0]), false);
+  assert.equal(checkTifinaghSolved([...TIFINAGH_SOLUTION]), true);
+  assert.equal(checkMirrorsSolved([...MIRROR_SOLUTION]), true);
+  assert.equal(checkSluicesSolved([...SLUICE_SOLUTION]), true);
+  assert.equal(checkChimesSolved([1, ...CHIME_SOLUTION]), true);
+
+  const puzzles = createInitialPuzzleProgress();
+  const story = createInitialStoryFlags();
+  assert.match(getActiveObjective(puzzles, story).title, /تسليت/);
+  story.metTaslit = true;
+  assert.match(getActiveObjective(puzzles, story).title, /أقاليم الجبل/);
+  puzzles.solved.cave_tifinagh_lock = true;
+  assert.match(getActiveObjective(puzzles, story).title, /قنوات/);
+});
+
+test('4 graphics quality presets scale monotonically and weather engine transitions across biomes', () => {
+  const { low, medium, high, ultra } = GRAPHICS_PRESETS;
+  assert.equal(low.shadowMapEnabled, false);
+  assert.equal(medium.shadowMapEnabled, true);
+  assert.equal(low.enablePostProcessing, false);
+  assert.equal(high.enableBloom, true);
+  assert.ok(low.particleRatio < medium.particleRatio);
+  assert.ok(medium.particleRatio < high.particleRatio);
+  assert.ok(high.particleRatio < ultra.particleRatio);
+  assert.ok(low.cameraFar < medium.cameraFar && medium.cameraFar < high.cameraFar && high.cameraFar < ultra.cameraFar);
+
+  let weather = createInitialWeatherState();
+  const startCond = weather.condition;
+  // Advance past initial weather duration to verify cycle progression
+  for (let i = 0; i < 65; i++) {
+    weather = stepWeatherState(weather, 'valley_waterfall', 1.0);
+  }
+  assert.notEqual(weather.condition, startCond);
+  assert.ok(weather.wetness > 0.5, `Expected waterfall valley wetness > 0.5, got ${weather.wetness}`);
+
+  const snowLabel = getWeatherDisplayName('snow', 'snow_mountains');
+  const caveLabel = getWeatherDisplayName('rain', 'underground_caves');
+  assert.match(snowLabel, /ثلجية/);
+  assert.match(caveLabel, /جوفيّ/);
+});
+
+test('Rockstar-style frustum LOD streaming demotes out-of-view objects and promotes when viewed', () => {
+  // Out of frustum at close-mid distance -> immediately hides full detail & interior furniture
+  const behindClose = evaluateStreamingLod({
+    inFrustum: false,
+    dist: 20,
+    nearDist: 44,
+    farDist: 120,
+    interiorDist: 34,
+    lodMult: 1,
+    prevLod: 0,
+    isPlayerInside: false,
+  });
+  assert.equal(behindClose.lod, 2);
+  assert.equal(behindClose.showDetail, false);
+  assert.equal(behindClose.showProxy, true);
+  assert.equal(behindClose.showInterior, false);
+  assert.equal(behindClose.culledOutOfView, true);
+
+  // Out of frustum beyond close radius -> culled completely to save GPU draw work
+  const behindFar = evaluateStreamingLod({
+    inFrustum: false,
+    dist: 62,
+    nearDist: 44,
+    farDist: 120,
+    interiorDist: 34,
+    lodMult: 1,
+    prevLod: 1,
+    isPlayerInside: false,
+  });
+  assert.equal(behindFar.lod, 2);
+  assert.equal(behindFar.showDetail, false);
+  assert.equal(behindFar.showProxy, false);
+  assert.equal(behindFar.culledOutOfView, true);
+
+  // Immediately promotes back to full LOD0 detail & interior furniture when camera rotates toward it
+  const inViewNear = evaluateStreamingLod({
+    inFrustum: true,
+    dist: 24,
+    nearDist: 44,
+    farDist: 120,
+    interiorDist: 34,
+    lodMult: 1,
+    prevLod: 2,
+    isPlayerInside: false,
+  });
+  assert.equal(inViewNear.lod, 0);
+  assert.equal(inViewNear.showDetail, true);
+  assert.equal(inViewNear.showInterior, true);
+
+  // Far object inside camera view renders low-detail LOD1 proxy
+  const inViewFar = evaluateStreamingLod({
+    inFrustum: true,
+    dist: 75,
+    nearDist: 44,
+    farDist: 120,
+    interiorDist: 34,
+    lodMult: 1,
+    prevLod: 0,
+    isPlayerInside: false,
+  });
+  assert.equal(inViewFar.lod, 1);
+  assert.equal(inViewFar.showDetail, false);
+  assert.equal(inViewFar.showProxy, true);
+  assert.equal(inViewFar.showInterior, false);
+
+  // When player is inside the building, always stay LOD0 with interior visible
+  const inside = evaluateStreamingLod({
+    inFrustum: false,
+    dist: 4,
+    nearDist: 44,
+    farDist: 120,
+    interiorDist: 34,
+    lodMult: 1,
+    prevLod: 2,
+    isPlayerInside: true,
+  });
+  assert.equal(inside.lod, 0);
+  assert.equal(inside.showDetail, true);
+  assert.equal(inside.showInterior, true);
+});
+
+test('interior zone detection and camera wall clamping prevent wall clipping indoors', () => {
+  const zones = [
+    { id: 'home', name: 'منزل عائلة أيور', minX: 9, maxX: 15, minZ: 45, maxZ: 51, floorY: 2.0, ceilingY: 6.5 },
+  ];
+  assert.equal(findActiveInteriorZone(12, 48, zones)?.id, 'home');
+  assert.equal(findActiveInteriorZone(0, 46, zones), null);
+
+  // Camera ray from inside house (12, 48) trying to reach (18, 48) through east wall at x=[14.8..15.3]
+  const wallBoxes = [{ id: 'east_wall', minX: 14.8, maxX: 15.3, minZ: 44.5, maxZ: 51.5, active: true, height: 4.5 }];
+  const clamped = clampCameraAgainstWallBoxes(12, 48, 18, 48, wallBoxes, 0.4);
+  assert.equal(clamped.clipped, true);
+  assert.ok(clamped.x < 14.8, `Expected camera x (${clamped.x}) clamped inside wall (< 14.8)`);
+
+  // Unobstructed camera ray passes untouched
+  const clear = clampCameraAgainstWallBoxes(12, 48, 12, 46, wallBoxes, 0.4);
+  assert.equal(clear.clipped, false);
+  assert.equal(clear.x, 12);
+  assert.equal(clear.z, 46);
+});
+
+test('dynamic lighting adapts celestial key light, sky, lamps, indoor exposure, lantern flicker & lightning', () => {
+  const night = evaluateDynamicLighting({
+    timeOfDay: 22.5,
+    biome: 'village',
+    weatherCondition: 'clear_dusk',
+    indoorBlend: 0,
+    lightningFlash: 0,
+    pulseFlash: 0,
+  });
+  const dawn = evaluateDynamicLighting({
+    timeOfDay: 6.45,
+    biome: 'village',
+    weatherCondition: 'clear_dusk',
+    indoorBlend: 0,
+    lightningFlash: 0,
+    pulseFlash: 0,
+  });
+  const midday = evaluateDynamicLighting({
+    timeOfDay: 13.0,
+    biome: 'village',
+    weatherCondition: 'clear_dusk',
+    indoorBlend: 0,
+    lightningFlash: 0,
+    pulseFlash: 0,
+  });
+  const indoors = evaluateDynamicLighting({
+    timeOfDay: 13.0,
+    biome: 'village',
+    weatherCondition: 'clear_dusk',
+    indoorBlend: 1,
+    lightningFlash: 0,
+    pulseFlash: 0,
+  });
+
+  // Midday sun must be brighter than moonlight, hide stars, and soften village lamps
+  assert.ok(midday.keyIntensity > night.keyIntensity * 1.8);
+  assert.ok(midday.sunDiscVisibility > 0.85 && midday.starVisibility < 0.05);
+  assert.ok(night.starVisibility > 0.7 && night.moonDiscVisibility > 0.7);
+  assert.ok(night.lampGlowFactor > midday.lampGlowFactor);
+  assert.equal(dawn.phaseLabel, 'فجر الأطلس');
+  assert.equal(midday.phaseLabel, 'ضوء النهار');
+  assert.equal(night.phaseLabel, 'ليل مقمر');
+
+  // Indoor eye-adaptation damps harsh outdoor sun & raises cozy interior lamp/exposure balance
+  assert.ok(indoors.keyIntensity < midday.keyIntensity * 0.6);
+  assert.ok(indoors.lampGlowFactor > midday.lampGlowFactor);
+  assert.ok(indoors.exposure > midday.exposure);
+
+  // Storm lightning spikes illumination and decays cleanly
+  const strike = stepStormLightning({ flash: 0, cooldown: 0.02 }, 0.9, 0, false, 0.05, 0.5);
+  assert.ok(strike.flash > 0.5);
+  const litByBolt = evaluateDynamicLighting({
+    timeOfDay: 22.5,
+    biome: 'village',
+    weatherCondition: 'rain',
+    indoorBlend: 0,
+    lightningFlash: strike.flash,
+    pulseFlash: 0,
+  });
+  assert.ok(litByBolt.keyIntensity > night.keyIntensity + 1.5);
+
+  // Time advancement & physical lantern flicker stay well-bounded
+  assert.ok(advanceTimeOfDay(23.95, 'dynamic', 2.0, 0.1) < 0.3);
+  const flicker = evaluateLanternFlicker(12.34, 1.4);
+  assert.ok(flicker.intensityMult >= 0.76 && flicker.intensityMult <= 1.22);
+});
+
+test('Middle Atlas Alpine Lake basin and plunge pool hold deep water while shores and village remain dry', () => {
+  assert.equal(WATER_LEVEL, -0.32);
+  const lakeCenterDepth = getWaterDepthAt(48, 27);
+  const plungePoolDepth = getWaterDepthAt(50.5, 4.5);
+  const villageDepth = getWaterDepthAt(0, 34);
+  const pierBankDepth = getWaterDepthAt(31.2, 26.2);
+
+  assert.ok(lakeCenterDepth > 1.5, `Expected deep alpine lake (>1.5m), got ${lakeCenterDepth}`);
+  assert.ok(plungePoolDepth > 1.0, `Expected deep plunge pool (>1.0m), got ${plungePoolDepth}`);
+  assert.equal(villageDepth, 0);
+  assert.equal(pierBankDepth, 0);
+});
+
+test('Ayyur GLB model is a valid binary glTF 2.0 rigged humanoid with PBR textures and 9 animations', () => {
+  const glbPath = path.resolve(process.cwd(), 'public/assets/models/ayyur.glb');
+  assert.ok(fs.existsSync(glbPath), 'Expected public/assets/models/ayyur.glb to exist');
+  const buf = fs.readFileSync(glbPath);
+  assert.equal(buf.readUInt32LE(0), 0x46546c67, 'Invalid glTF magic header');
+  assert.equal(buf.readUInt32LE(4), 2, 'Expected glTF version 2');
+  assert.equal(buf.readUInt32LE(8), buf.byteLength, 'GLB total length mismatch');
+
+  const jsonLen = buf.readUInt32LE(12);
+  assert.equal(buf.readUInt32LE(16), 0x4e4f534a, 'Expected JSON chunk');
+  const gltf = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8'));
+
+  assert.ok(gltf.skins && gltf.skins.length === 1, 'Expected rigged skin');
+  assert.ok(gltf.skins[0].joints.length >= 47, `Expected >= 47 bones, got ${gltf.skins[0].joints.length}`);
+  assert.ok(gltf.images.length >= 36, `Expected >= 36 embedded PBR PNG textures, got ${gltf.images.length}`);
+  assert.ok(gltf.materials.length >= 10, `Expected >= 10 PBR materials, got ${gltf.materials.length}`);
+
+  const animNames = (gltf.animations as Array<{ name: string }>).map((a) => a.name);
+  for (const required of [
+    'Idle',
+    'Walk',
+    'Run',
+    'CrouchIdle',
+    'CrouchWalk',
+    'Jump',
+    'Climb',
+    'Interact',
+    'PulseCast',
+  ]) {
+    assert.ok(animNames.includes(required), `Missing required skeletal clip: ${required}`);
+  }
+});
+
+test('computeAyyurAnimationWeights smoothly covers idle, walk, run, crouch, jump, climb, interact, and pulse', () => {
+  const idle = computeAyyurAnimationWeights({ horizontalSpeed: 0, isGrounded: true, isCrouching: false });
+  assert.equal(idle.Idle, 1);
+  assert.equal(idle.Walk, 0);
+
+  const walk = computeAyyurAnimationWeights({ horizontalSpeed: 4.8, isGrounded: true, isCrouching: false });
+  assert.equal(walk.Walk, 1);
+  assert.equal(walk.Run, 0);
+
+  const run = computeAyyurAnimationWeights({ horizontalSpeed: 8.1, isGrounded: true, isCrouching: false });
+  assert.equal(run.Run, 1);
+  assert.ok(run.runTimeScale > 1.0);
+
+  const crouchIdle = computeAyyurAnimationWeights({ horizontalSpeed: 0, isGrounded: true, isCrouching: true });
+  assert.equal(crouchIdle.CrouchIdle, 1);
+  assert.equal(crouchIdle.CrouchWalk, 0);
+
+  const crouchWalk = computeAyyurAnimationWeights({ horizontalSpeed: 2.9, isGrounded: true, isCrouching: true });
+  assert.equal(crouchWalk.CrouchWalk, 1);
+
+  const jump = computeAyyurAnimationWeights({ horizontalSpeed: 5.0, isGrounded: false, isCrouching: false });
+  assert.equal(jump.Jump, 1);
+  assert.equal(jump.Idle, 0);
+
+  const climb = computeAyyurAnimationWeights({
+    horizontalSpeed: 0,
+    isGrounded: true,
+    isCrouching: false,
+    isClimbing: true,
+  });
+  assert.equal(climb.Climb, 1);
+  assert.equal(climb.Idle, 0);
+
+  const interact = computeAyyurAnimationWeights({
+    horizontalSpeed: 0,
+    isGrounded: true,
+    isCrouching: false,
+    interactTimer: 0.4,
+  });
+  assert.equal(interact.Interact, 1);
+
+  const pulse = computeAyyurAnimationWeights({
+    horizontalSpeed: 2.0,
+    isGrounded: true,
+    isCrouching: false,
+    pulseCastTimer: 0.5,
+  });
+  assert.equal(pulse.PulseCast, 1);
+});
+
+test('quests, field crafting, dual endings, climb ledges, dread, and cinematics operate deterministically', () => {
+  // 10 world clues, 3 shrines, 5 trail braziers, 4 climbable ledges
+  assert.equal(WORLD_CLUES.length, 10);
+  assert.equal(SECRET_SHRINES.length, 3);
+  assert.equal(TRAIL_BRAZIERS.length, 5);
+  assert.equal(WORLD_CLIMB_LEDGES.length, 4);
+
+  // Crafting consumes starter atlas_thyme and produces usable spiced tea
+  const startInv = createInitialInventory();
+  assert.equal(canCraftRecipe(startInv, 'craft_warm_tea'), true);
+  assert.equal(canCraftRecipe(startInv, 'craft_battery'), false);
+  const teaBefore = startInv.find((i) => i.id === 'item_spiced_tea')?.quantity ?? 0;
+  const thymeBefore = startInv.find((i) => i.id === 'atlas_thyme')?.quantity ?? 0;
+  const crafted = craftRecipe(startInv, 'craft_warm_tea');
+  assert.ok(crafted.craftedName !== null);
+  assert.equal(crafted.nextInventory.find((i) => i.id === 'item_spiced_tea')?.quantity, teaBefore + 1);
+  assert.equal(crafted.nextInventory.find((i) => i.id === 'atlas_thyme')?.quantity, thymeBefore - 1);
+
+  // Quest evaluation & Dual Endings
+  const story = createInitialStoryFlags();
+  const puzzles = createInitialPuzzleProgress();
+  const initialQuests = evaluateQuests(story, puzzles);
+  assert.ok(initialQuests.length >= 8);
+  assert.equal(evaluateEnding(story, puzzles), 'none');
+
+  puzzles.solved.city_amanar_seal = true;
+  assert.equal(evaluateEnding(story, puzzles), 'standard_seal');
+
+  story.discoveredShrines = ['shrine_cedar', 'shrine_waterfall', 'shrine_snow'];
+  story.foundClues = WORLD_CLUES.slice(0, 7).map((c) => c.id);
+  assert.equal(evaluateEnding(story, puzzles), 'true_awakening');
+
+  // Climb ledge detection near village terrace base
+  const ledge = findNearestClimbLedge(13.0, 29.6);
+  assert.equal(ledge?.id, 'ledge_village_terrace');
+  assert.equal(findNearestClimbLedge(0, 46), null);
+
+  // Psychological dread escalates in dark/danger and dissipates in safe hearth zones
+  let dreadState = { ...createInitialSurvivalState(), inSafeZone: false, lanternOn: false };
+  for (let i = 0; i < 30; i++) {
+    dreadState = stepSurvival(dreadState, {
+      dt: 0.2,
+      biome: 'fog_region',
+      inSafeZone: false,
+      isMoving: false,
+      isSprinting: false,
+      isCrouching: false,
+      nearbyThreatLevel: 0.85,
+    });
+  }
+  assert.ok(dreadState.dread > 0.4, `Expected elevated dread > 0.4, got ${dreadState.dread}`);
+  for (let i = 0; i < 30; i++) {
+    dreadState = stepSurvival(dreadState, {
+      dt: 0.2,
+      biome: 'village',
+      inSafeZone: true,
+      isMoving: false,
+      isSprinting: false,
+      isCrouching: false,
+      nearbyThreatLevel: 0,
+    });
+  }
+  assert.ok(dreadState.dread < 0.05, `Expected dread to subside near hearth, got ${dreadState.dread}`);
+
+  // CinematicDirector playback, interpolation & skip
+  const director = new CinematicDirector();
+  let completed = false;
+  director.start('intro_arrival', { x: 0, y: 2, z: 46 }, () => {
+    completed = true;
+  });
+  assert.equal(director.isActive(), true);
+  const frame1 = director.step(1.2);
+  assert.ok(frame1 && !frame1.finished && frame1.caption && frame1.caption.progress > 0);
+  director.skip();
+  assert.equal(director.isActive(), false);
+  assert.equal(completed, true);
+});
+
+test('mountain slope physics slows uphill climbs, increases stamina drain, and bypasses flat decks', () => {
+  // Sample a real rising slope heading northwest into the Snow Mountains
+  let slopeX = -26;
+  let slopeZ = -26;
+  let bestAngle = 0;
+  for (let x = -54; x <= -18; x += 2) {
+    for (let z = -54; z <= -18; z += 2) {
+      const s = getTerrainSlope(x, z);
+      if (s.slopeAngleDeg > bestAngle && s.slopeAngleDeg < 34) {
+        bestAngle = s.slopeAngleDeg;
+        slopeX = x;
+        slopeZ = z;
+      }
+    }
+  }
+  const sample = getTerrainSlope(slopeX, slopeZ);
+  assert.ok(sample.slopeAngleDeg > 6, `Expected measurable mountain slope, got ${sample.slopeAngleDeg}`);
+
+  // Push straight uphill along gradient
+  const upDirX = sample.gradX / (sample.slopeTan || 1);
+  const upDirZ = sample.gradZ / (sample.slopeTan || 1);
+  const uphill = computeSlopeMovement(slopeX, slopeZ, upDirX * 8.0, upDirZ * 8.0, false);
+  const uphillSpeed = Math.hypot(uphill.vx, uphill.vz);
+  assert.ok(uphill.uphillGrade > 0.1, `Expected positive uphillGrade, got ${uphill.uphillGrade}`);
+  assert.ok(uphillSpeed < 7.6, `Expected uphill slowdown (< 7.6 m/s), got ${uphillSpeed}`);
+  assert.ok(uphill.staminaMult > 1.1, `Expected extra uphill stamina burn, got ${uphill.staminaMult}`);
+
+  // Walking across a manmade bridge/deck bypasses natural terrain slope penalties
+  const onDeck = computeSlopeMovement(slopeX, slopeZ, upDirX * 8.0, upDirZ * 8.0, true);
+  assert.equal(Math.hypot(onDeck.vx, onDeck.vz), 8.0);
+  assert.equal(onDeck.staminaMult, 1);
+});
+
+test('substepped collision solver prevents high-speed tunneling through thin house walls and corner wedges', () => {
+  // Thin 0.42m Kasbah house wall spanning x=[10.0, 10.42], z=[40, 50]
+  const thinWall = [{ id: 'thin_house_wall', minX: 10.0, maxX: 10.42, minZ: 40, maxZ: 50, height: 4.5 }];
+  // Extreme single-frame impulse (1.6m straight across the 0.42m wall!) MUST stop strictly on the west side
+  const res = moveWithSubsteppedCollisions(9.4, 45, 1.6, 0, 0.48, [], thinWall);
+  assert.equal(res.collided, true);
+  assert.ok(res.x <= 9.53, `Actor tunneled through thin wall! Expected x <= 9.53, got ${res.x}`);
+
+  // 90-degree interior wall corner wedge: actor pushed diagonally into corner stays strictly outside BOTH walls
+  const cornerWalls = [
+    { id: 'wall_east', minX: 10.0, maxX: 10.5, minZ: 40, maxZ: 50.5, height: 4.5 },
+    { id: 'wall_south', minX: 0, maxX: 10.5, minZ: 50.0, maxZ: 50.5, height: 4.5 },
+  ];
+  const cornerRes = moveWithSubsteppedCollisions(9.3, 49.3, 1.2, 1.2, 0.48, [], cornerWalls);
+  assert.equal(cornerRes.collided, true);
+  assert.ok(cornerRes.x <= 9.53, `Actor clipped east corner wall! x=${cornerRes.x}`);
+  assert.ok(cornerRes.z <= 49.53, `Actor clipped south corner wall! z=${cornerRes.z}`);
+});
+

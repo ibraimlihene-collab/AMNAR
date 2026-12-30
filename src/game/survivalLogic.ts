@@ -1,0 +1,295 @@
+import { BIOME_CATALOG } from './terrainMath';
+import {
+  BiomeId,
+  InventoryItem,
+  SavePayload,
+  SurvivalState,
+} from './types';
+
+export const SAVE_STORAGE_KEY = 'amanar_save_v1';
+
+export function createInitialSurvivalState(): SurvivalState {
+  return {
+    health: 100,
+    maxHealth: 100,
+    stamina: 100,
+    maxStamina: 100,
+    temperature: 36.8,
+    pulseCooldown: 0,
+    pulseMaxCooldown: 7.5,
+    battery: 100,
+    inSafeZone: true,
+    fogExposure: 0,
+    dread: 0,
+    equipped: 'lantern',
+    lanternOn: true,
+    maskOn: false,
+    flashlightOn: false,
+    detectorOn: false,
+    amuletEquipped: false,
+    unlockedEquipment: ['lantern', 'pulse', 'fog_mask', 'detector', 'flashlight', 'amulet'],
+  };
+}
+
+export function createInitialInventory(): InventoryItem[] {
+  return [
+    {
+      id: 'item_thyme_salve',
+      name: 'مرهم زعتر الأطلس',
+      category: 'resource',
+      quantity: 3,
+      description: 'زعتر جبلي برّي مسحوق مع راتنج الأرز لتضميد الجراح.',
+      effectText: 'يستعيد +38 من الصحة',
+    },
+    {
+      id: 'item_spiced_tea',
+      name: 'قارورة شاي النعناع والميرمية',
+      category: 'resource',
+      quantity: 2,
+      description: 'قارورة نحاسية معزولة تحفظ منقوعاً جبلياً دافئاً.',
+      effectText: 'تمنح +4.5°م دفئاً و +50 طاقة تحمّل',
+    },
+    {
+      id: 'item_cell_charge',
+      name: 'خلية شحن يدوية',
+      category: 'resource',
+      quantity: 2,
+      description: 'بطارية احتياطية لشحن كشّاف الإشارة وكاشف الآثار.',
+      effectText: 'تشحن +60% من البطارية',
+    },
+    {
+      id: 'atlas_thyme',
+      name: 'زعتر الأطلس البري',
+      category: 'resource',
+      quantity: 2,
+      description: 'أعشاب جبلية عطرية تُستخدم في التصنيع الميداني لتحضير الشاي والمراهم.',
+    },
+    {
+      id: 'item_family_letter',
+      name: 'رسالة العائلة المختومة',
+      category: 'key_item',
+      quantity: 1,
+      description:
+        'رقعة عتيقة تحمل أربعة حروف تيفيناغ: ⴰ · ⵎ · ⵏ · ⵔ — «عُد إلى تيزي ن إغرم قبل أن يستيقظ الجبل.»',
+    },
+  ];
+}
+
+export interface SurvivalStepInput {
+  dt: number;
+  biome: BiomeId;
+  inSafeZone: boolean;
+  isMoving: boolean;
+  isSprinting: boolean;
+  isCrouching: boolean;
+  nearbyThreatLevel?: number;
+}
+
+export function stepSurvival(state: SurvivalState, input: SurvivalStepInput): SurvivalState {
+  const dt = Math.min(Math.max(input.dt, 0), 0.1);
+  const next: SurvivalState = { ...state, inSafeZone: input.inSafeZone };
+
+  // Pulse cooldown
+  if (next.pulseCooldown > 0) {
+    next.pulseCooldown = Math.max(0, next.pulseCooldown - dt);
+  }
+
+  // Stamina drain / recovery
+  if (input.isSprinting && input.isMoving && !input.isCrouching) {
+    next.stamina = Math.max(0, next.stamina - 22 * dt);
+  } else {
+    const recovery = input.inSafeZone ? 28 : input.isMoving ? 14 : 22;
+    next.stamina = Math.min(next.maxStamina, next.stamina + recovery * dt);
+  }
+
+  // Battery consumption for flashlight & detector
+  let batteryDrain = 0;
+  if (next.flashlightOn) batteryDrain += 2.6;
+  if (next.detectorOn) batteryDrain += 1.4;
+  if (input.inSafeZone) {
+    next.battery = Math.min(100, next.battery + 8 * dt);
+  } else if (batteryDrain > 0) {
+    next.battery = Math.max(0, next.battery - batteryDrain * dt);
+    if (next.battery <= 0) {
+      next.flashlightOn = false;
+      next.detectorOn = false;
+    }
+  } else {
+    // Slow trickle recharge when tools are off so exploration never hard-locks
+    next.battery = Math.min(100, next.battery + 1.1 * dt);
+  }
+
+  // Temperature simulation (balanced, fair survival)
+  const biomeInfo = BIOME_CATALOG[input.biome];
+  let targetTemp = 36.8;
+  let rate = 0.08;
+
+  if (input.inSafeZone) {
+    targetTemp = 37.0;
+    rate = 0.75;
+    // Gentle hearth healing
+    next.health = Math.min(next.maxHealth, next.health + 4.5 * dt);
+  } else {
+    if (biomeInfo.ambientTempC <= -5) {
+      // Snow Mountains cold
+      targetTemp = 30.2;
+      rate = 0.24;
+    } else if (biomeInfo.ambientTempC <= 2) {
+      targetTemp = 34.4;
+      rate = 0.08;
+    } else {
+      targetTemp = 36.2;
+      rate = 0.05;
+    }
+
+    // Lantern & Amulet warmth mitigations
+    if (next.lanternOn) {
+      targetTemp += 2.2;
+      rate *= 0.72;
+    }
+    if (next.amuletEquipped) {
+      targetTemp += 1.8;
+      rate *= 0.65;
+    }
+  }
+
+  targetTemp = Math.min(37.0, targetTemp);
+  if (next.temperature > targetTemp) {
+    next.temperature = Math.max(targetTemp, next.temperature - rate * dt);
+  } else {
+    next.temperature = Math.min(targetTemp, next.temperature + Math.max(rate, 0.22) * dt);
+  }
+
+  // Hypothermia health drain only below 32°C
+  if (next.temperature < 32.0 && !input.inSafeZone) {
+    const severity = (32.0 - next.temperature) / 2.0;
+    next.health = Math.max(0, next.health - (2.2 + severity * 2.5) * dt);
+  }
+
+  // Fog Region choking spore exposure (mitigated 85% by Fog Mask)
+  if (input.biome === 'fog_region' && !input.inSafeZone) {
+    const exposureRate = next.maskOn ? 0.04 : 0.24;
+    next.fogExposure = Math.min(1, next.fogExposure + exposureRate * dt);
+    if (!next.maskOn && next.fogExposure > 0.65) {
+      next.health = Math.max(0, next.health - 3.6 * dt);
+    }
+  } else {
+    next.fogExposure = Math.max(0, next.fogExposure - 0.35 * dt);
+  }
+
+  // Psychological dread / horror tension (rises in dark caves/fog & near creatures, eases near fire)
+  const threat = Math.max(0, Math.min(1, input.nearbyThreatLevel ?? 0));
+  const eerieBiome =
+    input.biome === 'fog_region' ||
+    input.biome === 'underground_caves' ||
+    input.biome === 'ancient_city' ||
+    input.biome === 'snow_mountains';
+  const unlitPenalty = !next.lanternOn && !next.flashlightOn ? 0.14 : 0;
+  const amuletCalm = next.amuletEquipped ? 0.62 : 1.0;
+
+  if (input.inSafeZone) {
+    next.dread = Math.max(0, (next.dread ?? 0) - 0.38 * dt);
+  } else {
+    const targetDread = Math.min(
+      1,
+      (threat * 0.78 + (eerieBiome ? 0.18 : 0.02) + unlitPenalty + next.fogExposure * 0.28) * amuletCalm
+    );
+    const curDread = next.dread ?? 0;
+    const rateD = targetDread > curDread ? 0.42 : 0.22;
+    next.dread = curDread + (targetDread - curDread) * Math.min(1, rateD * dt * 2.2);
+  }
+
+  return next;
+}
+
+export function applyCreatureDamage(state: SurvivalState, rawDamage: number): SurvivalState {
+  if (state.inSafeZone) return state;
+  const mitigation = state.amuletEquipped ? 0.65 : 1.0;
+  const finalDamage = Math.max(1, Math.round(rawDamage * mitigation));
+  return {
+    ...state,
+    health: Math.max(0, state.health - finalDamage),
+  };
+}
+
+export function useInventoryConsumable(
+  survival: SurvivalState,
+  inventory: InventoryItem[],
+  itemId: string
+): { survival: SurvivalState; inventory: InventoryItem[]; message: string | null } {
+  const idx = inventory.findIndex((i) => i.id === itemId);
+  if (idx < 0 || inventory[idx].category !== 'resource' || inventory[idx].quantity <= 0) {
+    return { survival, inventory, message: null };
+  }
+
+  const nextSurvival = { ...survival };
+  let message: string | null = null;
+
+  if (itemId === 'item_thyme_salve') {
+    nextSurvival.health = Math.min(nextSurvival.maxHealth, nextSurvival.health + 38);
+    message = 'تمّ استعمال مرهم زعتر الأطلس (+38 صحة).';
+  } else if (itemId === 'item_spiced_tea') {
+    nextSurvival.temperature = Math.min(37.0, nextSurvival.temperature + 4.5);
+    nextSurvival.stamina = Math.min(nextSurvival.maxStamina, nextSurvival.stamina + 50);
+    message = 'شربتَ من قارورة الشاي الدافئ (+دفء، +طاقة تحمّل).';
+  } else if (itemId === 'item_cell_charge') {
+    nextSurvival.battery = Math.min(100, nextSurvival.battery + 60);
+    message = 'تمّ استبدال خلية الشحن (+60% بطارية).';
+  } else {
+    return { survival, inventory, message: null };
+  }
+
+  const nextInv = inventory
+    .map((item, i) => (i === idx ? { ...item, quantity: item.quantity - 1 } : item))
+    .filter((item) => item.category !== 'resource' || item.quantity > 0);
+
+  return { survival: nextSurvival, inventory: nextInv, message };
+}
+
+export function serializeSavePayload(payload: SavePayload): string {
+  return JSON.stringify(payload);
+}
+
+export function deserializeSavePayload(raw: string | null): SavePayload | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<SavePayload>;
+    if (
+      (parsed.version !== 1 && parsed.version !== 2) ||
+      typeof parsed.playerX !== 'number' ||
+      typeof parsed.playerZ !== 'number' ||
+      !parsed.survival ||
+      !parsed.puzzles ||
+      !parsed.story
+    ) {
+      return null;
+    }
+    const survival: SurvivalState = {
+      ...createInitialSurvivalState(),
+      ...parsed.survival,
+      dread: typeof parsed.survival.dread === 'number' ? parsed.survival.dread : 0,
+    };
+    const story: SavePayload['story'] = {
+      metTaslit: Boolean(parsed.story.metTaslit),
+      metAksel: Boolean(parsed.story.metAksel),
+      metGuardian: Boolean(parsed.story.metGuardian),
+      metIdir: Boolean(parsed.story.metIdir),
+      foundClues: Array.isArray(parsed.story.foundClues) ? parsed.story.foundClues : [],
+      visitedBiomes: Array.isArray(parsed.story.visitedBiomes)
+        ? (parsed.story.visitedBiomes as SavePayload['story']['visitedBiomes'])
+        : ['village'],
+      openedDoors: Array.isArray(parsed.story.openedDoors) ? parsed.story.openedDoors : [],
+      discoveredShrines: Array.isArray(parsed.story.discoveredShrines) ? parsed.story.discoveredShrines : [],
+      litBraziers: Array.isArray(parsed.story.litBraziers) ? parsed.story.litBraziers : [],
+      openedChests: Array.isArray(parsed.story.openedChests) ? parsed.story.openedChests : [],
+      playedCinematics: Array.isArray(parsed.story.playedCinematics) ? parsed.story.playedCinematics : [],
+    };
+    return {
+      ...(parsed as SavePayload),
+      survival,
+      story,
+    };
+  } catch {
+    return null;
+  }
+}

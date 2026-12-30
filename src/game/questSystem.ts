@@ -1,0 +1,508 @@
+import {
+  BiomeId,
+  EndingType,
+  InventoryItem,
+  PuzzleProgress,
+  ShrineId,
+  StoryFlags,
+} from './types';
+
+export interface SecretShrineMeta {
+  id: ShrineId;
+  name: string;
+  tifinagh: string;
+  biome: BiomeId;
+  x: number;
+  z: number;
+  loreTitle: string;
+  loreText: string;
+  blessingText: string;
+}
+
+export const SECRET_SHRINES: SecretShrineMeta[] = [
+  {
+    id: 'shrine_cedar',
+    name: 'مذبح الأرز الغارق',
+    tifinagh: 'ⴰⵙⴰⴳⵎ ⵏ ⵉⴷⴳⵍ',
+    biome: 'cedar_forest',
+    x: -66,
+    z: 20,
+    loreTitle: 'عهد جذور الأرز',
+    loreText:
+      '«عندما جفت العيون الأولى، غرس البنّاؤون الأوائل بذور الأرز فوق عروق النحاس لتمتص ارتجاف الصدع وتُهدئ أنفاس الأرض.»',
+    blessingText: 'تبدّد جزء من الرهبة وانتعشت صحتك ودفؤك (+25 صحة).',
+  },
+  {
+    id: 'shrine_waterfall',
+    name: 'مغارة الشلال الخفية',
+    tifinagh: 'ⵉⴼⵔⵉ ⵏ ⵡⴰⵎⴰⵏ',
+    biome: 'valley_waterfall',
+    x: 68,
+    z: 6,
+    loreTitle: 'نشيد الماء والنجوم',
+    loreText:
+      '«كان رعاة الأطلس يقيسون انعكاس سهيل (أمانار) في حوض هذا الشلال ليعرفوا موعد الشتاء وموعد إغلاق بوابة الكهف.»',
+    blessingText: 'انتعشت قواك وشُحنت بطارية أدواتك بالكامل.',
+  },
+  {
+    id: 'shrine_snow',
+    name: 'مرصد القمم العتيق',
+    tifinagh: 'ⵜⵉⵥⵕⵉ ⵏ ⵉⴷⵔⴰⵔⵏ',
+    biome: 'snow_mountains',
+    x: -64,
+    z: -56,
+    loreTitle: 'شهادة الراعي الأخير',
+    loreText:
+      '«وحدها الحقيقة الكاملة تُطفئ الصدع بلا تضحية؛ من يوقظ المزارات الثلاثة ويقرأ شهادة الأجداد يُعيد توازن أمانار إلى السماء.»',
+    blessingText: 'تبدّد الصقيع عن جسدك وتوهّجت التميمة الأمازيغية بدفء القمم.',
+  },
+];
+
+export interface TrailBrazierMeta {
+  id: string;
+  name: string;
+  biome: BiomeId;
+  x: number;
+  z: number;
+}
+
+export const TRAIL_BRAZIERS: TrailBrazierMeta[] = [
+  { id: 'brazier_village_gate', name: 'موقد بوابة القصبة', biome: 'village', x: -12, z: 24 },
+  { id: 'brazier_cedar_trail', name: 'موقد ممر الأرز', biome: 'cedar_forest', x: -34, z: 16 },
+  { id: 'brazier_valley_bridge', name: 'موقد جسر الوادي', biome: 'valley_waterfall', x: 30, z: 14 },
+  { id: 'brazier_snow_ascent', name: 'موقد مرتفع الثلج', biome: 'snow_mountains', x: -28, z: -26 },
+  { id: 'brazier_fog_watch', name: 'موقد حافة الضباب', biome: 'fog_region', x: 30, z: -26 },
+];
+
+export interface SupplyChestMeta {
+  id: string;
+  name: string;
+  biome: BiomeId;
+  x: number;
+  z: number;
+  rewardItems: InventoryItem[];
+}
+
+export const SUPPLY_CHESTS: SupplyChestMeta[] = [
+  {
+    id: 'chest_village_watch',
+    name: 'صندوق شرفة القصبة',
+    biome: 'village',
+    x: 15,
+    z: 27,
+    rewardItems: [
+      {
+        id: 'atlas_thyme',
+        name: 'زعتر الأطلس البري',
+        category: 'resource',
+        quantity: 2,
+        description: 'أعشاب جبلية عطرية تُستخدم في تحضير المراهم والشاي الدافئ.',
+      },
+      {
+        id: 'cedar_resin',
+        name: 'راتنج الأرز العتيق',
+        category: 'resource',
+        quantity: 1,
+        description: 'عصارة صمغية نادرة من أشجار الأرز المعمّرة لإشعال الشعلات وتطهير الجروح.',
+      },
+    ],
+  },
+  {
+    id: 'chest_cedar_camp',
+    name: 'صندوق المخيم المهجور',
+    biome: 'cedar_forest',
+    x: -54,
+    z: 26,
+    rewardItems: [
+      {
+        id: 'cedar_resin',
+        name: 'راتنج الأرز العتيق',
+        category: 'resource',
+        quantity: 2,
+        description: 'عصارة صمغية نادرة من أشجار الأرز المعمّرة لإشعال الشعلات وتطهير الجروح.',
+      },
+      {
+        id: 'item_cell_charge',
+        name: 'خلية شحن يدوية',
+        category: 'resource',
+        quantity: 1,
+        description: 'بطارية احتياطية لشحن كشّاف الإشارة وكاشف الآثار.',
+        effectText: 'تشحن +60% من البطارية',
+      },
+    ],
+  },
+  {
+    id: 'chest_valley_ruin',
+    name: 'صندوق قناطر الوادي',
+    biome: 'valley_waterfall',
+    x: 58,
+    z: 24,
+    rewardItems: [
+      {
+        id: 'atlas_thyme',
+        name: 'زعتر الأطلس البري',
+        category: 'resource',
+        quantity: 2,
+        description: 'أعشاب جبلية عطرية تُستخدم في تحضير المراهم والشاي الدافئ.',
+      },
+      {
+        id: 'quartz_shard',
+        name: 'شظية مرو متوهجة',
+        category: 'resource',
+        quantity: 2,
+        description: 'بلورة جبلية مشحونة تُستخدم في صناعة خلايا الطاقة وشعلات الإشارة.',
+      },
+    ],
+  },
+  {
+    id: 'chest_snow_ridge',
+    name: 'صندوق بعثة الثلوج',
+    biome: 'snow_mountains',
+    x: -52,
+    z: -32,
+    rewardItems: [
+      {
+        id: 'quartz_shard',
+        name: 'شظية مرو متوهجة',
+        category: 'resource',
+        quantity: 2,
+        description: 'بلورة جبلية مشحونة تُستخدم في صناعة خلايا الطاقة وشعلات الإشارة.',
+      },
+      {
+        id: 'item_spiced_tea',
+        name: 'قارورة شاي النعناع والميرمية',
+        category: 'resource',
+        quantity: 1,
+        description: 'قارورة نحاسية معزولة تحفظ منقوعاً جبلياً دافئاً.',
+        effectText: 'تمنح +4.5°م دفئاً و +50 طاقة تحمّل',
+      },
+    ],
+  },
+];
+
+export type QuestCategory = 'main' | 'side' | 'secret';
+
+export interface QuestStatus {
+  id: string;
+  title: string;
+  category: QuestCategory;
+  giver: string;
+  description: string;
+  progress: number;
+  target: number;
+  completed: boolean;
+  rewardText: string;
+  markerX?: number;
+  markerZ?: number;
+}
+
+export function evaluateQuests(
+  story: StoryFlags,
+  puzzles: PuzzleProgress
+): QuestStatus[] {
+  const outerSeals = [
+    puzzles.solved.village_hidden_door,
+    puzzles.solved.forest_light_mirrors,
+    puzzles.solved.valley_water_sluices,
+    puzzles.solved.snow_sound_chimes,
+    puzzles.solved.fog_beacon_runes,
+  ].filter(Boolean).length;
+
+  const mainQuests: QuestStatus[] = [
+    {
+      id: 'main_speak_taslit',
+      title: 'نداء تيزي ن إغرم',
+      category: 'main',
+      giver: 'تسليت — شيخة القرية',
+      description: 'تحدّث إلى تسليت قرب موقد القرية لمعرفة سر اختفاء عائلتك والأختام الخمسة.',
+      progress: story.metTaslit ? 1 : 0,
+      target: 1,
+      completed: story.metTaslit,
+      rewardText: 'إرشاد إلى الأختام الخمسة',
+      markerX: -4,
+      markerZ: 34,
+    },
+    {
+      id: 'main_five_seals',
+      title: 'أختام الأطلس الخمسة',
+      category: 'main',
+      giver: 'القصة الرئيسية',
+      description: 'حلّ الألغاز القديمة في القصبة، غابة الأرز، وادي الشلال، جبال الثلج، وإقليم الضباب.',
+      progress: outerSeals,
+      target: 5,
+      completed: outerSeals >= 5,
+      rewardText: 'إضعاف قفل بوابة الكهوف',
+    },
+    {
+      id: 'main_cave_gate',
+      title: 'بوابة تيفيناغ السفلية',
+      category: 'main',
+      giver: 'القصة الرئيسية',
+      description: 'رتّب رموز ⴰ ⵎ ⵏ ⵔ عند بوابة الكهف الشمالي واهبط نحو المدينة العتيقة.',
+      progress: puzzles.caveGateOpen ? 1 : 0,
+      target: 1,
+      completed: puzzles.caveGateOpen,
+      rewardText: 'العبور إلى مدينة أمانار المنسية',
+      markerX: 0,
+      markerZ: -18,
+    },
+    {
+      id: 'main_amanar_seal',
+      title: 'إغلاق صدع أمانار',
+      category: 'main',
+      giver: 'الحارس العتيق',
+      description: 'فعّل قنوات الطاقة الثلاث داخل المدينة السفلية وأعد توازن الأسطرلاب العتيق.',
+      progress: puzzles.cityConduits.filter(Boolean).length,
+      target: 3,
+      completed: puzzles.solved.city_amanar_seal,
+      rewardText: 'حسم مصير الجبال وإنهاء الرحلة',
+      markerX: 0,
+      markerZ: -88,
+    },
+  ];
+
+  const sideQuests: QuestStatus[] = [
+    {
+      id: 'side_braziers',
+      title: 'درب المواقد المطفأة',
+      category: 'side',
+      giver: 'إدير — راعي القمم',
+      description: 'أشعل المواقد الخمسة المنطفئة على الممرات الجبلية لطرد البرد والظلال وتأمين طريق المسافرين.',
+      progress: story.litBraziers.length,
+      target: TRAIL_BRAZIERS.length,
+      completed: story.litBraziers.length >= TRAIL_BRAZIERS.length,
+      rewardText: 'دفء دائم على الممرات وتقليص الرهبة',
+      markerX: 25,
+      markerZ: 22,
+    },
+    {
+      id: 'side_aksel_expedition',
+      title: 'صناديق البعثة المفقودة',
+      category: 'side',
+      giver: 'أكسل — الباحث الميداني',
+      description: 'اعثر على صناديق الإمداد الأربعة المتناثرة في القمم والوديان واستخدم مكوناتها للتصنيع الميداني.',
+      progress: story.openedChests.length,
+      target: SUPPLY_CHESTS.length,
+      completed: story.openedChests.length >= SUPPLY_CHESTS.length,
+      rewardText: 'موارد نادرة للتصنيع والبقاء',
+      markerX: -46,
+      markerZ: 22,
+    },
+    {
+      id: 'side_archive_clues',
+      title: 'رسائل العائلة والمخطوطات',
+      category: 'side',
+      giver: 'دفتر أيور',
+      description: 'اجمع الشواهد والرسائل العشرة المخبأة في أرجاء الأطلس المتوسط لكشف ما جرى لوالد أيور.',
+      progress: story.foundClues.length,
+      target: 10,
+      completed: story.foundClues.length >= 10,
+      rewardText: 'فتح الحقيقة الكاملة في النهاية',
+    },
+  ];
+
+  const secretQuests: QuestStatus[] = [
+    {
+      id: 'secret_shrines',
+      title: 'مزارات أمانار الثلاثة المخفية',
+      category: 'secret',
+      giver: 'أسرار الأطلس',
+      description: 'اكتشف المزارات الأمازيغية الثلاثة السرية (مذبح الأرز، مغارة الشلال، مرصد الثلوج) لفتح النهاية الحقيقية.',
+      progress: story.discoveredShrines.length,
+      target: SECRET_SHRINES.length,
+      completed: story.discoveredShrines.length >= SECRET_SHRINES.length,
+      rewardText: 'فتح «النهاية الحقيقية — يقظة أمانار»',
+    },
+  ];
+
+  return [...mainQuests, ...sideQuests, ...secretQuests];
+}
+
+export interface CraftRecipe {
+  id: string;
+  name: string;
+  description: string;
+  ingredients: { itemId: string; label: string; count: number }[];
+  output: InventoryItem;
+}
+
+export const CRAFT_RECIPES: CraftRecipe[] = [
+  {
+    id: 'craft_warm_tea',
+    name: 'قارورة شاي النعناع والميرمية',
+    description: 'منقوع جبلي ساخن يطرد الصقيع ويجدد التحمل بسرعة.',
+    ingredients: [{ itemId: 'atlas_thyme', label: 'زعتر الأطلس البري', count: 1 }],
+    output: {
+      id: 'item_spiced_tea',
+      name: 'قارورة شاي النعناع والميرمية',
+      category: 'resource',
+      quantity: 1,
+      description: 'قارورة نحاسية معزولة تحفظ منقوعاً جبلياً دافئاً.',
+      effectText: 'تمنح +4.5°م دفئاً و +50 طاقة تحمّل',
+    },
+  },
+  {
+    id: 'craft_salve',
+    name: 'مرهم زعتر الأطلس',
+    description: 'ضماد علاجي قوي يُعالج الجروح العميقة ويُهدئ التوتر.',
+    ingredients: [
+      { itemId: 'atlas_thyme', label: 'زعتر الأطلس البري', count: 1 },
+      { itemId: 'cedar_resin', label: 'راتنج الأرز العتيق', count: 1 },
+    ],
+    output: {
+      id: 'item_thyme_salve',
+      name: 'مرهم زعتر الأطلس',
+      category: 'resource',
+      quantity: 1,
+      description: 'زعتر جبلي برّي مسحوق مع راتنج الأرز لتضميد الجراح.',
+      effectText: 'يستعيد +38 من الصحة',
+    },
+  },
+  {
+    id: 'craft_battery',
+    name: 'خلية شحن يدوية',
+    description: 'بلورة مرو متوهجة ملفوفة براتنج موصل لشحن الكشاف والكاشف.',
+    ingredients: [
+      { itemId: 'quartz_shard', label: 'شظية مرو متوهجة', count: 1 },
+      { itemId: 'cedar_resin', label: 'راتنج الأرز العتيق', count: 1 },
+    ],
+    output: {
+      id: 'item_cell_charge',
+      name: 'خلية شحن يدوية',
+      category: 'resource',
+      quantity: 1,
+      description: 'بطارية احتياطية لشحن كشّاف الإشارة وكاشف الآثار.',
+      effectText: 'تشحن +60% من البطارية',
+    },
+  },
+];
+
+export function canCraftRecipe(inventory: InventoryItem[], recipeId: string): boolean {
+  const recipe = CRAFT_RECIPES.find((r) => r.id === recipeId);
+  if (!recipe) return false;
+  return recipe.ingredients.every((ing) => {
+    const held = inventory.find((i) => i.id === ing.itemId)?.quantity ?? 0;
+    return held >= ing.count;
+  });
+}
+
+export function craftRecipe(
+  inventory: InventoryItem[],
+  recipeId: string
+): { nextInventory: InventoryItem[]; craftedName: string | null } {
+  const recipe = CRAFT_RECIPES.find((r) => r.id === recipeId);
+  if (!recipe || !canCraftRecipe(inventory, recipeId)) {
+    return { nextInventory: inventory, craftedName: null };
+  }
+
+  let next = inventory.map((item) => ({ ...item }));
+  for (const ing of recipe.ingredients) {
+    const idx = next.findIndex((i) => i.id === ing.itemId);
+    if (idx >= 0) {
+      next[idx].quantity -= ing.count;
+    }
+  }
+  next = next.filter((i) => i.quantity > 0 || i.category !== 'resource');
+
+  const outIdx = next.findIndex((i) => i.id === recipe.output.id);
+  if (outIdx >= 0) {
+    next[outIdx].quantity += recipe.output.quantity;
+  } else {
+    next.push({ ...recipe.output });
+  }
+  return { nextInventory: next, craftedName: recipe.output.name };
+}
+
+export function evaluateEnding(
+  story: StoryFlags,
+  puzzles: PuzzleProgress
+): EndingType {
+  if (!puzzles.solved.city_amanar_seal) return 'none';
+  const allShrines = story.discoveredShrines.length >= SECRET_SHRINES.length;
+  const deepLore = story.foundClues.length >= 7;
+  if (allShrines && deepLore) {
+    return 'true_awakening';
+  }
+  return 'standard_seal';
+}
+
+export interface ClimbLedge {
+  id: string;
+  label: string;
+  baseX: number;
+  baseZ: number;
+  topX: number;
+  topY: number;
+  topZ: number;
+  platformHeight: number;
+  facingYaw: number;
+  radius: number;
+}
+
+export const WORLD_CLIMB_LEDGES: ClimbLedge[] = [
+  {
+    id: 'ledge_village_terrace',
+    label: 'تسلق شرفة برج القصبة',
+    baseX: 13.0,
+    baseZ: 29.6,
+    topX: 15.0,
+    topY: 0,
+    topZ: 27.0,
+    platformHeight: 2.35,
+    facingYaw: Math.PI * 0.78,
+    radius: 3.0,
+  },
+  {
+    id: 'ledge_cedar_shrine',
+    label: 'تسلق مصطبة مذبح الأرز',
+    baseX: -63.0,
+    baseZ: 21.8,
+    topX: -66.0,
+    topY: 0,
+    topZ: 20.0,
+    platformHeight: 2.2,
+    facingYaw: -Math.PI * 0.65,
+    radius: 3.2,
+  },
+  {
+    id: 'ledge_valley_overlook',
+    label: 'تسلق جرف الشلال',
+    baseX: 64.5,
+    baseZ: 8.2,
+    topX: 68.0,
+    topY: 0,
+    topZ: 6.0,
+    platformHeight: 2.3,
+    facingYaw: Math.PI * 0.65,
+    radius: 3.3,
+  },
+  {
+    id: 'ledge_snow_observatory',
+    label: 'تسلق درج مرصد القمم',
+    baseX: -61.0,
+    baseZ: -53.5,
+    topX: -64.0,
+    topY: 0,
+    topZ: -56.0,
+    platformHeight: 2.4,
+    facingYaw: -Math.PI * 0.75,
+    radius: 3.3,
+  },
+];
+
+export function findNearestClimbLedge(
+  playerX: number,
+  playerZ: number,
+  ledges: ClimbLedge[] = WORLD_CLIMB_LEDGES
+): ClimbLedge | null {
+  let best: ClimbLedge | null = null;
+  let bestDist = Infinity;
+  for (const l of ledges) {
+    const d = Math.hypot(playerX - l.baseX, playerZ - l.baseZ);
+    if (d <= l.radius && d < bestDist) {
+      bestDist = d;
+      best = l;
+    }
+  }
+  return best;
+}

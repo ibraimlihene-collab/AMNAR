@@ -1,0 +1,218 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+export type AyyurClipName =
+  | 'Idle'
+  | 'Walk'
+  | 'Run'
+  | 'CrouchIdle'
+  | 'CrouchWalk'
+  | 'Jump'
+  | 'Climb'
+  | 'Interact'
+  | 'PulseCast';
+
+export interface AyyurAnimWeights {
+  Idle: number;
+  Walk: number;
+  Run: number;
+  CrouchIdle: number;
+  CrouchWalk: number;
+  Jump: number;
+  Climb: number;
+  Interact: number;
+  PulseCast: number;
+  walkTimeScale: number;
+  runTimeScale: number;
+  crouchWalkTimeScale: number;
+}
+
+/**
+ * Pure, unit-tested blend weight solver for Ayyur's 9 embedded glTF skeletal animations.
+ */
+export function computeAyyurAnimationWeights(params: {
+  horizontalSpeed: number;
+  isGrounded: boolean;
+  isCrouching: boolean;
+  isClimbing?: boolean;
+  interactTimer?: number;
+  pulseCastTimer?: number;
+}): AyyurAnimWeights {
+  const {
+    horizontalSpeed,
+    isGrounded,
+    isCrouching,
+    isClimbing = false,
+    interactTimer = 0,
+    pulseCastTimer = 0,
+  } = params;
+
+  const base: AyyurAnimWeights = {
+    Idle: 0,
+    Walk: 0,
+    Run: 0,
+    CrouchIdle: 0,
+    CrouchWalk: 0,
+    Jump: 0,
+    Climb: 0,
+    Interact: 0,
+    PulseCast: 0,
+    walkTimeScale: 1,
+    runTimeScale: 1,
+    crouchWalkTimeScale: 1,
+  };
+
+  if (isClimbing) {
+    return { ...base, Climb: 1 };
+  }
+
+  if (pulseCastTimer > 0.02) {
+    return { ...base, PulseCast: 1 };
+  }
+
+  if (interactTimer > 0.02 && horizontalSpeed < 1.2) {
+    return { ...base, Interact: 1 };
+  }
+
+  if (!isGrounded) {
+    return { ...base, Jump: 1 };
+  }
+
+  if (isCrouching) {
+    const moveT = Math.max(0, Math.min(1, horizontalSpeed / 2.2));
+    return {
+      ...base,
+      CrouchIdle: 1 - moveT,
+      CrouchWalk: moveT,
+      crouchWalkTimeScale: Math.max(0.55, Math.min(1.38, horizontalSpeed / 2.35)),
+    };
+  }
+
+  if (horizontalSpeed <= 0.08) {
+    return { ...base, Idle: 1 };
+  }
+
+  if (horizontalSpeed < 5.3) {
+    const walkT = Math.max(0, Math.min(1, horizontalSpeed / 3.8));
+    return {
+      ...base,
+      Idle: 1 - walkT,
+      Walk: walkT,
+      // Matched to Walk clip's 1.04s stride so uphill slowdown visibly slows leg cadence with zero foot-skating
+      walkTimeScale: Math.max(0.52, Math.min(1.42, horizontalSpeed / 3.4)),
+    };
+  }
+
+  const runT = Math.max(0, Math.min(1, (horizontalSpeed - 5.3) / 2.1));
+  return {
+    ...base,
+    Walk: 1 - runT,
+    Run: runT,
+    walkTimeScale: 1.32,
+    runTimeScale: Math.max(0.8, Math.min(1.32, horizontalSpeed / 6.9)),
+  };
+}
+
+export interface LoadedAyyurGlb {
+  scene: THREE.Group;
+  mixer: THREE.AnimationMixer;
+  actions: Record<AyyurClipName, THREE.AnimationAction>;
+  bones: Map<string, THREE.Bone>;
+  skinnedMeshes: THREE.SkinnedMesh[];
+}
+
+const AYYUR_GLB_URL = '/assets/models/ayyur.glb';
+
+export function loadAyyurGlb(maxAnisotropy: number): Promise<LoadedAyyurGlb> {
+  return new Promise((resolve, reject) => {
+    const loader = new GLTFLoader();
+    loader.load(
+      AYYUR_GLB_URL,
+      (gltf) => {
+        const model = gltf.scene;
+        const bones = new Map<string, THREE.Bone>();
+        const skinnedMeshes: THREE.SkinnedMesh[] = [];
+
+        model.traverse((obj) => {
+          if ((obj as THREE.Bone).isBone) {
+            bones.set(obj.name, obj as THREE.Bone);
+          }
+          if ((obj as THREE.Mesh).isMesh) {
+            const mesh = obj as THREE.Mesh;
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            mesh.frustumCulled = false;
+
+            if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) {
+              skinnedMeshes.push(mesh as THREE.SkinnedMesh);
+            }
+
+            const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+            for (const m of mats) {
+              if (m instanceof THREE.MeshStandardMaterial) {
+                const isBronze = m.name.includes('Bronze');
+                const isEye = m.name.includes('Eyes');
+                const isLeather = m.name.includes('Leather');
+                m.envMapIntensity = isBronze ? 0.85 : isEye ? 0.65 : isLeather ? 0.34 : 0.24;
+                if (m.map) {
+                  m.map.anisotropy = maxAnisotropy;
+                  m.map.colorSpace = THREE.SRGBColorSpace;
+                }
+                if (m.normalMap) {
+                  m.normalMap.anisotropy = maxAnisotropy;
+                }
+                if (m.roughnessMap) {
+                  m.roughnessMap.anisotropy = maxAnisotropy;
+                }
+                m.needsUpdate = true;
+              }
+            }
+          }
+        });
+
+        const mixer = new THREE.AnimationMixer(model);
+        const clipNames: AyyurClipName[] = [
+          'Idle',
+          'Walk',
+          'Run',
+          'CrouchIdle',
+          'CrouchWalk',
+          'Jump',
+          'Climb',
+          'Interact',
+          'PulseCast',
+        ];
+        const actions = {} as Record<AyyurClipName, THREE.AnimationAction>;
+
+        for (const name of clipNames) {
+          const clip = THREE.AnimationClip.findByName(gltf.animations, name);
+          if (!clip) {
+            reject(new Error(`Missing required animation clip "${name}" in ${AYYUR_GLB_URL}`));
+            return;
+          }
+          const action = mixer.clipAction(clip);
+          action.loop = THREE.LoopRepeat;
+          action.enabled = true;
+          action.setEffectiveWeight(name === 'Idle' ? 1 : 0);
+          action.play();
+          actions[name] = action;
+        }
+
+        // Advance one micro-tick so the Idle bind pose evaluates immediately on first paint
+        mixer.update(0.001);
+
+        resolve({
+          scene: model,
+          mixer,
+          actions,
+          bones,
+          skinnedMeshes,
+        });
+      },
+      undefined,
+      (err) => {
+        reject(err instanceof Error ? err : new Error(String(err)));
+      }
+    );
+  });
+}

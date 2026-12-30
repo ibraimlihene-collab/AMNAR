@@ -1,0 +1,412 @@
+import { DialogueNode, PuzzleId, PuzzleProgress, StoryFlags } from './types';
+
+/**
+ * Verified Neo-Tifinagh Unicode characters used accurately as script letters:
+ * ⴰ (U+2D30 YA), ⵎ (U+2D4E YAM), ⵏ (U+2D4F YAN), ⵔ (U+2D54 YAR), ⵜ (U+2D5C YAT).
+ * Note: All story lore, entities, and mechanisms in AMANAR are original fiction
+ * inspired by the geography and vernacular architecture of Morocco's Middle Atlas.
+ */
+export const TIFINAGH_GLYPHS = [
+  { char: 'ⴰ', name: 'يا (أ)' },
+  { char: 'ⵎ', name: 'يام (م)' },
+  { char: 'ⵏ', name: 'يان (ن)' },
+  { char: 'ⵔ', name: 'يار (ر)' },
+  { char: 'ⵜ', name: 'يات (ت)' },
+] as const;
+
+export const TIFINAGH_SOLUTION = [0, 1, 2, 3]; // ⴰ ⵎ ⵏ ⵔ (أ-م-ن-ر -> أمانار)
+export const MIRROR_SOLUTION = [1, 2, 0];
+export const SLUICE_SOLUTION = [2, 3, 1];
+export const CHIME_SOLUTION = [2, 0, 3, 1];
+
+export function createInitialPuzzleProgress(): PuzzleProgress {
+  return {
+    solved: {
+      village_hidden_door: false,
+      forest_light_mirrors: false,
+      valley_water_sluices: false,
+      snow_sound_chimes: false,
+      fog_beacon_runes: false,
+      cave_tifinagh_lock: false,
+      city_amanar_seal: false,
+    },
+    villageDoorOpen: false,
+    caveGateOpen: false,
+    mirrors: [0, 0, 2],
+    sluices: [1, 1, 0],
+    chimeInput: [],
+    fogBeacons: [false, false, false],
+    tifinaghSlots: [4, 2, 0, 1],
+    cityConduits: [false, false, false],
+  };
+}
+
+export function createInitialStoryFlags(): StoryFlags {
+  return {
+    metTaslit: false,
+    metAksel: false,
+    metGuardian: false,
+    metIdir: false,
+    foundClues: [],
+    visitedBiomes: ['village'],
+    openedDoors: [],
+    discoveredShrines: [],
+    litBraziers: [],
+    openedChests: [],
+    playedCinematics: [],
+  };
+}
+
+export interface WorldClue {
+  id: string;
+  title: string;
+  biome: string;
+  x: number;
+  z: number;
+  text: string;
+  hintGlyph?: string;
+}
+
+export const WORLD_CLUES: WorldClue[] = [
+  {
+    id: 'clue_village_ledger',
+    title: 'سجلّ حارس القصبة',
+    biome: 'القرية الجبلية المهجورة',
+    x: -7,
+    z: 27,
+    text: '«بعد ذوبان ثلوج الربيع بثلاث ليالٍ، ارتفعت الهزّات من كهف إفري ن تيلاس. أغلق الشيوخ باب المخزن بالمفتاح البرونزي المخفي في الساحة وقادوا العائلات جنوباً.»',
+    hintGlyph: 'حرف الكهف الأول: ⴰ (يا)',
+  },
+  {
+    id: 'clue_forest_stone',
+    title: 'حجر حدود غابة الأرز المنقوش',
+    biome: 'غابة الأرز',
+    x: -51,
+    z: 10,
+    text: '«حين يشتدّ ضباب الغابة، وجّه عواكس البرونز الثلاثة نحو الشرق والجنوب والشمال لإيقاد موشور الموقد. حارس الغابة يتجنّب الموجات الصوتية المفاجئة.»',
+    hintGlyph: 'حرف الكهف الثاني: ⵎ (يام)',
+  },
+  {
+    id: 'clue_valley_aqueduct',
+    title: 'لوح بنّاء قنوات المياه',
+    biome: 'الوادي والشلالات',
+    x: 42,
+    z: 14,
+    text: '«يغذّي صهريج الجرف ثلاث قنوات حجرية: تدفّق متوسّط في البوابة الغربية، وتدفّق كامل في الوسطى، وتدفّق خفيف في الشرقية لرفع ثقل الكهف الموازن.»',
+    hintGlyph: 'حرف الكهف الثالث: ⵏ (يان)',
+  },
+  {
+    id: 'clue_snow_journal',
+    title: 'مذكّرات أكسل في الممرّ المرتفع',
+    biome: 'القمم الثلجية',
+    x: -36,
+    z: -41,
+    text: '«تضرب رياح الجبل أجراس البرونز الأربعة في نغمة لا تُخطئها الأذن: الحجر العالي، المنخفض، القمّة، المتوسّط (3 — 1 — 4 — 2). أبقِ الفانوس موقَداً فوق ارتفاع 1800 متر.»',
+    hintGlyph: 'حرف الكهف الرابع: ⵔ (يار)',
+  },
+  {
+    id: 'clue_fog_compass',
+    title: 'دفتر المسّاح المفقود',
+    biome: 'إقليم الضباب',
+    x: 42,
+    z: -36,
+    text: '«لا تدخل تاغوت تامقرانت قطّ دون قناع الضباب الفحمي. وجّه كشّاف الإشارة مباشرة نحو ظل الضباب لدفعه إلى التراجع ريثما تُوقد المنارات الحجرية الثلاث.»',
+  },
+  {
+    id: 'clue_city_chronicle',
+    title: 'نقش القبو المنسيّ',
+    biome: 'المدينة العتيقة تحت الأرض',
+    x: -8,
+    z: -74,
+    text: '«شيّد أسلافنا هذه القاعة الجوفية حول صدع رنينيّ تحت جبال الأطلس. وحين وهن الختم، عاهد جدّ أيور أن يعود حامل تميمة العائلة لإعادة ربط قنواته الثلاث.»',
+  },
+  {
+    id: 'clue_father_letter',
+    title: 'وصية والد أيور المخبّأة',
+    biome: 'القرية الجبلية المهجورة',
+    x: 15,
+    z: 27,
+    text: '«بُنيّ أيور، إن بلغتك رسالتي بعد غيابي فاعلم أنّني لم أهجر تيزي ن إغرم خوفاً، بل صعدتُ لإصلاح المزارات الثلاثة المنسية قبل أن يغرق الوادي في العتمة.»',
+  },
+  {
+    id: 'clue_shepherd_carving',
+    title: 'نحت الراعي على قناطر الوادي',
+    biome: 'الوادي والشلالات',
+    x: 54,
+    z: 22,
+    text: '«المواقد الخمسة المنطفئة على الممرات الجبلية ليست للدفء وحده؛ حين تُشعل جميعاً يتقلّص توحّش الظلال وتستردّ القمم سكينتها.»',
+  },
+  {
+    id: 'clue_frost_stalker_note',
+    title: 'تقرير بعثة الثلوج الأخير',
+    biome: 'جبال الثلوج العالية',
+    x: -54,
+    z: -36,
+    text: '«رأينا مطارد الثلوج يزحف بين العواصف عند ممر أدرار نْ أودفل؛ عيناه تلمعان بزرقة الصقيع ويُضاعف سرعته عند الانقضاض. النبضة الصوتية [F] وحدها توقف اندفاعه.»',
+  },
+  {
+    id: 'clue_astronomy_tablet',
+    title: 'لوح الفلك الأمازيغي العتيق',
+    biome: 'إقليم الضباب',
+    x: 56,
+    z: -48,
+    text: '«في تقويم القمم يُشير نجم أمانار (سهيل) إلى تبدّل الفصول. من يجمع الشواهد السبعة ويوقظ المزارات الثلاثة يفتح عهد اليقظة الحقيقية لا مجرد إغلاق مؤقت.»',
+  },
+];
+
+export const NPC_DIALOGUES: Record<
+  'taslit' | 'aksel' | 'guardian' | 'idir',
+  Record<string, DialogueNode>
+> = {
+  taslit: {
+    start: {
+      id: 'start',
+      speaker: 'تسليت',
+      role: 'شيخة القرية · تيزي ن إغرم',
+      text: 'أيور... لقد عدتَ صعوداً عبر الممرّ الجبلي. خلت القرية قبل قمرين حين أخذت الأرض تدمدم تحت جذور الأرز. بقيتُ وحدي قرب الموقد بانتظار حفيد حارس القصبة.',
+      culturalNote: 'شخصية خيالية ضمن عالم مستوحى من قرى جبال الأطلس المتوسط الأمازيغية بالمغرب.',
+      choices: [
+        { label: 'ماذا حلّ بسكّان القرية جميعاً؟', nextId: 'missing' },
+        { label: 'رسالتي حملت أربعة حروف تيفيناغ: ⴰ ⵎ ⵏ ⵔ.', nextId: 'amanar' },
+        { label: 'إلى أين ينبغي أن أتوجّه أولاً؟', nextId: 'guidance', setFlag: 'metTaslit' },
+      ],
+    },
+    missing: {
+      id: 'missing',
+      speaker: 'تسليت',
+      role: 'شيخة القرية · تيزي ن إغرم',
+      text: 'نزحوا إلى الوديان السفلى بعد أن بدأت ظلالٌ تتجول بين أشجار الأرز. أمّا أكسل، المسّاح الجبلي، فقد سار غرباً نحو تاغانت ن إدغل لدراسة أحجار المرايا القديمة ولم يعد.',
+      choices: [
+        { label: 'أخبريني عن الحروف الأربعة في رسالتي.', nextId: 'amanar' },
+        { label: 'سأعثر على أكسل وأكشف ما يرقد تحت الجبل.', nextId: 'guidance', setFlag: 'metTaslit' },
+      ],
+    },
+    amanar: {
+      id: 'amanar',
+      speaker: 'تسليت',
+      role: 'شيخة القرية · تيزي ن إغرم',
+      text: 'أمانار — النجم الهادي فوق القمم. ساهم جدّك في صون الختم الجوفي شمال القرية خلف إفري ن تيلاس. بوابة الكهف تتطلّب تلك الحروف الأربعة بالترتيب: ⴰ · ⵎ · ⵏ · ⵔ.',
+      choices: [
+        { label: 'شكراً يا تسليت. سأُبقي جذوة الموقد متّقدة.', nextId: null, setFlag: 'metTaslit' },
+      ],
+    },
+    guidance: {
+      id: 'guidance',
+      speaker: 'تسليت',
+      role: 'شيخة القرية · تيزي ن إغرم',
+      text: 'خذ مرهمي العشبي، وأبقِ فانوس الاستكشاف قريباً لدفع البرد، وجرّب النبضة الدفاعية [F] إن تربّص بك مخلوق. استكشف الغابة والوادي والقمم الثلجية وإقليم الضباب لإيقاظ الأختام، ثم اهبط شمالاً نحو الكهوف.',
+      choices: [
+        {
+          label: 'قبول الإمدادات والانطلاق للاستكشاف',
+          nextId: null,
+          setFlag: 'metTaslit',
+          grantItem: {
+            id: 'item_thyme_salve',
+            name: 'مرهم زعتر الأطلس',
+            category: 'resource',
+            quantity: 1,
+            description: 'زعتر جبلي برّي مسحوق مع راتنج الأرز لتضميد الجراح.',
+            effectText: 'يستعيد +38 من الصحة',
+          },
+        },
+      ],
+    },
+  },
+  aksel: {
+    start: {
+      id: 'start',
+      speaker: 'أكسل',
+      role: 'مستكشف الجبال · تاغانت ن إدغل',
+      text: 'ثبّت فانوسك! ظننتُ لوهلة أنّ حارس الغابة قد عاد متسلّلاً! لا بدّ أنك أيور؛ أخبرتني تسليت أنّ أحد أبناء عائلة برج المراقبة قادمٌ لا محالة.',
+      choices: [
+        { label: 'ما حقيقة هذه المخلوقات في الجبال؟', nextId: 'creatures' },
+        { label: 'كيف أنجو في الممرّ الثلجي وإقليم الضباب؟', nextId: 'survival', setFlag: 'metAksel' },
+      ],
+    },
+    creatures: {
+      id: 'creatures',
+      speaker: 'أكسل',
+      role: 'مستكشف الجبال · تاغانت ن إدغل',
+      text: 'ليست مخلوقاتٍ طبيعية؛ تظهر كلّما تصاعد الرنين الجوفي. حارس الغابة يصطاد بالسمع فاخفض قامتك [C] حين يقترب. أمّا في إقليم الضباب فظلّ الضباب يتراجع أمام كشّاف الإشارة [5].',
+      choices: [
+        { label: 'هل لديك نصيحة لحلّ ألغاز الجبال؟', nextId: 'survival', setFlag: 'metAksel' },
+      ],
+    },
+    survival: {
+      id: 'survival',
+      speaker: 'أكسل',
+      role: 'مستكشف الجبال · تاغانت ن إدغل',
+      text: 'ارتدِ قناع الضباب [3] قبل دخول تاغوت تامقرانت في الشمال الشرقي، وشغّل كاشف الآثار [4] لتعقّب الأدلة الخفية. وجّه عواكس المرايا الثلاثة هنا في الغابة لتنشيط الختم الأول!',
+      choices: [
+        {
+          label: 'أخذ قارورة أكسل الساخنة ومتابعة المسير',
+          nextId: null,
+          setFlag: 'metAksel',
+          grantItem: {
+            id: 'item_spiced_tea',
+            name: 'قارورة شاي النعناع والميرمية',
+            category: 'resource',
+            quantity: 1,
+            description: 'قارورة نحاسية معزولة تحفظ منقوعاً جبلياً دافئاً.',
+            effectText: 'تمنح +4.5°م دفئاً و +50 طاقة تحمّل',
+          },
+        },
+      ],
+    },
+  },
+  guardian: {
+    start: {
+      id: 'start',
+      speaker: 'الحارس العتيق',
+      role: 'حارس المدينة العتيقة · إغرم ن زيك',
+      text: 'تحمل التميمة الفضية وسط الصخور المظلمة يا ابن القرية العالية. تحت هذه الأعمدة يرقد الصدع الذي قيّده بنّاؤنا منذ القدم — وقد تجسّد الآن في المتحوّل العتيق الذي يجوب الساحة المركزية.',
+      choices: [
+        { label: 'لماذا استُدعيت عائلتي إلى هذا المكان؟', nextId: 'truth' },
+        { label: 'كيف أعيد تفعيل ختم أمانار؟', nextId: 'ritual', setFlag: 'metGuardian' },
+      ],
+    },
+    truth: {
+      id: 'truth',
+      speaker: 'الحارس العتيق',
+      role: 'حارس المدينة العتيقة · إغرم ن زيك',
+      text: 'ترك جدّك تلك الرسالة قبل اختفائه وهو يغلق الشقوق العليا. وحده من يطأ قمم الجبال كلها ويتقن مفتاح الحروف الأربعة يستطيع إعادة موازنة القنوات الجوفية.',
+      choices: [
+        { label: 'أخبرني كيف أُتمّ الختم.', nextId: 'ritual', setFlag: 'metGuardian' },
+      ],
+    },
+    ritual: {
+      id: 'ritual',
+      speaker: 'الحارس العتيق',
+      role: 'حارس المدينة العتيقة · إغرم ن زيك',
+      text: 'قلّد التميمة الواقية [6]، وأشلّ المتحوّل العتيق بالنبضة الدفاعية [F] حين يستعدّ للهجوم، ثم نشّط قنوات الختم الثلاث المحيطة بالإسطرلاب المركزي، وبعدها أطلق ختم أمانار في قلب المدينة.',
+      choices: [
+        { label: 'سأُحكم إغلاق القبو الجبلي.', nextId: null, setFlag: 'metGuardian' },
+      ],
+    },
+  },
+  idir: {
+    start: {
+      id: 'start',
+      speaker: 'إدير',
+      role: 'راعي القمم العتيق · مطلّ الوادي',
+      text: 'سلامُ الجبال عليك يا أيور! عرفتُ خطواتك قبل أن تبلغ التلّة؛ كنتُ أرافق والدك في مسالك الأرز حين كانت المواقد الخمسة تُضيء الدرب من القصبة حتى قمم الثلج.',
+      culturalNote: 'شخصية خيالية تستلهم حكمة رعاة الأطلس المتوسط وحكايات نجوم أمانار.',
+      choices: [
+        { label: 'ماذا تعرف عن المواقد المطفأة على الممرات؟', nextId: 'braziers' },
+        { label: 'هل سمعتَ عن المزارات السرية الثلاثة؟', nextId: 'shrines' },
+        { label: 'أشكرك يا إدير، سأواصل المسير.', nextId: null, setFlag: 'metIdir' },
+      ],
+    },
+    braziers: {
+      id: 'braziers',
+      speaker: 'إدير',
+      role: 'راعي القمم العتيق · مطلّ الوادي',
+      text: 'أُطفئت المواقد الخمسة يوم ارتجّ الصدع: واحد عند بوابة القصبة، وآخر في ممر الأرز، وثالث عند جسر الوادي، ورابع في مرتفع الثلج، وخامس عند حافة الضباب. إن أشعلتها بفانوسك عاد الدفء للطرق كلها.',
+      choices: [
+        { label: 'وماذا عن المزارات السرية الثلاثة؟', nextId: 'shrines' },
+        {
+          label: 'سأُشعلها جميعاً — خذ عني التحية',
+          nextId: null,
+          setFlag: 'metIdir',
+          grantItem: {
+            id: 'cedar_resin',
+            name: 'راتنج الأرز العتيق',
+            category: 'resource',
+            quantity: 2,
+            description: 'عصارة صمغية نادرة من أشجار الأرز المعمّرة لإشعال الشعلات وتطهير الجروح.',
+          },
+        },
+      ],
+    },
+    shrines: {
+      id: 'shrines',
+      speaker: 'إدير',
+      role: 'راعي القمم العتيق · مطلّ الوادي',
+      text: 'ثلاثة مزارات عتيقة لم يذكرها الشيوخ للغرباء: مذبح الأرز في أقصى الغرب، ومغارة الشلال خلف صخور الوادي الشرقية، ومرصد القمم العتيق فوق الثلوج. تسلّق الحواف الصخرية للوصول إليها، فهي مفتاح الحقيقة الكاملة.',
+      choices: [
+        {
+          label: 'سأبحث عنها وأكشف الحقيقة الكاملة',
+          nextId: null,
+          setFlag: 'metIdir',
+          grantItem: {
+            id: 'atlas_thyme',
+            name: 'زعتر الأطلس البري',
+            category: 'resource',
+            quantity: 2,
+            description: 'أعشاب جبلية عطرية تُستخدم في التصنيع الميداني لتحضير الشاي والمراهم.',
+          },
+        },
+      ],
+    },
+  },
+};
+
+export function checkMirrorsSolved(mirrors: number[]): boolean {
+  return mirrors.length === 3 && mirrors.every((v, i) => v === MIRROR_SOLUTION[i]);
+}
+
+export function checkSluicesSolved(sluices: number[]): boolean {
+  return sluices.length === 3 && sluices.every((v, i) => v === SLUICE_SOLUTION[i]);
+}
+
+export function checkChimesSolved(chimeInput: number[]): boolean {
+  if (chimeInput.length < CHIME_SOLUTION.length) return false;
+  const tail = chimeInput.slice(-CHIME_SOLUTION.length);
+  return tail.every((v, i) => v === CHIME_SOLUTION[i]);
+}
+
+export function checkTifinaghSolved(slots: number[]): boolean {
+  return slots.length === 4 && slots.every((v, i) => v === TIFINAGH_SOLUTION[i]);
+}
+
+export function countSolvedPuzzles(puzzles: PuzzleProgress): number {
+  return (Object.keys(puzzles.solved) as PuzzleId[]).filter((k) => puzzles.solved[k]).length;
+}
+
+export function getActiveObjective(
+  puzzles: PuzzleProgress,
+  story: StoryFlags
+): { title: string; detail: string } {
+  if (!story.metTaslit) {
+    return {
+      title: 'تحدّث إلى تسليت في تيزي ن إغرم',
+      detail: 'اتّبع دخان الموقد الدافئ نحو ساحة القرية واضغط E للتحدّث، أو استكشف منازل القرية.',
+    };
+  }
+  if (!puzzles.solved.cave_tifinagh_lock) {
+    const outerSolved = [
+      puzzles.solved.forest_light_mirrors,
+      puzzles.solved.valley_water_sluices,
+      puzzles.solved.snow_sound_chimes,
+      puzzles.solved.fog_beacon_runes,
+    ].filter(Boolean).length;
+    if (outerSolved < 2) {
+      return {
+        title: `استكشف أقاليم الجبل (${outerSolved}/4 أختام)`,
+        detail:
+          'تفحّص غابة الأرز (غرباً)، وادي الشلالات (شرقاً)، القمم الثلجية (شمال غرب)، وإقليم الضباب (شمال شرق) لكشف الأدلة وإيقاظ الأختام.',
+      };
+    }
+    return {
+      title: 'افتح بوابة الكهوف الجوفية',
+      detail: 'اتّجه شمالاً إلى إفري ن تيلاس وأدخل تتابع حروف التيفيناغ (ⴰ ⵎ ⵏ ⵔ) على قفل العمود العتيق.',
+    };
+  }
+  const activeConduits = puzzles.cityConduits.filter(Boolean).length;
+  if (activeConduits < 3) {
+    return {
+      title: `نشّط قنوات المدينة العتيقة (${activeConduits}/3)`,
+      detail: 'اهبط إلى إغرم ن زيك، وتحدّث إلى الحارس العتيق، ونشّط القنوات الجوفية الثلاث.',
+    };
+  }
+  if (!puzzles.solved.city_amanar_seal) {
+    return {
+      title: 'فعّل ختم أمانار',
+      detail: 'عد إلى الإسطرلاب الجوفي المركزي في إغرم ن زيك لإحكام الختم وتقييد المتحوّل العتيق.',
+    };
+  }
+  return {
+    title: 'عاد الجبل إلى سكونه',
+    detail: 'أُحكم إغلاق جميع القنوات الجوفية وانكشفت حقيقة أمانار.',
+  };
+}

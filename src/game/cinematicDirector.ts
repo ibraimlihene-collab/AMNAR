@@ -1,0 +1,237 @@
+import { CinematicCaption } from './types';
+
+export type CinematicId =
+  | 'intro_arrival'
+  | 'cave_gate_open'
+  | 'shrine_discovery'
+  | 'amanar_climax';
+
+export interface CinematicKeyframe {
+  duration: number;
+  camPos: [number, number, number];
+  lookAt: [number, number, number];
+  speaker?: string;
+  text: string;
+}
+
+export interface CinematicSequence {
+  id: CinematicId;
+  title: string;
+  keyframes: CinematicKeyframe[];
+}
+
+export interface ActiveCinematicState {
+  id: CinematicId;
+  title: string;
+  elapsed: number;
+  totalDuration: number;
+  keyframes: CinematicKeyframe[];
+}
+
+export function buildCinematicSequence(
+  id: CinematicId,
+  anchor?: { x: number; y: number; z: number; title?: string; loreText?: string }
+): CinematicSequence {
+  if (id === 'intro_arrival') {
+    const ax = anchor?.x ?? 0;
+    const ay = anchor?.y ?? 2;
+    const az = anchor?.z ?? 44;
+    return {
+      id,
+      title: 'تيزي ن إغرم — جبال الأطلس المتوسط',
+      keyframes: [
+        {
+          duration: 3.4,
+          camPos: [ax + 15, ay + 11.5, az + 17],
+          lookAt: [ax, ay + 2.0, az - 8],
+          speaker: 'أيور',
+          text: 'بعد سبع سنوات من الصمت، عادت الجبال تهمس باسم عائلتنا... تيزي ن إغرم ما زالت صامدة وسط الضباب.',
+        },
+        {
+          duration: 3.2,
+          camPos: [ax - 4.8, ay + 3.8, az + 6.8],
+          lookAt: [ax, ay + 1.5, az - 1.5],
+          speaker: 'أيور',
+          text: 'رسالة أبي الأخيرة أشارت إلى خمسة أختام عتيقة وإلى بوابةٍ تحت القمم. عليّ لقاء تسليت عند موقد القرية.',
+        },
+      ],
+    };
+  }
+
+  if (id === 'cave_gate_open') {
+    return {
+      id,
+      title: 'انفتاح بوابة أمانار',
+      keyframes: [
+        {
+          duration: 3.0,
+          camPos: [9, 6.2, -6],
+          lookAt: [0, 3.0, -18],
+          speaker: 'صدى الكهف',
+          text: 'تتجاوب نقوش التيفيناغ «ⴰ ⵎ ⵏ ⵔ» مع نبض الأرض... وتنفرج صخرة الدهور أمام طريق المدينة المنسية.',
+        },
+        {
+          duration: 2.6,
+          camPos: [-6, 4.4, -10],
+          lookAt: [0, 2.0, -28],
+          speaker: 'أيور',
+          text: 'الهواء القادم من الأعماق دافئ ومشحون بالبرونز... الحقيقة تنتظرني في الأسفل.',
+        },
+      ],
+    };
+  }
+
+  if (id === 'shrine_discovery') {
+    const sx = anchor?.x ?? 0;
+    const sy = anchor?.y ?? 2;
+    const sz = anchor?.z ?? 0;
+    return {
+      id,
+      title: anchor?.title ?? 'مزار أمازيغي عتيق',
+      keyframes: [
+        {
+          duration: 3.4,
+          camPos: [sx + 6.5, sy + 4.2, sz + 6.5],
+          lookAt: [sx, sy + 1.8, sz],
+          speaker: 'نقش المزار',
+          text:
+            anchor?.loreText ??
+            'تتوهّج رموز الأجداد تحت ضوء الفانوس وتمنحك السكينة والدفء.',
+        },
+      ],
+    };
+  }
+
+  // amanar_climax
+  return {
+    id: 'amanar_climax',
+    title: 'يقظة أسطرلاب أمانار',
+    keyframes: [
+      {
+        duration: 3.2,
+        camPos: [13, 2.2, -77],
+        lookAt: [0, -0.5, -88],
+        speaker: 'الحارس العتيق',
+        text: 'اكتملت الدوائر الثلاث! ها هو نجم سهيل (أمانار) يعود إلى مداره ويُهدّئ صدع الأطلس العظيم.',
+      },
+      {
+        duration: 3.0,
+        camPos: [-10, 4.2, -78],
+        lookAt: [0, 0.2, -88],
+        speaker: 'أيور',
+        text: 'انتهت العتمة... عاد الدفء إلى القمم، ولم تذهب تضحية أبي هباءً.',
+      },
+    ],
+  };
+}
+
+export class CinematicDirector {
+  private active: ActiveCinematicState | null = null;
+  private onComplete: (() => void) | null = null;
+
+  public isActive(): boolean {
+    return this.active !== null;
+  }
+
+  public getActiveId(): CinematicId | null {
+    return this.active?.id ?? null;
+  }
+
+  public start(
+    id: CinematicId,
+    anchor?: { x: number; y: number; z: number; title?: string; loreText?: string },
+    onComplete?: () => void
+  ): void {
+    const seq = buildCinematicSequence(id, anchor);
+    const totalDuration = seq.keyframes.reduce((acc, k) => acc + k.duration, 0);
+    this.active = {
+      id: seq.id,
+      title: seq.title,
+      elapsed: 0,
+      totalDuration,
+      keyframes: seq.keyframes,
+    };
+    this.onComplete = onComplete ?? null;
+  }
+
+  public skip(): void {
+    if (!this.active) return;
+    const cb = this.onComplete;
+    this.active = null;
+    this.onComplete = null;
+    cb?.();
+  }
+
+  public step(dt: number): {
+    camPos: [number, number, number];
+    lookAt: [number, number, number];
+    caption: CinematicCaption;
+    finished: boolean;
+  } | null {
+    if (!this.active) return null;
+
+    this.active.elapsed += dt;
+    if (this.active.elapsed >= this.active.totalDuration) {
+      const last = this.active.keyframes[this.active.keyframes.length - 1];
+      const finishedCaption: CinematicCaption = {
+        id: this.active.id,
+        title: this.active.title,
+        speaker: last.speaker,
+        text: last.text,
+        progress: 1,
+      };
+      const cb = this.onComplete;
+      this.active = null;
+      this.onComplete = null;
+      cb?.();
+      return {
+        camPos: last.camPos,
+        lookAt: last.lookAt,
+        caption: finishedCaption,
+        finished: true,
+      };
+    }
+
+    let acc = 0;
+    let kfIdx = 0;
+    for (let i = 0; i < this.active.keyframes.length; i++) {
+      const dur = this.active.keyframes[i].duration;
+      if (this.active.elapsed <= acc + dur || i === this.active.keyframes.length - 1) {
+        kfIdx = i;
+        break;
+      }
+      acc += dur;
+    }
+
+    const curr = this.active.keyframes[kfIdx];
+    const next = this.active.keyframes[Math.min(kfIdx + 1, this.active.keyframes.length - 1)];
+    const localT = Math.max(0, Math.min(1, (this.active.elapsed - acc) / curr.duration));
+    // Smoothstep easing for cinematic dolly
+    const ease = localT * localT * (3 - 2 * localT);
+    const blend = kfIdx < this.active.keyframes.length - 1 ? ease * 0.65 : ease * 0.25;
+
+    const camPos: [number, number, number] = [
+      curr.camPos[0] + (next.camPos[0] - curr.camPos[0]) * blend,
+      curr.camPos[1] + (next.camPos[1] - curr.camPos[1]) * blend + Math.sin(localT * Math.PI) * 0.35,
+      curr.camPos[2] + (next.camPos[2] - curr.camPos[2]) * blend,
+    ];
+    const lookAt: [number, number, number] = [
+      curr.lookAt[0] + (next.lookAt[0] - curr.lookAt[0]) * blend,
+      curr.lookAt[1] + (next.lookAt[1] - curr.lookAt[1]) * blend,
+      curr.lookAt[2] + (next.lookAt[2] - curr.lookAt[2]) * blend,
+    ];
+
+    return {
+      camPos,
+      lookAt,
+      caption: {
+        id: this.active.id,
+        title: this.active.title,
+        speaker: curr.speaker,
+        text: curr.text,
+        progress: Math.min(1, this.active.elapsed / this.active.totalDuration),
+      },
+      finished: false,
+    };
+  }
+}

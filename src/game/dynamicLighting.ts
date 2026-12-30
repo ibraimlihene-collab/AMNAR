@@ -1,0 +1,364 @@
+import { BIOME_CATALOG } from './terrainMath';
+import { BiomeId, LightingCycleMode, WeatherCondition } from './types';
+
+export interface DynamicLightSample {
+  timeOfDay: number; // 0..24 hours
+  sunDir: [number, number, number];
+  moonDir: [number, number, number];
+  keyDir: [number, number, number];
+  keyColor: [number, number, number]; // linear-ish 0..1 sRGB triplet
+  keyIntensity: number;
+  hemiSky: [number, number, number];
+  hemiGround: [number, number, number];
+  hemiIntensity: number;
+  rimColor: [number, number, number];
+  rimIntensity: number;
+  skyZenith: [number, number, number];
+  skyMid: [number, number, number];
+  skyHorizon: [number, number, number];
+  fogColor: [number, number, number];
+  waterReflect: [number, number, number];
+  starVisibility: number; // 0..1
+  sunDiscVisibility: number; // 0..1
+  moonDiscVisibility: number; // 0..1
+  lampGlowFactor: number; // 0.22..1.0 (street lamps, windows, sconces)
+  exposure: number; // ACES tone mapping eye-adaptation
+  phaseLabel: string; // Modern Standard Arabic sky phase
+  clockText: string; // HH:MM
+}
+
+export interface LanternFlickerSample {
+  intensityMult: number;
+  offsetX: number;
+  offsetY: number;
+  warmShift: number; // -1..1 subtle color temperature pulse
+}
+
+export interface StormLightningState {
+  flash: number; // 0..1 decaying illumination burst
+  cooldown: number; // seconds until next possible strike
+}
+
+type RGB = [number, number, number];
+
+function clamp01(v: number): number {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = clamp01((x - edge0) / (edge1 - edge0));
+  return t * t * (3 - 2 * t);
+}
+
+function hexToRgb(hex: number): RGB {
+  return [
+    ((hex >> 16) & 255) / 255,
+    ((hex >> 8) & 255) / 255,
+    (hex & 255) / 255,
+  ];
+}
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+function lerpRgb(a: RGB, b: RGB, t: number): RGB {
+  const k = clamp01(t);
+  return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
+}
+
+function addRgb(a: RGB, b: RGB, scale = 1): RGB {
+  return [
+    clamp01(a[0] + b[0] * scale),
+    clamp01(a[1] + b[1] * scale),
+    clamp01(a[2] + b[2] * scale),
+  ];
+}
+
+function normalize3(x: number, y: number, z: number): [number, number, number] {
+  const len = Math.hypot(x, y, z) || 1;
+  return [x / len, y / len, z / len];
+}
+
+export const LIGHTING_MODE_TARGET_HOURS: Record<Exclude<LightingCycleMode, 'dynamic'>, number> = {
+  dawn: 6.45,
+  day: 13.0,
+  dusk: 17.75,
+  night: 22.3,
+};
+
+export function formatClockHours(hours: number): string {
+  const wrapped = ((hours % 24) + 24) % 24;
+  const h = Math.floor(wrapped);
+  const m = Math.floor((wrapped - h) * 60);
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+export function getLightingPhaseLabel(hours: number, biome: BiomeId): string {
+  if (biome === 'underground_caves' || biome === 'ancient_city') {
+    return 'ظلام الأعماق';
+  }
+  const h = ((hours % 24) + 24) % 24;
+  if (h >= 5.2 && h < 7.8) return 'فجر الأطلس';
+  if (h >= 7.8 && h < 16.6) return 'ضوء النهار';
+  if (h >= 16.6 && h < 19.6) return 'شفق الغروب';
+  return 'ليل مقمر';
+}
+
+/**
+ * Advances the celestial clock in 'dynamic' mode, or glides cleanly toward a locked preset hour.
+ */
+export function advanceTimeOfDay(
+  currentHours: number,
+  mode: LightingCycleMode,
+  dt: number,
+  hoursPerSecond = 0.085
+): number {
+  const cur = ((currentHours % 24) + 24) % 24;
+  if (mode === 'dynamic') {
+    return (cur + dt * hoursPerSecond) % 24;
+  }
+  const target = LIGHTING_MODE_TARGET_HOURS[mode];
+  let diff = target - cur;
+  if (diff > 12) diff -= 24;
+  if (diff < -12) diff += 24;
+  if (Math.abs(diff) < 0.02) return target;
+  const step = diff * (1 - Math.exp(-3.2 * dt));
+  return (((cur + step) % 24) + 24) % 24;
+}
+
+/**
+ * Evaluates full real-time celestial, atmospheric, biome, weather, and indoor dynamic lighting.
+ * Pure deterministic function suitable for unit testing and per-frame rendering with zero GC pressure.
+ */
+export function evaluateDynamicLighting(params: {
+  timeOfDay: number;
+  biome: BiomeId;
+  weatherCondition: WeatherCondition;
+  indoorBlend: number;
+  lightningFlash: number;
+  pulseFlash: number;
+}): DynamicLightSample {
+  const { timeOfDay, biome, weatherCondition, indoorBlend, lightningFlash, pulseFlash } = params;
+  const h = ((timeOfDay % 24) + 24) % 24;
+  const isUnderground = biome === 'underground_caves' || biome === 'ancient_city';
+  const ib = clamp01(indoorBlend);
+  const stormDim =
+    weatherCondition === 'rain' ? 0.68 : weatherCondition === 'snow' ? 0.78 : weatherCondition === 'mist' ? 0.84 : 1.0;
+
+  // Celestial arc: 06:00 sunrise (+X East), 12:00 solar noon (+Y Zenith with Atlas southern tilt), 18:00 sunset (-X West)
+  const sunAngle = ((h - 6) / 24) * Math.PI * 2;
+  const sunY = Math.sin(sunAngle);
+  const sunX = Math.cos(sunAngle);
+  const sunZ = -0.36 - Math.abs(Math.sin(sunAngle)) * 0.24;
+  const sunDir = normalize3(sunX, sunY, sunZ);
+
+  // Moon orbits opposite the sun with slight orbital inclination
+  const moonDir = normalize3(-sunX * 0.92, -sunY, -0.58);
+
+  // Blend factors across night (-1..0), dawn/dusk twilight (~0), and full day (+0.3..1)
+  const dayFactor = smoothstep(-0.08, 0.28, sunY);
+  const nightFactor = 1 - smoothstep(-0.18, 0.1, sunY);
+  const twilightFactor = clamp01(1 - Math.abs(sunY - 0.03) / 0.34) * (1 - nightFactor * 0.32);
+
+  // Active directional key light vector (always elevated >= 0.22 so moving shadows stay crisp and never flip underneath)
+  const useSunAsKey = sunY >= -0.04;
+  const activeCelestial = useSunAsKey ? sunDir : moonDir;
+  const keyDir = normalize3(
+    activeCelestial[0],
+    Math.max(0.24, Math.abs(activeCelestial[1])),
+    activeCelestial[2]
+  );
+
+  // Color palettes for Middle Atlas sky & directional light
+  const nightKey: RGB = hexToRgb(0x94b8e8);
+  const twilightKey: RGB = hexToRgb(0xffa458);
+  const dayKey: RGB = hexToRgb(0xfff2da);
+  let keyColor = lerpRgb(nightKey, dayKey, dayFactor);
+  keyColor = lerpRgb(keyColor, twilightKey, twilightFactor * 0.88);
+
+  const skyZenithNight: RGB = hexToRgb(0x060b16);
+  const skyMidNight: RGB = hexToRgb(0x101c30);
+  const skyHorizonNight: RGB = hexToRgb(0x1e2c3e);
+
+  const skyZenithTwilight: RGB = hexToRgb(0x21305c);
+  const skyMidTwilight: RGB = hexToRgb(0x9e565e);
+  const skyHorizonTwilight: RGB = hexToRgb(0xf59956);
+
+  const skyZenithDay: RGB = hexToRgb(0x23599c);
+  const skyMidDay: RGB = hexToRgb(0x5b95cc);
+  const skyHorizonDay: RGB = hexToRgb(0xbdd8ea);
+
+  let skyZenith = lerpRgb(skyZenithNight, skyZenithDay, dayFactor);
+  let skyMid = lerpRgb(skyMidNight, skyMidDay, dayFactor);
+  let skyHorizon = lerpRgb(skyHorizonNight, skyHorizonDay, dayFactor);
+
+  skyZenith = lerpRgb(skyZenith, skyZenithTwilight, twilightFactor * 0.78);
+  skyMid = lerpRgb(skyMid, skyMidTwilight, twilightFactor * 0.84);
+  skyHorizon = lerpRgb(skyHorizon, skyHorizonTwilight, twilightFactor * 0.94);
+
+  // Overcast storm desaturation toward cool slate
+  if (stormDim < 0.95) {
+    const stormSlate: RGB = lerpRgb(hexToRgb(0x16202b), hexToRgb(0x657482), dayFactor);
+    const overcast = (1 - stormDim) * 1.15;
+    skyZenith = lerpRgb(skyZenith, stormSlate, overcast);
+    skyMid = lerpRgb(skyMid, stormSlate, overcast);
+    skyHorizon = lerpRgb(skyHorizon, stormSlate, overcast * 0.8);
+  }
+
+  // Hemisphere fill (cool sky vs. warm mountain earth bounce)
+  const hemiSkyNight: RGB = hexToRgb(0x3a547a);
+  const hemiSkyDay: RGB = hexToRgb(0x9bc4eb);
+  const hemiSkyTwilight: RGB = hexToRgb(0xb87a68);
+  let hemiSky = lerpRgb(hemiSkyNight, hemiSkyDay, dayFactor);
+  hemiSky = lerpRgb(hemiSky, hemiSkyTwilight, twilightFactor * 0.65);
+
+  const hemiGroundNight: RGB = hexToRgb(0x14100d);
+  const hemiGroundDay: RGB = hexToRgb(0x4c4032);
+  const hemiGroundTwilight: RGB = hexToRgb(0x3d2a1e);
+  let hemiGround = lerpRgb(hemiGroundNight, hemiGroundDay, dayFactor);
+  hemiGround = lerpRgb(hemiGround, hemiGroundTwilight, twilightFactor * 0.55);
+
+  // Rim backlight color & intensity
+  const rimNight: RGB = hexToRgb(0xd99b5b);
+  const rimDay: RGB = hexToRgb(0x9fc2e6);
+  const rimTwilight: RGB = hexToRgb(0xff9c58);
+  let rimColor = lerpRgb(rimNight, rimDay, dayFactor);
+  rimColor = lerpRgb(rimColor, rimTwilight, twilightFactor * 0.7);
+
+  // Intensities (scaled by elevation, weather, indoor shelter, and underground depth)
+  let keyIntensity = lerp(0.86, 2.25, dayFactor) * stormDim;
+  keyIntensity = lerp(keyIntensity, 1.48 * stormDim, twilightFactor * 0.5);
+  let hemiIntensity = lerp(0.46, 0.88, dayFactor) * (0.8 + stormDim * 0.2);
+  let rimIntensity = lerp(0.28, 0.44, dayFactor);
+
+  // Biome mood tint for fog & underground darkness (clearer sunlit blue-gold atmospheric perspective)
+  const biomeFog = hexToRgb(BIOME_CATALOG[biome].fogColorHex);
+  let fogColor = lerpRgb(biomeFog, skyHorizon, isUnderground ? 0 : Math.min(0.86, dayFactor * 0.78 + twilightFactor * 0.58));
+
+  if (isUnderground) {
+    keyIntensity = 0.22;
+    hemiIntensity = 0.32;
+    rimIntensity = 0.16;
+    hemiSky = hexToRgb(0x28384c);
+    hemiGround = hexToRgb(0x121010);
+    fogColor = biomeFog;
+  } else if (ib > 0.01) {
+    // Smooth indoor eye-adaptation: damp harsh outdoor sun/moonlight inside roofed rooms & warm interior bounce
+    keyIntensity *= 1 - ib * 0.52;
+    hemiIntensity = lerp(hemiIntensity, 0.36, ib);
+    hemiSky = lerpRgb(hemiSky, hexToRgb(0x6b4b32), ib * 0.65);
+    hemiGround = lerpRgb(hemiGround, hexToRgb(0x281b12), ib * 0.7);
+  }
+
+  // Real-time mountain storm lightning flash (brief cool electric blue-white spike)
+  const lf = isUnderground ? 0 : clamp01(lightningFlash);
+  if (lf > 0.005) {
+    const boltColor: RGB = hexToRgb(0xdbeeff);
+    keyColor = lerpRgb(keyColor, boltColor, lf * 0.82);
+    keyIntensity += lf * 3.1 * (1 - ib * 0.65);
+    hemiSky = lerpRgb(hemiSky, boltColor, lf * 0.75);
+    hemiIntensity += lf * 0.95 * (1 - ib * 0.6);
+    skyMid = addRgb(skyMid, boltColor, lf * 0.45);
+    skyHorizon = addRgb(skyHorizon, boltColor, lf * 0.35);
+    fogColor = lerpRgb(fogColor, boltColor, lf * 0.28);
+  }
+
+  // Defensive Pulse golden radial shockwave lighting flash
+  const pf = clamp01(pulseFlash);
+  if (pf > 0.005) {
+    const pulseAmber: RGB = hexToRgb(0xffb858);
+    rimColor = lerpRgb(rimColor, pulseAmber, pf * 0.9);
+    rimIntensity += pf * 1.4;
+    hemiGround = lerpRgb(hemiGround, pulseAmber, pf * 0.55);
+  }
+
+  const starVisibility = isUnderground ? 0 : clamp01(nightFactor * (1 - (1 - stormDim) * 1.6));
+  const sunDiscVisibility = isUnderground ? 0 : smoothstep(-0.04, 0.14, sunY) * stormDim;
+  const moonDiscVisibility = isUnderground ? 0 : smoothstep(-0.06, 0.16, moonDir[1]) * nightFactor;
+
+  // Village street lanterns, windows & hearths burn bright at dusk/night/indoors and soften at bright noon
+  const lampGlowFactor = isUnderground
+    ? 1.0
+    : clamp01(Math.max(1 - dayFactor * 0.74, ib * 0.95, (1 - stormDim) * 0.85));
+
+  // Subtle camera eye-adaptation exposure
+  let exposure = lerp(1.16, 1.04, dayFactor);
+  if (twilightFactor > 0.2) exposure = lerp(exposure, 1.12, twilightFactor * 0.5);
+  if (ib > 0.05) exposure = lerp(exposure, 1.22, ib);
+  if (isUnderground) exposure = 1.2;
+
+  const waterReflect = lerpRgb(skyMid, skyHorizon, 0.48);
+
+  return {
+    timeOfDay: h,
+    sunDir,
+    moonDir,
+    keyDir,
+    keyColor,
+    keyIntensity,
+    hemiSky,
+    hemiGround,
+    hemiIntensity,
+    rimColor,
+    rimIntensity,
+    skyZenith,
+    skyMid,
+    skyHorizon,
+    fogColor,
+    waterReflect,
+    starVisibility,
+    sunDiscVisibility,
+    moonDiscVisibility,
+    lampGlowFactor,
+    exposure,
+    phaseLabel: getLightingPhaseLabel(h, biome),
+    clockText: formatClockHours(h),
+  };
+}
+
+/**
+ * Physically inspired multi-frequency oil-lantern flame flicker modulated by mountain wind.
+ */
+export function evaluateLanternFlicker(elapsed: number, windStrength: number): LanternFlickerSample {
+  const wind = Math.max(0.2, Math.min(2.0, windStrength));
+  const slow = Math.sin(elapsed * 5.7) * 0.06;
+  const mid = Math.sin(elapsed * 13.3 + 1.1) * 0.045 * wind;
+  const fast = Math.cos(elapsed * 27.1 + 0.4) * 0.025 * wind;
+  const gust = Math.sin(elapsed * 2.1) * Math.sin(elapsed * 17.9) * 0.035 * wind;
+  return {
+    intensityMult: Math.max(0.76, Math.min(1.22, 1.0 + slow + mid + fast + gust)),
+    offsetX: Math.sin(elapsed * 9.2) * 0.022 * wind,
+    offsetY: Math.cos(elapsed * 11.6) * 0.018 * wind,
+    warmShift: clamp01(0.5 + (slow + fast) * 3.5) * 2 - 1,
+  };
+}
+
+/**
+ * Steps storm lightning flashes during rain or blizzard conditions in outdoor Atlas regions.
+ */
+export function stepStormLightning(
+  prev: StormLightningState,
+  rainIntensity: number,
+  snowIntensity: number,
+  isUnderground: boolean,
+  dt: number,
+  randSample: number
+): StormLightningState {
+  // Exponentially decay any active flash
+  const decayed = prev.flash * Math.exp(-9.5 * dt);
+  const flash = decayed < 0.008 ? 0 : decayed;
+  if (isUnderground || (rainIntensity < 0.45 && snowIntensity < 0.72)) {
+    return { flash, cooldown: Math.max(4, prev.cooldown) };
+  }
+  const nextCooldown = prev.cooldown - dt;
+  if (nextCooldown <= 0) {
+    const stormSeverity = Math.max(rainIntensity, snowIntensity * 0.85);
+    const triggerStrength = 0.65 + clamp01(randSample) * 0.35;
+    return {
+      flash: Math.max(flash, triggerStrength * stormSeverity),
+      cooldown: 6.5 + clamp01(randSample) * 11.0,
+    };
+  }
+  return { flash, cooldown: nextCooldown };
+}
