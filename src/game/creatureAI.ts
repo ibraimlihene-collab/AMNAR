@@ -1,5 +1,5 @@
 import { isPointInSafeHearth, groundHeightAt } from './terrainMath';
-import { CreatureState } from './types';
+import { CreatureState, StealthStatus } from './types';
 
 export interface PlayerPerception {
   x: number;
@@ -221,6 +221,7 @@ export function stepCreatures(
   let attackerName: string | null = null;
   let triggeredAlert = false;
   let triggeredTelegraph = false;
+  const packHowlSources: { x: number; z: number }[] = [];
 
   // Count currently held attack tokens
   let usedTokens = creatures.filter((c) => c.hasAttackToken && c.state !== 'banished').length;
@@ -370,6 +371,7 @@ export function stepCreatures(
         if (c.stateTimer >= 0.55) {
           c.state = 'chase';
           c.stateTimer = 0;
+          packHowlSources.push({ x: c.x, z: c.z });
         }
         break;
       }
@@ -506,6 +508,29 @@ export function stepCreatures(
     return c;
   });
 
+  // Pack Howl / Cave Echo: when a creature locks onto the player, nearby creatures within 18m investigate
+  if (packHowlSources.length > 0 && !playerSafe) {
+    for (const ally of nextCreatures) {
+      if (ally.state === 'chase' || ally.state === 'attack_windup' || ally.state === 'stunned' || ally.state === 'flee') {
+        continue;
+      }
+      for (const src of packHowlSources) {
+        const d = Math.hypot(ally.x - src.x, ally.z - src.z);
+        if (d > 0.1 && d <= 18) {
+          ally.alertLevel = Math.max(ally.alertLevel, 0.55);
+          ally.investigateX = player.x;
+          ally.investigateZ = player.z;
+          if (ally.state === 'idle' || ally.state === 'patrol') {
+            ally.state = 'investigate';
+            ally.stateTimer = 0;
+            triggeredAlert = true;
+          }
+          break;
+        }
+      }
+    }
+  }
+
   return {
     creatures: nextCreatures,
     damageDealt,
@@ -513,4 +538,21 @@ export function stepCreatures(
     triggeredAlert,
     triggeredTelegraph,
   };
+}
+
+/**
+ * Summarizes overall player stealth state from active creature AI states for HUD feedback.
+ */
+export function computeStealthStatus(creatures: readonly CreatureState[]): StealthStatus {
+  let caution = false;
+  for (let i = 0; i < creatures.length; i++) {
+    const st = creatures[i].state;
+    if (st === 'chase' || st === 'attack_windup' || st === 'detect') {
+      return 'hunted';
+    }
+    if (st === 'investigate' || st === 'search' || creatures[i].alertLevel >= 0.3) {
+      caution = true;
+    }
+  }
+  return caution ? 'caution' : 'hidden';
 }

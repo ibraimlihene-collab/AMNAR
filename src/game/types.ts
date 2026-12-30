@@ -65,6 +65,7 @@ export type CreatureArchetype =
   | 'snow_stalker'
   | 'ancient_mutant';
 
+export type StealthStatus = 'hidden' | 'caution' | 'hunted';
 export type CreatureAIState =
   | 'idle'
   | 'patrol'
@@ -270,6 +271,7 @@ export interface HudSnapshot {
   detectorTargetAngle: number | null;
   nearbyThreatLevel: number; // 0..1
   nearbyThreatName: string | null;
+  stealthStatus?: StealthStatus;
   creatureRadar: { x: number; z: number; state: CreatureAIState; archetype: CreatureArchetype }[];
   noticeText: string | null;
   activeInteriorName: string | null;

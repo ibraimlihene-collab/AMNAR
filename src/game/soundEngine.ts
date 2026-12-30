@@ -634,6 +634,51 @@ export class AmanarSoundEngine {
     src.stop(now + 1.15);
   }
 
+  /**
+   * Procedural delayed storm thunder rumble synchronized with lightning flashes.
+   */
+  public playThunderRumble(intensity = 0.7) {
+    if (!this.ctx || !this.sfxGain || !this.noiseBuffer) return;
+    const clamped = Math.max(0.25, Math.min(1, intensity));
+    const delay = 0.35 + (1 - clamped) * 0.45;
+    const start = this.ctx.currentTime + delay;
+
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = this.noiseBuffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(160, start);
+    filter.frequency.exponentialRampToValueAtTime(52, start + 2.4);
+
+    const nGain = this.ctx.createGain();
+    nGain.gain.setValueAtTime(0.0001, start);
+    nGain.gain.linearRampToValueAtTime(0.24 * clamped, start + 0.18);
+    nGain.gain.exponentialRampToValueAtTime(0.0001, start + 2.6);
+
+    noise.connect(filter);
+    filter.connect(nGain);
+    nGain.connect(this.sfxGain);
+    noise.start(start);
+    noise.stop(start + 2.7);
+
+    // Sub-bass distant crack boom
+    const osc = this.ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(52, start);
+    osc.frequency.exponentialRampToValueAtTime(26, start + 1.4);
+
+    const oGain = this.ctx.createGain();
+    oGain.gain.setValueAtTime(0.0001, start);
+    oGain.gain.linearRampToValueAtTime(0.16 * clamped, start + 0.08);
+    oGain.gain.exponentialRampToValueAtTime(0.0001, start + 1.5);
+
+    osc.connect(oGain);
+    oGain.connect(this.sfxGain);
+    osc.start(start);
+    osc.stop(start + 1.6);
+  }
+
   public playInteract() {
     if (!this.ctx || !this.sfxGain) return;
     this.playOutarPluck(520, 0.09, 0.18, this.sfxGain);

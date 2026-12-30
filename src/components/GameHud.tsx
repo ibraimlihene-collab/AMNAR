@@ -413,6 +413,38 @@ export const GameHud: React.FC<GameHudProps> = ({
           </div>
         )}
 
+        {/* Live Stealth & Line-of-Sight Indicator */}
+        {(hud.stealthStatus === 'hunted' ||
+          hud.stealthStatus === 'caution' ||
+          (hud.crouching && !hud.inSafeZone)) && (
+          <div
+            className={`px-3 py-1 text-[11px] font-medium border flex items-center gap-2 ${
+              hud.stealthStatus === 'hunted'
+                ? 'bg-[#2e1010]/92 border-[#e0523c]/75 text-[#ffd2c9] animate-pulse'
+                : hud.stealthStatus === 'caution'
+                  ? 'bg-[#261f10]/90 border-[#d6a34a]/70 text-[#f5deae]'
+                  : 'bg-[#10201a]/88 border-[#489e78]/65 text-[#b9ebd2]'
+            }`}
+          >
+            <span
+              className={`inline-block w-2 h-2 rounded-full ${
+                hud.stealthStatus === 'hunted'
+                  ? 'bg-[#ff5a45]'
+                  : hud.stealthStatus === 'caution'
+                    ? 'bg-[#e6b355]'
+                    : 'bg-[#57c796]'
+              }`}
+            />
+            <span>
+              {hud.stealthStatus === 'hunted'
+                ? 'مُطارَد · اكسر خط الرؤية خلف الجدران'
+                : hud.stealthStatus === 'caution'
+                  ? 'مشكوك بك · مخلوق يتحرّى أثرك'
+                  : 'مخفي في الظلال'}
+            </span>
+          </div>
+        )}
+
         {/* Threat Warning Readout */}
         {hud.nearbyThreatLevel > 0.35 && hud.nearbyThreatName && (
           <div className="px-3 py-1.5 bg-[#2a100e]/92 border border-[#d64e3a]/70 text-xs text-[#f8c6bc] font-medium">

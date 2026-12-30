@@ -36,6 +36,7 @@ import {
 } from './survivalLogic';
 import {
   applyDefensivePulse,
+  computeStealthStatus,
   createInitialCreatures,
   stepCreatures,
 } from './creatureAI';
@@ -736,4 +737,40 @@ test('Cycle 2: getOuterSealCount accurately counts the 4 regional outer seals', 
   p.solved.forest_light_mirrors = true;
   p.solved.snow_sound_chimes = true;
   assert.equal(getOuterSealCount(p), 2);
+});
+
+test('Cycle 3: pack howl propagates investigation alert within 18m while leaving distant creatures calm', () => {
+  const creatures = createInitialCreatures();
+  const alpha = { ...creatures[0], x: 50, z: 50, homeX: 50, homeZ: 50, state: 'detect' as const, stateTimer: 0.6, alertLevel: 1 };
+  const nearbyAlly = { ...creatures[1], x: 60, z: 50, homeX: 60, homeZ: 50, state: 'patrol' as const, stateTimer: 0, alertLevel: 0 };
+  const farCreature = { ...creatures[2], x: 120, z: 50, homeX: 120, homeZ: 50, state: 'patrol' as const, stateTimer: 0, alertLevel: 0 };
+
+  const res = stepCreatures(
+    [alpha, nearbyAlly, farCreature],
+    {
+      x: 52,
+      z: 50,
+      yaw: 0,
+      crouching: false,
+      sprinting: false,
+      lanternOn: true,
+      flashlightOn: false,
+      inSafeZone: false,
+    },
+    0.1
+  );
+
+  assert.equal(res.creatures[0].state, 'chase');
+  assert.equal(res.creatures[1].state, 'investigate');
+  assert.ok(res.creatures[1].alertLevel >= 0.55);
+  assert.equal(res.creatures[2].state, 'patrol');
+});
+
+test('Cycle 3: computeStealthStatus accurately classifies hidden, caution, and hunted states', () => {
+  const base = createInitialCreatures();
+  assert.equal(computeStealthStatus(base), 'hidden');
+  const investigating = base.map((c, i) => (i === 0 ? { ...c, state: 'investigate' as const } : c));
+  assert.equal(computeStealthStatus(investigating), 'caution');
+  const chasing = base.map((c, i) => (i === 0 ? { ...c, state: 'chase' as const } : c));
+  assert.equal(computeStealthStatus(chasing), 'hunted');
 });

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   applyDefensivePulse,
+  computeStealthStatus,
   createInitialCreatures,
   stepCreatures,
 } from './creatureAI';
@@ -1648,6 +1649,7 @@ export class AmanarEngine {
     this.weather = stepWeatherState(this.weather, biome, dt);
     const isUnderground = biome === 'underground_caves' || biome === 'ancient_city';
     this.timeOfDay = advanceTimeOfDay(this.timeOfDay, this.settings.lightingCycle, dt, 0.085);
+    const prevLightningFlash = this.lightning.flash;
     this.lightning = stepStormLightning(
       this.lightning,
       this.weather.rainIntensity,
@@ -1656,6 +1658,9 @@ export class AmanarEngine {
       dt,
       Math.random()
     );
+    if (prevLightningFlash < 0.45 && this.lightning.flash >= 0.45) {
+      this.sound.playThunderRumble(this.lightning.flash);
+    }
     const pulseFlash = Math.min(1, this.pulseVisualTimer / 0.45);
     const lightSample = evaluateDynamicLighting({
       timeOfDay: this.timeOfDay,
@@ -2689,6 +2694,7 @@ export class AmanarEngine {
       detectorTargetAngle: null,
       nearbyThreatLevel: threat.level,
       nearbyThreatName: threat.name,
+      stealthStatus: computeStealthStatus(this.creatures),
       creatureRadar: radarCreatures,
       noticeText: this.noticeText,
       activeInteriorName: this.activeInterior?.name ?? null,
