@@ -170,7 +170,8 @@ export class CinematicDirector {
   } | null {
     if (!this.active) return null;
 
-    this.active.elapsed += dt;
+    const safeDt = Number.isFinite(dt) ? Math.min(Math.max(dt, 0), 0.1) : 0;
+    this.active.elapsed += safeDt;
     if (this.active.elapsed >= this.active.totalDuration) {
       const last = this.active.keyframes[this.active.keyframes.length - 1];
       const finishedCaption: CinematicCaption = {

@@ -414,8 +414,15 @@ export function evaluateEnding(
   puzzles: PuzzleProgress
 ): EndingType {
   if (!puzzles.solved.city_amanar_seal) return 'none';
-  const allShrines = story.discoveredShrines.length >= SECRET_SHRINES.length;
-  const deepLore = story.foundClues.length >= 7;
+  const knownShrineIds = new Set(SECRET_SHRINES.map((s) => s.id));
+  const uniqueValidShrines = new Set(
+    story.discoveredShrines.filter((id) => knownShrineIds.has(id))
+  );
+  const uniqueClues = new Set(
+    story.foundClues.filter((id) => typeof id === 'string' && id.trim().length > 0)
+  );
+  const allShrines = uniqueValidShrines.size >= SECRET_SHRINES.length;
+  const deepLore = uniqueClues.size >= 7;
   if (allShrines && deepLore) {
     return 'true_awakening';
   }

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 export interface StreamingLodEvalInput {
   inFrustum: boolean;
   dist: number;
+  boundingRadius?: number;
   nearDist: number;
   farDist: number;
   interiorDist: number;
@@ -40,13 +41,15 @@ export function evaluateStreamingLod(input: StreamingLodEvalInput): StreamingLod
   const nearLimit = Math.max(12, input.nearDist * input.lodMult);
   const farLimit = Math.max(nearLimit + 18, input.farDist * input.lodMult);
   const interiorLimit = Math.max(10, input.interiorDist * input.lodMult);
+  const radius = Number.isFinite(input.boundingRadius) ? Math.max(0, input.boundingRadius!) : 0;
+  const surfaceDist = Math.max(0, input.dist - radius);
 
   if (!input.inFrustum) {
     // Behind or outside camera view: immediately drop full detail & interior props
     return {
       lod: 2,
       showDetail: false,
-      showProxy: input.dist < nearLimit * 0.65,
+      showProxy: surfaceDist < nearLimit * 0.65,
       showInterior: false,
       culledOutOfView: true,
     };
@@ -57,17 +60,17 @@ export function evaluateStreamingLod(input: StreamingLodEvalInput): StreamingLod
   const effectiveNear = input.prevLod === 0 ? nearLimit + hysteresis : nearLimit - hysteresis;
   const effectiveFar = input.prevLod === 1 ? farLimit + hysteresis : farLimit - hysteresis;
 
-  if (input.dist <= effectiveNear) {
+  if (surfaceDist <= effectiveNear) {
     return {
       lod: 0,
       showDetail: true,
       showProxy: false,
-      showInterior: input.dist <= interiorLimit,
+      showInterior: surfaceDist <= interiorLimit,
       culledOutOfView: false,
     };
   }
 
-  if (input.dist <= effectiveFar) {
+  if (surfaceDist <= effectiveFar) {
     return {
       lod: 1,
       showDetail: false,
@@ -163,6 +166,7 @@ export class StreamingLodController {
       const res = evaluateStreamingLod({
         inFrustum,
         dist,
+        boundingRadius: node.boundingRadius,
         nearDist: node.nearDist,
         farDist: node.farDist,
         interiorDist: node.interiorDist,

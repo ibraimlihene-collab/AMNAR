@@ -447,8 +447,19 @@ export const GameHud: React.FC<GameHudProps> = ({
 
         {/* Threat Warning Readout */}
         {hud.nearbyThreatLevel > 0.35 && hud.nearbyThreatName && (
-          <div className="px-3 py-1.5 bg-[#2a100e]/92 border border-[#d64e3a]/70 text-xs text-[#f8c6bc] font-medium">
-            {hud.nearbyThreatName} بالجوار · اضغط F للنبضة الدفاعية
+          <div
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+            className={`px-3 py-1.5 border text-xs font-medium ${
+              hud.nearbyThreatLevel >= 0.72
+                ? 'bg-[#3b0f0d]/95 border-[#ff5a45]/85 text-[#ffe1db] animate-pulse'
+                : 'bg-[#2a100e]/92 border-[#d64e3a]/70 text-[#f8c6bc]'
+            }`}
+          >
+            {hud.nearbyThreatLevel >= 0.72
+              ? `خطر داهم · ${hud.nearbyThreatName} قريب جدًا — اكسر خط الرؤية أو اضغط F`
+              : `${hud.nearbyThreatName} بالجوار · اضغط F للنبضة الدفاعية`}
           </div>
         )}
       </div>

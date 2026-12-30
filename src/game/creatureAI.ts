@@ -226,6 +226,7 @@ export function stepCreatures(
   // Count currently held attack tokens
   let usedTokens = creatures.filter((c) => c.hasAttackToken && c.state !== 'banished').length;
 
+  const playerSafe = player.inSafeZone || isPointInSafeHearth(player.x, player.z) !== null;
   const nextCreatures = creatures.map((orig) => {
     if (orig.state === 'banished') return orig;
     const c: CreatureState = { ...orig };
@@ -289,7 +290,6 @@ export function stepCreatures(
     }
 
     // Safe hearth protection: creatures never enter safe hearth radii
-    const playerSafe = player.inSafeZone || isPointInSafeHearth(player.x, player.z) !== null;
     if (playerSafe && (c.state === 'chase' || c.state === 'telegraph' || c.state === 'detect')) {
       c.state = 'return';
       c.stateTimer = 0;

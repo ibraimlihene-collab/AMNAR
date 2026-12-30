@@ -31,6 +31,7 @@ import {
   createInitialSurvivalState,
   deserializeSavePayload,
   serializeSavePayload,
+  stepBattery,
   stepSurvival,
   useInventoryConsumable,
 } from './survivalLogic';
@@ -852,4 +853,82 @@ test('Cycle 5: shining Signal Flashlight directly at a patrolling creature alert
     0.25
   );
   assert.ok(res.creatures[0].alertLevel > 0, 'Expected direct flashlight glare to raise creature alertLevel');
+});
+
+test('Cycle 6: stepSurvival & stepBattery enforce zero-battery tool cutoff even in safe zones', () => {
+  const depleted = {
+    ...createInitialSurvivalState(),
+    battery: 0,
+    flashlightOn: true,
+    detectorOn: true,
+  };
+  const next = stepSurvival(depleted, {
+    dt: 0.1,
+    biome: 'village',
+    inSafeZone: true,
+    isMoving: false,
+    isSprinting: false,
+    isCrouching: false,
+  });
+  assert.equal(next.flashlightOn, false);
+  assert.equal(next.detectorOn, false);
+  assert.ok(next.battery > 0, 'Expected battery to recharge inside safe zone after cutoff');
+
+  const direct = stepBattery(0, true, false, NaN, true);
+  assert.equal(direct.autoTurnedOff, true);
+  assert.equal(direct.flashlightOn, false);
+  assert.equal(Number.isFinite(direct.battery), true);
+});
+
+test('Cycle 6: evaluateStreamingLod uses bounds-aware surface distance for large structures', () => {
+  const res = evaluateStreamingLod({
+    inFrustum: true,
+    dist: 48,
+    boundingRadius: 22,
+    nearDist: 35,
+    farDist: 75,
+    interiorDist: 30,
+    lodMult: 1,
+    prevLod: 1,
+    isPlayerInside: false,
+  });
+  assert.equal(res.lod, 0);
+  assert.equal(res.showDetail, true);
+  assert.equal(res.showInterior, true);
+});
+
+test('Cycle 6: evaluateEnding validates unique known shrine and clue IDs against duplicates', () => {
+  const puzzles = createInitialPuzzleProgress();
+  puzzles.solved.city_amanar_seal = true;
+  const dupStory = {
+    ...createInitialStoryFlags(),
+    discoveredShrines: [SECRET_SHRINES[0].id, SECRET_SHRINES[0].id, SECRET_SHRINES[0].id],
+    foundClues: ['clue_1', 'clue_1', 'clue_1', 'clue_1', 'clue_1', 'clue_1', 'clue_1'],
+  };
+  assert.equal(evaluateEnding(dupStory, puzzles), 'standard_seal');
+
+  const validStory = {
+    ...createInitialStoryFlags(),
+    discoveredShrines: SECRET_SHRINES.map((s) => s.id),
+    foundClues: ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7'],
+  };
+  assert.equal(evaluateEnding(validStory, puzzles), 'true_awakening');
+});
+
+test('Cycle 6: CinematicDirector.step sanitizes NaN dt without poisoning camera or completion', () => {
+  const director = new CinematicDirector();
+  let completed = false;
+  director.start('intro_arrival', { x: 0, y: 2, z: 46 }, () => {
+    completed = true;
+  });
+  const nanStep = director.step(Number.NaN);
+  assert.ok(nanStep !== null);
+  assert.ok(nanStep.camPos.every((v) => Number.isFinite(v)));
+  assert.ok(Number.isFinite(nanStep.caption.progress));
+  assert.equal(completed, false);
+
+  for (let i = 0; i < 400 && !completed; i++) {
+    director.step(0.1);
+  }
+  assert.equal(completed, true);
 });

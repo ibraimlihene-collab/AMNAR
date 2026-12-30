@@ -85,6 +85,63 @@ export interface SurvivalStepInput {
   nearbyThreatLevel?: number;
 }
 
+export interface BatteryStepResult {
+  battery: number;
+  flashlightOn: boolean;
+  detectorOn: boolean;
+  autoTurnedOff: boolean;
+}
+
+/**
+ * Deterministic battery drain/recharge helper with zero-battery tool cutoff
+ * enforced consistently both inside and outside safe hearth zones.
+ */
+export function stepBattery(
+  battery: number,
+  flashlightOn: boolean,
+  detectorOn: boolean,
+  dt: number,
+  inSafeZone: boolean
+): BatteryStepResult {
+  const safeDt = Number.isFinite(dt) ? Math.min(Math.max(dt, 0), 0.1) : 0;
+  let nextBattery = Number.isFinite(battery) ? Math.max(0, Math.min(100, battery)) : 0;
+  let nextFlashlight = flashlightOn;
+  let nextDetector = detectorOn;
+  let autoTurnedOff = false;
+
+  // Enforce zero-battery cutoff immediately even if entering/loading in a safe zone
+  if (nextBattery <= 0 && (nextFlashlight || nextDetector)) {
+    nextFlashlight = false;
+    nextDetector = false;
+    autoTurnedOff = true;
+  }
+
+  let batteryDrain = 0;
+  if (nextFlashlight) batteryDrain += 2.6;
+  if (nextDetector) batteryDrain += 1.4;
+
+  if (inSafeZone) {
+    nextBattery = Math.min(100, nextBattery + 8 * safeDt);
+  } else if (batteryDrain > 0) {
+    nextBattery = Math.max(0, nextBattery - batteryDrain * safeDt);
+    if (nextBattery <= 0) {
+      nextFlashlight = false;
+      nextDetector = false;
+      autoTurnedOff = true;
+    }
+  } else {
+    // Slow trickle recharge when tools are off so exploration never hard-locks
+    nextBattery = Math.min(100, nextBattery + 1.1 * safeDt);
+  }
+
+  return {
+    battery: nextBattery,
+    flashlightOn: nextFlashlight,
+    detectorOn: nextDetector,
+    autoTurnedOff,
+  };
+}
+
 export function stepSurvival(state: SurvivalState, input: SurvivalStepInput): SurvivalState {
   const dt = Math.min(Math.max(input.dt, 0), 0.1);
   const next: SurvivalState = { ...state, inSafeZone: input.inSafeZone };
@@ -102,22 +159,11 @@ export function stepSurvival(state: SurvivalState, input: SurvivalStepInput): Su
     next.stamina = Math.min(next.maxStamina, next.stamina + recovery * dt);
   }
 
-  // Battery consumption for flashlight & detector
-  let batteryDrain = 0;
-  if (next.flashlightOn) batteryDrain += 2.6;
-  if (next.detectorOn) batteryDrain += 1.4;
-  if (input.inSafeZone) {
-    next.battery = Math.min(100, next.battery + 8 * dt);
-  } else if (batteryDrain > 0) {
-    next.battery = Math.max(0, next.battery - batteryDrain * dt);
-    if (next.battery <= 0) {
-      next.flashlightOn = false;
-      next.detectorOn = false;
-    }
-  } else {
-    // Slow trickle recharge when tools are off so exploration never hard-locks
-    next.battery = Math.min(100, next.battery + 1.1 * dt);
-  }
+  // Battery consumption, recharge, and deterministic zero-battery cutoff
+  const bat = stepBattery(next.battery, next.flashlightOn, next.detectorOn, dt, input.inSafeZone);
+  next.battery = bat.battery;
+  next.flashlightOn = bat.flashlightOn;
+  next.detectorOn = bat.detectorOn;
 
   // Temperature simulation (balanced, fair survival)
   const biomeInfo = BIOME_CATALOG[input.biome];
