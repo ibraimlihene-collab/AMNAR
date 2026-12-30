@@ -932,3 +932,73 @@ test('Cycle 6: CinematicDirector.step sanitizes NaN dt without poisoning camera 
   }
   assert.equal(completed, true);
 });
+
+test('Cycle 7: clampCameraAgainstWallBoxes clips ray starting inside an expanded wall box', () => {
+  const boxes = [{ minX: -2, maxX: 2, minZ: -2, maxZ: 2, height: 4, active: true }];
+  const clamped = clampCameraAgainstWallBoxes(0, 0, 10, 0, boxes, 0.42);
+  assert.equal(clamped.clipped, true);
+  assert.ok(Number.isFinite(clamped.x) && Number.isFinite(clamped.z));
+  assert.ok(clamped.x < 3, 'Expected camera to stay clipped near origin instead of crossing far side of wall');
+});
+
+test('Cycle 7: computeAyyurAnimationWeights sanitizes NaN horizontalSpeed and timers', () => {
+  const w = computeAyyurAnimationWeights({
+    horizontalSpeed: Number.NaN,
+    isGrounded: true,
+    isCrouching: false,
+    interactTimer: Number.NaN,
+    pulseCastTimer: Number.NaN,
+  });
+  for (const val of Object.values(w)) {
+    assert.equal(Number.isFinite(val), true);
+  }
+  assert.equal(w.Idle, 1);
+});
+
+test('Cycle 7: stepCreatures sanitizes NaN dtRaw without corrupting creature state', () => {
+  const initial = createInitialCreatures();
+  const res = stepCreatures(
+    initial,
+    {
+      x: 0,
+      z: 0,
+      yaw: 0,
+      crouching: false,
+      sprinting: false,
+      lanternOn: true,
+      flashlightOn: false,
+      inSafeZone: false,
+    },
+    Number.NaN
+  );
+  for (const c of res.creatures) {
+    assert.ok(Number.isFinite(c.x) && Number.isFinite(c.z) && Number.isFinite(c.alertLevel));
+    assert.ok(Number.isFinite(c.stateTimer));
+  }
+});
+
+test('Cycle 7: stepWeatherState sanitizes NaN dt keeping timer and intensities finite', () => {
+  const initial = createInitialWeatherState();
+  const next = stepWeatherState(initial, 'cedar_forest', Number.NaN);
+  assert.ok(Number.isFinite(next.timer));
+  assert.ok(Number.isFinite(next.rainIntensity));
+  assert.ok(Number.isFinite(next.snowIntensity));
+  assert.ok(Number.isFinite(next.fogMultiplier));
+});
+
+test('Cycle 7: evaluateQuests deduplicates repeated clue, brazier, and shrine IDs', () => {
+  const puzzles = createInitialPuzzleProgress();
+  const dupStory = {
+    ...createInitialStoryFlags(),
+    litBraziers: [TRAIL_BRAZIERS[0].id, TRAIL_BRAZIERS[0].id, 'unknown_brazier'],
+    foundClues: ['clue_a', 'clue_a', 'clue_a', '   '],
+    discoveredShrines: [SECRET_SHRINES[0].id, SECRET_SHRINES[0].id],
+  };
+  const quests = evaluateQuests(dupStory, puzzles);
+  const braziersQ = quests.find((q) => q.id === 'side_braziers')!;
+  const cluesQ = quests.find((q) => q.id === 'side_archive_clues')!;
+  const shrinesQ = quests.find((q) => q.id === 'secret_shrines')!;
+  assert.equal(braziersQ.progress, 1);
+  assert.equal(cluesQ.progress, 1);
+  assert.equal(shrinesQ.progress, 1);
+});

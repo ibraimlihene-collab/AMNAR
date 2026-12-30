@@ -56,6 +56,7 @@ export interface WorldLandmarksResult {
   windBanners: THREE.Mesh[];
   starField: THREE.Points;
   auroraVeil: THREE.Mesh;
+  dispose: () => void;
 }
 
 export function buildWorldLandmarks(
@@ -613,6 +614,26 @@ export function buildWorldLandmarks(
   auroraVeil.position.set(0, 62, 0);
   group.add(auroraVeil);
 
+  const dispose = () => {
+    shrines.forEach((sv) => {
+      sv.orbMat.dispose();
+    });
+    starGeo.dispose();
+    starMat.dispose();
+    auroraGeo.dispose();
+    auroraMat.dispose();
+    group.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        const mesh = obj as THREE.Mesh;
+        const m = mesh.material;
+        if (m instanceof THREE.MeshStandardMaterial && m.map instanceof THREE.CanvasTexture) {
+          m.map.dispose();
+          m.dispose();
+        }
+      }
+    });
+  };
+
   return {
     shrines,
     braziers,
@@ -622,5 +643,6 @@ export function buildWorldLandmarks(
     windBanners,
     starField,
     auroraVeil,
+    dispose,
   };
 }

@@ -216,7 +216,7 @@ export function stepCreatures(
   player: PlayerPerception,
   dtRaw: number
 ): CreatureStepResult {
-  const dt = Math.min(Math.max(dtRaw, 0), 0.05);
+  const dt = Number.isFinite(dtRaw) ? Math.min(Math.max(dtRaw, 0), 0.05) : 0;
   let damageDealt = 0;
   let attackerName: string | null = null;
   let triggeredAlert = false;

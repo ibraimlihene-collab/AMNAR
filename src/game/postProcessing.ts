@@ -224,6 +224,8 @@ export function createPostProcessingPipeline(
     },
     dispose() {
       bloomPass.dispose();
+      cinematicPass.material.dispose();
+      fxaaPass.material.dispose();
       composer.dispose();
     },
   };

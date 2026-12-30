@@ -39,13 +39,17 @@ export function computeAyyurAnimationWeights(params: {
   pulseCastTimer?: number;
 }): AyyurAnimWeights {
   const {
-    horizontalSpeed,
+    horizontalSpeed: rawSpeed,
     isGrounded,
     isCrouching,
     isClimbing = false,
-    interactTimer = 0,
-    pulseCastTimer = 0,
+    interactTimer: rawInteractTimer = 0,
+    pulseCastTimer: rawPulseCastTimer = 0,
   } = params;
+
+  const horizontalSpeed = Number.isFinite(rawSpeed) ? Math.max(0, rawSpeed) : 0;
+  const interactTimer = Number.isFinite(rawInteractTimer) ? Math.max(0, rawInteractTimer) : 0;
+  const pulseCastTimer = Number.isFinite(rawPulseCastTimer) ? Math.max(0, rawPulseCastTimer) : 0;
 
   const base: AyyurAnimWeights = {
     Idle: 0,

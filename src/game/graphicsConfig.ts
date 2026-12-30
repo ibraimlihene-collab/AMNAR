@@ -157,8 +157,9 @@ export function stepWeatherState(
   biome: BiomeId,
   dt: number
 ): WeatherState {
+  const safeDt = Number.isFinite(dt) ? Math.max(0, dt) : 0;
   let condition = prev.condition;
-  let timer = prev.timer + dt;
+  let timer = (Number.isFinite(prev.timer) ? prev.timer : 0) + safeDt;
   let duration = prev.duration;
 
   if (timer >= duration) {
@@ -212,7 +213,7 @@ export function stepWeatherState(
           ? 1.26
           : 0.95;
 
-  const alpha = 1 - Math.exp(-0.45 * dt);
+  const alpha = 1 - Math.exp(-0.45 * safeDt);
   return {
     condition,
     timer,

@@ -222,7 +222,14 @@ export function clampCameraAgainstWallBoxes(
       if (tmin > tmax) continue;
     }
 
-    if (tmin > 0.04 && tmin < bestT) {
+    // If ray origin is already inside the expanded wall box (tmin <= 0.04 && tmax > 0.04),
+    // clip to the near side so the camera never passes through to the far side of the wall.
+    const originInside =
+      ox >= minX && ox <= maxX && oz >= minZ && oz <= maxZ;
+    if (originInside && tmax > 0.04) {
+      bestT = Math.min(bestT, 0.22);
+      clipped = true;
+    } else if (tmin > 0.04 && tmin < bestT) {
       bestT = tmin;
       clipped = true;
     }

@@ -203,6 +203,17 @@ export function evaluateQuests(
 ): QuestStatus[] {
   const outerSeals =
     (puzzles.solved.village_hidden_door ? 1 : 0) + getOuterSealCount(puzzles);
+  const validBrazierIds = new Set(TRAIL_BRAZIERS.map((b) => b.id));
+  const uniqueLitBraziers = new Set(story.litBraziers.filter((id) => validBrazierIds.has(id))).size;
+  const validChestIds = new Set(SUPPLY_CHESTS.map((c) => c.id));
+  const uniqueOpenedChests = new Set(story.openedChests.filter((id) => validChestIds.has(id))).size;
+  const uniqueCluesCount = new Set(
+    story.foundClues.filter((id) => typeof id === 'string' && id.trim().length > 0)
+  ).size;
+  const validShrineIds = new Set(SECRET_SHRINES.map((s) => s.id));
+  const uniqueShrinesCount = new Set(
+    story.discoveredShrines.filter((id) => validShrineIds.has(id))
+  ).size;
 
   const mainQuests: QuestStatus[] = [
     {
@@ -264,9 +275,9 @@ export function evaluateQuests(
       category: 'side',
       giver: 'إدير — راعي القمم',
       description: 'أشعل المواقد الخمسة المنطفئة على الممرات الجبلية لطرد البرد والظلال وتأمين طريق المسافرين.',
-      progress: story.litBraziers.length,
+      progress: uniqueLitBraziers,
       target: TRAIL_BRAZIERS.length,
-      completed: story.litBraziers.length >= TRAIL_BRAZIERS.length,
+      completed: uniqueLitBraziers >= TRAIL_BRAZIERS.length,
       rewardText: 'دفء دائم على الممرات وتقليص الرهبة',
       markerX: 25,
       markerZ: 22,
@@ -277,9 +288,9 @@ export function evaluateQuests(
       category: 'side',
       giver: 'أكسل — الباحث الميداني',
       description: 'اعثر على صناديق الإمداد الأربعة المتناثرة في القمم والوديان واستخدم مكوناتها للتصنيع الميداني.',
-      progress: story.openedChests.length,
+      progress: uniqueOpenedChests,
       target: SUPPLY_CHESTS.length,
-      completed: story.openedChests.length >= SUPPLY_CHESTS.length,
+      completed: uniqueOpenedChests >= SUPPLY_CHESTS.length,
       rewardText: 'موارد نادرة للتصنيع والبقاء',
       markerX: -46,
       markerZ: 22,
@@ -290,9 +301,9 @@ export function evaluateQuests(
       category: 'side',
       giver: 'دفتر أيور',
       description: 'اجمع الشواهد والرسائل العشرة المخبأة في أرجاء الأطلس المتوسط لكشف ما جرى لوالد أيور.',
-      progress: story.foundClues.length,
+      progress: uniqueCluesCount,
       target: 10,
-      completed: story.foundClues.length >= 10,
+      completed: uniqueCluesCount >= 10,
       rewardText: 'فتح الحقيقة الكاملة في النهاية',
     },
   ];
@@ -304,9 +315,9 @@ export function evaluateQuests(
       category: 'secret',
       giver: 'أسرار الأطلس',
       description: 'اكتشف المزارات الأمازيغية الثلاثة السرية (مذبح الأرز، مغارة الشلال، مرصد الثلوج) لفتح النهاية الحقيقية.',
-      progress: story.discoveredShrines.length,
+      progress: uniqueShrinesCount,
       target: SECRET_SHRINES.length,
-      completed: story.discoveredShrines.length >= SECRET_SHRINES.length,
+      completed: uniqueShrinesCount >= SECRET_SHRINES.length,
       rewardText: 'فتح «النهاية الحقيقية — يقظة أمانار»',
     },
   ];

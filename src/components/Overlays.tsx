@@ -104,7 +104,13 @@ export const PuzzleModal: React.FC<{
   const solved = puzzles.solved[puzzleId];
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center p-6 bg-black/60">
+    <div
+      dir="rtl"
+      role="dialog"
+      aria-modal="true"
+      aria-label="نافذة اللغز"
+      className="fixed inset-0 z-30 flex items-center justify-center p-6 bg-black/60"
+    >
       <div className="w-full max-w-xl bg-[#13161b] border border-[#c9954c]/60 p-6 shadow-2xl text-right">
         <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-3">
           <div>

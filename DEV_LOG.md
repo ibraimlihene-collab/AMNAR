@@ -155,3 +155,29 @@
 - [ ] إضافة مسار تحرير موارد GPU (`dispose`) للوحات ورموز المعابد السرية في `src/game/worldLandmarks.ts` لمنع تسرب الذاكرة عند إعادة البناء.
 - [ ] تنقية مدخلات السرعة غير المنتهية (`NaN`) في `computeAyyurAnimationWeights` داخل `src/game/ayyurCharacter.ts` مع اختبار وحدة.
 - [ ] إضافة مسار تظليل خفيف لمرحلة المعالجة اللاحقة (`postProcessing.ts`) على إعدادات الجودة المنخفضة وإضافة `role="dialog"` و`aria-modal="true"` لنوافذ الألغاز في `src/components/Overlays.tsx`.
+
+---
+
+## الدورة 7 — 2026-12-30 (20:06 UTC)
+
+### القفزة التطويرية الطموحة المُنفّذة (9 ملفات كود واختبارات + سجل التطوير)
+- **معالجة اختراق الكاميرا للجدران من الداخل (`src/game/terrainMath.ts`):**
+  - ترقية `clampCameraAgainstWallBoxes` لمعالجة حالة بدء شعاع الكاميرا داخل صندوق جدار موسّع (`originInside && tmax > 0.04`) بحيث تبقى الكاميرا محجوزة على الجانب القريب ولا تخترق الجدار إلى الجهة المقابلة.
+- **تحرير موارد GPU للمعالم والمعابد (`src/game/worldLandmarks.ts` + `src/game/postProcessing.ts`):**
+  - إضافة دالة `dispose()` إلى `WorldLandmarksResult` لتحرير خامات اللوحات المولّدة (`CanvasTexture`) ومواد الأجرام السحرية والنجوم والشفق عند إعادة بناء العالم دون المساس بالمواد المشتركة.
+  - ترقية `dispose()` في `postProcessing.ts` لتحرير `cinematicPass.material` و`fxaaPass.material` صراحةً لمنع تسرب موارد التظليل.
+- **تحصين الرسوم المتحركة والذكاء الاصطناعي والطقس ضد القيم غير المنتهية (`src/game/ayyurCharacter.ts` + `src/game/creatureAI.ts` + `src/game/graphicsConfig.ts`):**
+  - تنقية `horizontalSpeed` و`interactTimer` و`pulseCastTimer` داخل `computeAyyurAnimationWeights` لمنع تسرب `NaN` إلى أوزان التحريك.
+  - تحصين `stepCreatures` (`dtRaw`) و`stepWeatherState` (`dt`) ضد القيم غير المنتهية (`NaN`) للحفاظ على استقرار المؤقتات والحركة وشدة الطقس.
+- **حساب التقدّم الفريد للمهام الجانبية والسرية (`src/game/questSystem.ts`):**
+  - توحيد `evaluateQuests` مع `evaluateEnding` بالتحقق من فرادة وصحة معرّفات المواقد والصناديق والأدلة والمعابد السرية عبر `Set`، لمنع التكرار من إكمال المهام خطأً.
+- **إمكانية الوصول لنوافذ الألغاز العربية (`src/components/Overlays.tsx`):**
+  - إضافة `dir="rtl"` و`role="dialog"` و`aria-modal="true"` و`aria-label="نافذة اللغز"` على حاوية `PuzzleModal`.
+- **اختبارات الوحدة (`src/game/logic.test.ts`):**
+  - إضافة 5 اختبارات حتمية جديدة (إجمالي **35/35 اختباراً ناجحاً**) تغطي كبح الكاميرا داخل الجدران، تنقية `NaN` في تحريك أيور وذكاء المخلوقات ودورة الطقس، وإزالة التكرار في `evaluateQuests`.
+
+### أولويات الدورة 8 (الساعة القادمة)
+- [ ] إضافة مسار تظليل خفيف داخل شادر المعالجة اللاحقة (`postProcessing.ts`) يتخطى التمويه الطرفي رباعي العينات والتباين الدقيق على الإعداد المنخفض (`low`).
+- [ ] تحصين `AmanarSoundEngine.updateAmbience` في `src/game/soundEngine.ts` عبر دالة تنقية نقية لـ `dt` و`threatLevel` و`dreadLevel` مع اختبار وحدة.
+- [ ] ربط استدعاء `landmarks.dispose()` داخل مسار إعادة البناء/التنظيف في `src/game/engine.ts` وفحص تنظيف موارد `entities3d.ts`.
+- [ ] تحسين تفاعل شاشة العنوان (`TitleScreen.tsx`) وتجربة لوحة المفاتيح (`Tab` / `Escape`) عبر النوافذ المنبثقة.
