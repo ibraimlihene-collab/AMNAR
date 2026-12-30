@@ -641,3 +641,65 @@ export function moveWithSubsteppedCollisions(
   return { x: cx, z: cz, collided: anyCollided };
 }
 
+/**
+ * 2D Slab-Method segment-vs-AABB line-of-sight test for creature stealth & vision.
+ * Ignores inactive boxes and low walls/curbs shorter than minObstacleHeight (default 1.35m).
+ */
+export function hasLineOfSight2D(
+  fromX: number,
+  fromZ: number,
+  toX: number,
+  toZ: number,
+  boxes: readonly ColliderBox[],
+  minObstacleHeight = 1.35
+): boolean {
+  const dx = toX - fromX;
+  const dz = toZ - fromZ;
+  if (Math.hypot(dx, dz) < 0.001) return true;
+
+  for (let i = 0; i < boxes.length; i++) {
+    const b = boxes[i];
+    if (b.active === false) continue;
+    if (typeof b.height === 'number' && b.height < minObstacleHeight) continue;
+
+    let tMin = 0;
+    let tMax = 1;
+
+    if (Math.abs(dx) < 1e-8) {
+      if (fromX < b.minX || fromX > b.maxX) continue;
+    } else {
+      const invDx = 1 / dx;
+      let tx1 = (b.minX - fromX) * invDx;
+      let tx2 = (b.maxX - fromX) * invDx;
+      if (tx1 > tx2) {
+        const tmp = tx1;
+        tx1 = tx2;
+        tx2 = tmp;
+      }
+      tMin = Math.max(tMin, tx1);
+      tMax = Math.min(tMax, tx2);
+      if (tMin > tMax) continue;
+    }
+
+    if (Math.abs(dz) < 1e-8) {
+      if (fromZ < b.minZ || fromZ > b.maxZ) continue;
+    } else {
+      const invDz = 1 / dz;
+      let tz1 = (b.minZ - fromZ) * invDz;
+      let tz2 = (b.maxZ - fromZ) * invDz;
+      if (tz1 > tz2) {
+        const tmp = tz1;
+        tz1 = tz2;
+        tz2 = tmp;
+      }
+      tMin = Math.max(tMin, tz1);
+      tMax = Math.min(tMax, tz2);
+      if (tMin > tMax) continue;
+    }
+
+    if (tMax >= 0 && tMin <= 1) {
+      return false;
+    }
+  }
+  return true;
+}

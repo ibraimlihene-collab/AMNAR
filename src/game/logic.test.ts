@@ -11,6 +11,7 @@ import {
   getTerrainSlope,
   getWaterDepthAt,
   groundHeightAt,
+  hasLineOfSight2D,
   isPointInSafeHearth,
   moveWithSubsteppedCollisions,
   resolveWorldCollisions,
@@ -45,6 +46,7 @@ import {
   checkTifinaghSolved,
   CHIME_SOLUTION,
   createInitialPuzzleProgress,
+  getOuterSealCount,
   createInitialStoryFlags,
   getActiveObjective,
   MIRROR_SOLUTION,
@@ -700,4 +702,38 @@ test('Cycle 1: deserializeSavePayload sanitizes corrupted or out-of-range surviv
   assert.equal(loaded.survival.battery, 0);
   assert.equal(loaded.survival.fogExposure, 1);
   assert.equal(loaded.survival.dread, 0);
+});
+
+test('Cycle 2: hasLineOfSight2D blocks sight across solid walls while allowing low curbs and inactive barriers', () => {
+  const solidWall = [{ id: 'kasbah_wall', minX: 4, maxX: 5, minZ: -5, maxZ: 5, height: 3.8 }];
+  assert.equal(hasLineOfSight2D(0, 0, 10, 0, solidWall), false);
+  assert.equal(hasLineOfSight2D(0, 0, 3.5, 0, solidWall), true);
+
+  const lowCurb = [{ id: 'low_fence', minX: 4, maxX: 5, minZ: -5, maxZ: 5, height: 0.9 }];
+  assert.equal(hasLineOfSight2D(0, 0, 10, 0, lowCurb), true);
+
+  const openGate = [{ id: 'open_gate', minX: 4, maxX: 5, minZ: -5, maxZ: 5, height: 4.0, active: false }];
+  assert.equal(hasLineOfSight2D(0, 0, 10, 0, openGate), true);
+});
+
+test('Cycle 2: evaluateLanternFlicker adds deeper dread sputter when threatLevel is high', () => {
+  let minCalm = Infinity;
+  let minThreat = Infinity;
+  for (let i = 0; i < 400; i++) {
+    const t = i * 0.05;
+    minCalm = Math.min(minCalm, evaluateLanternFlicker(t, 1.0, 0).intensityMult);
+    minThreat = Math.min(minThreat, evaluateLanternFlicker(t, 1.0, 0.95).intensityMult);
+  }
+  assert.ok(minCalm >= 0.75, `Calm lantern dipped too low: ${minCalm}`);
+  assert.ok(minThreat < minCalm - 0.1, `Expected threat dread dips below calm flicker (${minThreat} vs ${minCalm})`);
+});
+
+test('Cycle 2: getOuterSealCount accurately counts the 4 regional outer seals', () => {
+  const p = createInitialPuzzleProgress();
+  assert.equal(getOuterSealCount(p), 0);
+  p.solved.village_hidden_door = true;
+  assert.equal(getOuterSealCount(p), 0);
+  p.solved.forest_light_mirrors = true;
+  p.solved.snow_sound_chimes = true;
+  assert.equal(getOuterSealCount(p), 2);
 });

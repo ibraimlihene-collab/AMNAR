@@ -593,6 +593,47 @@ export class AmanarSoundEngine {
     });
   }
 
+  /**
+   * Procedural spatial horror whisper panned toward an alerting or stalking creature.
+   * pan: -1 (left) to +1 (right), intensity: 0..1.
+   */
+  public playThreatWhisper(pan = 0, intensity = 0.55) {
+    if (!this.ctx || !this.sfxGain || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const clampedPan = Math.max(-1, Math.min(1, pan));
+    const gainPeak = Math.max(0.02, Math.min(0.22, intensity * 0.18));
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(780, now);
+    filter.frequency.exponentialRampToValueAtTime(1650, now + 0.38);
+    filter.frequency.exponentialRampToValueAtTime(520, now + 1.05);
+    filter.Q.setValueAtTime(5.2, now);
+
+    const env = this.ctx.createGain();
+    env.gain.setValueAtTime(0.0001, now);
+    env.gain.linearRampToValueAtTime(gainPeak, now + 0.24);
+    env.gain.exponentialRampToValueAtTime(0.0001, now + 1.1);
+
+    src.connect(filter);
+    filter.connect(env);
+
+    if (typeof this.ctx.createStereoPanner === 'function') {
+      const panner = this.ctx.createStereoPanner();
+      panner.pan.setValueAtTime(clampedPan, now);
+      env.connect(panner);
+      panner.connect(this.sfxGain);
+    } else {
+      env.connect(this.sfxGain);
+    }
+
+    src.start(now);
+    src.stop(now + 1.15);
+  }
+
   public playInteract() {
     if (!this.ctx || !this.sfxGain) return;
     this.playOutarPluck(520, 0.09, 0.18, this.sfxGain);

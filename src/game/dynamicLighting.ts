@@ -320,17 +320,26 @@ export function evaluateDynamicLighting(params: {
 /**
  * Physically inspired multi-frequency oil-lantern flame flicker modulated by mountain wind.
  */
-export function evaluateLanternFlicker(elapsed: number, windStrength: number): LanternFlickerSample {
+export function evaluateLanternFlicker(
+  elapsed: number,
+  windStrength: number,
+  threatLevel = 0
+): LanternFlickerSample {
   const wind = Math.max(0.2, Math.min(2.0, windStrength));
+  const threat = clamp01(threatLevel);
   const slow = Math.sin(elapsed * 5.7) * 0.06;
   const mid = Math.sin(elapsed * 13.3 + 1.1) * 0.045 * wind;
   const fast = Math.cos(elapsed * 27.1 + 0.4) * 0.025 * wind;
   const gust = Math.sin(elapsed * 2.1) * Math.sin(elapsed * 17.9) * 0.035 * wind;
+  // Dread-driven lantern sputter dips when a creature stalks nearby
+  const dreadWave = Math.sin(elapsed * 31.4) * Math.sin(elapsed * 7.3 + 0.8);
+  const dreadDip = threat > 0.15 && dreadWave > 0.35 ? -threat * 0.34 * dreadWave : 0;
+  const jitter = 1 + threat * 0.55;
   return {
-    intensityMult: Math.max(0.76, Math.min(1.22, 1.0 + slow + mid + fast + gust)),
-    offsetX: Math.sin(elapsed * 9.2) * 0.022 * wind,
-    offsetY: Math.cos(elapsed * 11.6) * 0.018 * wind,
-    warmShift: clamp01(0.5 + (slow + fast) * 3.5) * 2 - 1,
+    intensityMult: Math.max(0.48, Math.min(1.24, 1.0 + slow + mid + fast + gust + dreadDip)),
+    offsetX: Math.sin(elapsed * 9.2) * 0.022 * wind * jitter,
+    offsetY: Math.cos(elapsed * 11.6) * 0.018 * wind * jitter,
+    warmShift: clamp01(0.5 + (slow + fast + dreadDip) * 3.5) * 2 - 1,
   };
 }
 

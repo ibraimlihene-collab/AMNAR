@@ -170,7 +170,6 @@ export function loadAyyurGlb(maxAnisotropy: number): Promise<LoadedAyyurGlb> {
           }
         });
 
-        const mixer = new THREE.AnimationMixer(model);
         const clipNames: AyyurClipName[] = [
           'Idle',
           'Walk',
@@ -182,14 +181,21 @@ export function loadAyyurGlb(maxAnisotropy: number): Promise<LoadedAyyurGlb> {
           'Interact',
           'PulseCast',
         ];
-        const actions = {} as Record<AyyurClipName, THREE.AnimationAction>;
-
+        const resolvedClips = new Map<AyyurClipName, THREE.AnimationClip>();
         for (const name of clipNames) {
           const clip = THREE.AnimationClip.findByName(gltf.animations, name);
           if (!clip) {
             reject(new Error(`Missing required animation clip "${name}" in ${AYYUR_GLB_URL}`));
             return;
           }
+          resolvedClips.set(name, clip);
+        }
+
+        const mixer = new THREE.AnimationMixer(model);
+        const actions = {} as Record<AyyurClipName, THREE.AnimationAction>;
+
+        for (const name of clipNames) {
+          const clip = resolvedClips.get(name)!;
           const action = mixer.clipAction(clip);
           action.loop = THREE.LoopRepeat;
           action.enabled = true;

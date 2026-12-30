@@ -387,11 +387,12 @@ export function stepCreatures(
         }
 
         // Distinct per-archetype movement policy:
-        let targetX = player.x;
-        let targetZ = player.z;
+        // When line-of-sight is broken behind walls, stalk the player's last-known position
+        let targetX = canSee ? player.x : c.investigateX;
+        let targetZ = canSee ? player.z : c.investigateZ;
         let moveSpeed = c.speed;
 
-        if (c.archetype === 'fog_shadow') {
+        if (c.archetype === 'fog_shadow' && canSee) {
           // Flanker/Orbiter: spirals laterally around the player before striking
           const orbitAngle = Math.atan2(c.z - player.z, c.x - player.x) + dt * 1.9;
           const desiredR = Math.max(c.attackRange * 0.85, distToPlayer - 2.2);

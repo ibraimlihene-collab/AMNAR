@@ -15,6 +15,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 }) => {
   return (
     <div
+      dir="rtl"
+      role="dialog"
+      aria-modal="true"
+      aria-label="شاشة بداية لعبة أمانار"
       className="fixed inset-0 z-20 flex flex-col justify-between pointer-events-none select-none"
       style={{
         background:

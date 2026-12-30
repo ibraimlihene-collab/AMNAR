@@ -1,3 +1,4 @@
+import { getOuterSealCount } from './puzzleLogic';
 import {
   BiomeId,
   EndingType,
@@ -200,13 +201,8 @@ export function evaluateQuests(
   story: StoryFlags,
   puzzles: PuzzleProgress
 ): QuestStatus[] {
-  const outerSeals = [
-    puzzles.solved.village_hidden_door,
-    puzzles.solved.forest_light_mirrors,
-    puzzles.solved.valley_water_sluices,
-    puzzles.solved.snow_sound_chimes,
-    puzzles.solved.fog_beacon_runes,
-  ].filter(Boolean).length;
+  const outerSeals =
+    (puzzles.solved.village_hidden_door ? 1 : 0) + getOuterSealCount(puzzles);
 
   const mainQuests: QuestStatus[] = [
     {

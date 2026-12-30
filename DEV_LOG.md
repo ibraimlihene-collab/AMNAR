@@ -33,3 +33,32 @@
 - [ ] توحيد عدّاد الأختام بين `puzzleLogic.ts` و`questSystem.ts` عبر دالة مشتركة `getOuterSealCount`.
 - [ ] التحقق المسبق من جميع مقاطع الرسوم المتحركة التسعة في `src/game/ayyurCharacter.ts` قبل إنشاء `AnimationMixer`.
 - [ ] تعزيز سمات RTL وإمكانية الوصول بلوحة المفاتيح في `src/components/TitleScreen.tsx` و`GameHud.tsx`.
+
+---
+
+## الدورة 2 — 2026-12-30 (15:12 UTC)
+
+### القفزة التطويرية الطموحة المُنفّذة (9 ملفات كود واختبارات + سجل التطوير)
+- **محرك خط الرؤية والتسلل الحقيقي (`src/game/terrainMath.ts` + `src/game/engine.ts`):**
+  - بناء خوارزمية `hasLineOfSight2D` (بطريقة Slab-Method السريعة) لفحص تقاطع شعاع الرؤية مع صناديق الجدران (`ColliderBox[]`) مع تجاهل الحواجز المنخفضة (`< 1.35m`) والبوابات المفتوحة (`active === false`).
+  - ربط `hasLineOfSight2D` مباشرةً باستدعاء `stepCreatures` داخل `engine.ts` لتفعيل الاختباء الحقيقي خلف جدران القصبة والصخور.
+- **مطاردة ذكية نحو آخر موقع معروف (`src/game/creatureAI.ts`):**
+  - عند كسر خط الرؤية أثناء المطاردة (`chase`)، تتجه المخلوقات نحو آخر إحداثي معروف (`investigateX / investigateZ`) بدل التتبع السحري عبر الجدران، مما يرفع توتر التسلل والهروب.
+- **ارتجاف الفانوس التفاعلي مع الرعب (`src/game/dynamicLighting.ts` + `src/game/engine.ts`):**
+  - تطوير `evaluateLanternFlicker(elapsed, windStrength, threatLevel)` ليُحدث اختلاجات وهبوطًا عضويًا في وهج فانوس أيور عند ارتفاع مستوى الرعب (`survival.dread`).
+- **همسات رعب صوتية مكانية (`src/game/soundEngine.ts` + `src/game/engine.ts`):**
+  - إضافة دالة `playThreatWhisper(pan, intensity)` باستخدام `StereoPannerNode` ومرشّح ترددي حي يطلق همسات اتجاهية (يمين/يسار حسب اتجاه نظر أيور) فور تنبّه مخلوق قريب.
+- **أمان تحميل الرسوم المتحركة (`src/game/ayyurCharacter.ts`):**
+  - التحقق المسبق من وجود جميع المقاطع التسعة المطلوبة داخل ملف GLB قبل إنشاء `AnimationMixer` لتجنب أي تسرب للموارد.
+- **توحيد عدّاد الأختام الإقليمية (`src/game/puzzleLogic.ts` + `src/game/questSystem.ts`):**
+  - تصدير دالة مشتركة `getOuterSealCount(puzzles)` واعتمادها في نظام الألغاز ونظام المهام كمصدر حقيقة واحد.
+- **إمكانية الوصول وRTL (`src/components/TitleScreen.tsx`):**
+  - إضافة `dir="rtl"` و`role="dialog"` و`aria-modal="true"` و`aria-label` عربي لشاشة البداية.
+- **تغطية الاختبارات (`src/game/logic.test.ts`):**
+  - إضافة 3 اختبارات وحدة جديدة تغطي `hasLineOfSight2D`، وارتجاف الفانوس تحت الرعب، و`getOuterSealCount`.
+
+### أولويات الدورة 3 (الساعة القادمة)
+- [ ] إصلاح حالة الأضرحة الخاملة في `src/game/worldLandmarks.ts` ومزامنة تفعيلها البصري مع `engine.ts` بحيث يشتعل الضوء والهالة فقط بعد الاكتشاف.
+- [ ] إضافة مؤشر تسلل وخط رؤية (مخفي / مرصود / مطارد) في `src/components/GameHud.tsx` وإصلاح `tabIndex={-1}` لأزرار الوصول بلوحة المفاتيح.
+- [ ] تطوير سلوك «نداء القطيع / صدى الكهف» في `creatureAI.ts` بحيث يُنبّه المخلوق عند رصد اللاعب أقرب مخلوق في نطاق 18م.
+- [ ] إضافة وميض برق العواصف الثلجية والمطرية المتزامن مع رعد متأخر في `dynamicLighting.ts` و`soundEngine.ts`.

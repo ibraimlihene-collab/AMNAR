@@ -70,6 +70,7 @@ import {
   getTerrainSlope,
   getWaterDepthAt,
   groundHeightAt,
+  hasLineOfSight2D,
   InteriorZone,
   isPointInSafeHearth,
   moveWithSubsteppedCollisions,
@@ -1830,7 +1831,7 @@ export class AmanarEngine {
 
     // Physical Ayyur oil-lantern flame flicker + wind sway + Defensive Pulse golden burst
     if (this.playerRig) {
-      const lf = evaluateLanternFlicker(t, this.weather.windStrength);
+      const lf = evaluateLanternFlicker(t, this.weather.windStrength, this.survival.dread);
       const lanternBase = this.survival.lanternOn ? (5.4 + lightSample.lampGlowFactor * 2.2) : 0;
       const pulseBoost = pulseFlash * 11.5;
       this.playerRig.lanternLight.intensity = lanternBase * lf.intensityMult + pulseBoost;
@@ -2364,10 +2365,33 @@ export class AmanarEngine {
         lanternOn: this.survival.lanternOn,
         flashlightOn: this.survival.flashlightOn,
         inSafeZone,
+        hasLineOfSight: (cx, cz, px, pz) =>
+          hasLineOfSight2D(cx, cz, px, pz, this.world.collidersBox),
       },
       dt
     );
     this.creatures = aiRes.creatures;
+    if (aiRes.triggeredAlert) {
+      let nearestAlert = this.creatures[0];
+      let nearestDist = Infinity;
+      for (const cr of this.creatures) {
+        if (cr.state === 'investigate' || cr.state === 'chase') {
+          const d = Math.hypot(cr.x - this.playerX, cr.z - this.playerZ);
+          if (d < nearestDist) {
+            nearestDist = d;
+            nearestAlert = cr;
+          }
+        }
+      }
+      if (nearestAlert && nearestDist < Infinity) {
+        const dx = nearestAlert.x - this.playerX;
+        const dz = nearestAlert.z - this.playerZ;
+        const rightX = Math.cos(this.playerYaw);
+        const rightZ = -Math.sin(this.playerYaw);
+        const pan = Math.max(-1, Math.min(1, (dx * rightX + dz * rightZ) / Math.max(1, nearestDist)));
+        this.sound.playThreatWhisper(pan, Math.max(0.45, 1 - nearestDist / 32));
+      }
+    }
     if (aiRes.triggeredTelegraph) {
       this.sound.playCreatureTelegraph();
     }

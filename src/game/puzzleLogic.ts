@@ -374,12 +374,7 @@ export function getActiveObjective(
     };
   }
   if (!puzzles.solved.cave_tifinagh_lock) {
-    const outerSolved = [
-      puzzles.solved.forest_light_mirrors,
-      puzzles.solved.valley_water_sluices,
-      puzzles.solved.snow_sound_chimes,
-      puzzles.solved.fog_beacon_runes,
-    ].filter(Boolean).length;
+    const outerSolved = getOuterSealCount(puzzles);
     if (outerSolved < 2) {
       return {
         title: `استكشف أقاليم الجبل (${outerSolved}/4 أختام)`,
@@ -409,4 +404,16 @@ export function getActiveObjective(
     title: 'عاد الجبل إلى سكونه',
     detail: 'أُحكم إغلاق جميع القنوات الجوفية وانكشفت حقيقة أمانار.',
   };
+}
+
+/**
+ * Counts how many of the 4 regional outer seals (forest, valley, snow, fog) have been awakened.
+ */
+export function getOuterSealCount(puzzles: PuzzleProgress): number {
+  return [
+    puzzles.solved.forest_light_mirrors,
+    puzzles.solved.valley_water_sluices,
+    puzzles.solved.snow_sound_chimes,
+    puzzles.solved.fog_beacon_runes,
+  ].filter(Boolean).length;
 }
