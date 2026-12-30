@@ -418,9 +418,11 @@ export class AmanarSoundEngine {
       const toeDelay = surf === 'snow' ? 0.044 : 0.036;
       triggerTextureLayer(toeDelay, surf === 'snow' ? 1.28 : 1.15, 0.58, mainDur * 0.78);
 
-      // Subtle stone cavern slapback reflection in caves/ruins
+      // Multi-tap stone cavern slapback reverberation in underground caves & ancient city
       if (surf === 'cave') {
-        triggerTextureLayer(0.115, 0.88, 0.28, 0.07);
+        triggerTextureLayer(0.115, 0.88, 0.30, 0.075);
+        triggerTextureLayer(0.245, 0.74, 0.17, 0.09);
+        triggerTextureLayer(0.41, 0.62, 0.09, 0.11);
       }
     }
   }

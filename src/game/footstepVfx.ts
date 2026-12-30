@@ -167,7 +167,7 @@ export class FootstepVfxSystem {
     normal?: { nx: number; ny: number; nz: number }
   ) {
     // 1. Spawn terrain-aligned boot print on deformable ground (snow, dirt, dusty stone)
-    if (surface === 'snow' || surface === 'dirt' || surface === 'stone') {
+    if (surface === 'snow' || surface === 'dirt' || surface === 'stone' || surface === 'cave') {
       const slot = this.prints[this.printCursor];
       this.printCursor = (this.printCursor + 1) % this.prints.length;
 

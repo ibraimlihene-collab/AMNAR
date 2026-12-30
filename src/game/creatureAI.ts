@@ -295,10 +295,16 @@ export function stepCreatures(
       }
     }
 
-    // Perception update
+    // Perception update (forward vision cone when patrolling/searching; full awareness when already locked on)
+    const inVisionCone =
+      c.state === 'chase' ||
+      c.state === 'detect' ||
+      c.state === 'attack_windup' ||
+      isWithinCreatureVisionCone(c, player.x, player.z);
     const canSee =
       !playerSafe &&
       distToPlayer < effectiveSight &&
+      inVisionCone &&
       (!player.hasLineOfSight || player.hasLineOfSight(c.x, c.z, player.x, player.z));
     const canHear = !playerSafe && distToPlayer < effectiveHearing;
 
@@ -555,4 +561,25 @@ export function computeStealthStatus(creatures: readonly CreatureState[]): Steal
     }
   }
   return caution ? 'caution' : 'hidden';
+}
+
+/**
+ * Checks whether a target point lies inside a creature's forward field-of-view cone
+ * (default ~132 deg total FOV) or within a close peripheral sixth-sense radius (3.2m).
+ */
+export function isWithinCreatureVisionCone(
+  creature: Pick<CreatureState, 'x' | 'z' | 'yaw'>,
+  targetX: number,
+  targetZ: number,
+  halfAngleRad = 1.15,
+  closeSenseRadius = 3.2
+): boolean {
+  const dx = targetX - creature.x;
+  const dz = targetZ - creature.z;
+  const dist = Math.hypot(dx, dz);
+  if (dist <= closeSenseRadius) return true;
+  const fwdX = Math.sin(creature.yaw);
+  const fwdZ = Math.cos(creature.yaw);
+  const dot = (dx * fwdX + dz * fwdZ) / dist;
+  return dot >= Math.cos(halfAngleRad);
 }

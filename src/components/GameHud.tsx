@@ -454,7 +454,12 @@ export const GameHud: React.FC<GameHudProps> = ({
       </div>
 
       {/* CENTER-TOP NOTICE & DYNAMIC WORLD EVENT BANNER */}
-      <div className="fixed top-5 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5 max-w-md w-full px-4 pointer-events-none">
+      <div
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        className="fixed top-5 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5 max-w-md w-full px-4 pointer-events-none"
+      >
         {hud.worldEventLabel && (
           <div className="px-4 py-1.5 bg-[#191522]/90 border border-[#8e74b8]/55 text-xs text-[#e2d8f5] text-center shadow-lg">
             {hud.worldEventLabel}

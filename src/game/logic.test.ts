@@ -37,6 +37,7 @@ import {
 import {
   applyDefensivePulse,
   computeStealthStatus,
+  isWithinCreatureVisionCone,
   createInitialCreatures,
   stepCreatures,
 } from './creatureAI';
@@ -773,4 +774,43 @@ test('Cycle 3: computeStealthStatus accurately classifies hidden, caution, and h
   assert.equal(computeStealthStatus(investigating), 'caution');
   const chasing = base.map((c, i) => (i === 0 ? { ...c, state: 'chase' as const } : c));
   assert.equal(computeStealthStatus(chasing), 'hunted');
+});
+
+test('Cycle 4: creature vision cone detects front targets, ignores distant back targets, and keeps 3.2m close sense', () => {
+  // Creature at origin facing +Z (yaw = 0)
+  const watcher = { x: 0, z: 0, yaw: 0 };
+  assert.equal(isWithinCreatureVisionCone(watcher, 0, 10), true);
+  assert.equal(isWithinCreatureVisionCone(watcher, 4, 8), true);
+  assert.equal(isWithinCreatureVisionCone(watcher, 0, -10), false);
+  assert.equal(isWithinCreatureVisionCone(watcher, 0, -2.5), true);
+});
+
+test('Cycle 4: crouched player sneaking behind a patrolling creature stays undetected by sight', () => {
+  const base = createInitialCreatures()[0];
+  const patroller = {
+    ...base,
+    x: 60,
+    z: 60,
+    homeX: 60,
+    homeZ: 60,
+    yaw: 0, // facing +Z
+    state: 'patrol' as const,
+    alertLevel: 0,
+  };
+  const res = stepCreatures(
+    [patroller],
+    {
+      x: 60,
+      z: 50, // 10m directly behind creature (-Z)
+      yaw: 0,
+      crouching: true,
+      sprinting: false,
+      lanternOn: false,
+      flashlightOn: false,
+      inSafeZone: false,
+    },
+    0.25
+  );
+  assert.equal(res.creatures[0].alertLevel, 0);
+  assert.equal(res.creatures[0].state, 'patrol');
 });
