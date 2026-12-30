@@ -252,19 +252,24 @@ export function stepCreatures(
     const distFromHome = Math.hypot(c.x - c.homeX, c.z - c.homeZ);
 
     // Player visibility/stealth modifiers
+    const flashlightHit =
+      player.flashlightOn &&
+      distToPlayer < 18 &&
+      isFlashlightAimedAtCreature(player.x, player.z, player.yaw, c.x, c.z);
     const stealthMult = player.crouching ? 0.52 : player.sprinting ? 1.38 : 1.0;
-    const lightSightBoost = player.lanternOn || player.flashlightOn ? 1.18 : 0.9;
+    const lightSightBoost = flashlightHit
+      ? 1.48
+      : player.lanternOn || player.flashlightOn
+        ? 1.18
+        : 0.9;
     const effectiveSight = c.sightRange * stealthMult * lightSightBoost;
     const effectiveHearing = c.hearingRange * (player.sprinting ? 1.45 : player.crouching ? 0.35 : 0.85);
 
     // Check if Fog Shadow is hit directly by Signal Flashlight beam -> recoils!
-    if (c.archetype === 'fog_shadow' && player.flashlightOn && distToPlayer < 16) {
-      const playerForwardX = Math.sin(player.yaw);
-      const playerForwardZ = Math.cos(player.yaw);
+    if (c.archetype === 'fog_shadow' && flashlightHit && distToPlayer < 16) {
       const toCreatureX = (c.x - player.x) / (distToPlayer || 1);
       const toCreatureZ = (c.z - player.z) / (distToPlayer || 1);
-      const dot = playerForwardX * toCreatureX + playerForwardZ * toCreatureZ;
-      if (dot > 0.78) {
+      {
         // Beam repels Fog Shadow
         c.x += toCreatureX * c.speed * 1.15 * dt;
         c.z += toCreatureZ * c.speed * 1.15 * dt;
@@ -300,6 +305,7 @@ export function stepCreatures(
       c.state === 'chase' ||
       c.state === 'detect' ||
       c.state === 'attack_windup' ||
+      flashlightHit ||
       isWithinCreatureVisionCone(c, player.x, player.z);
     const canSee =
       !playerSafe &&
@@ -582,4 +588,24 @@ export function isWithinCreatureVisionCone(
   const fwdZ = Math.cos(creature.yaw);
   const dot = (dx * fwdX + dz * fwdZ) / dist;
   return dot >= Math.cos(halfAngleRad);
+}
+
+/**
+ * Checks whether Ayyur's Signal Flashlight beam is aimed directly at a creature.
+ */
+export function isFlashlightAimedAtCreature(
+  playerX: number,
+  playerZ: number,
+  playerYaw: number,
+  creatureX: number,
+  creatureZ: number,
+  cosThreshold = 0.78
+): boolean {
+  const dx = creatureX - playerX;
+  const dz = creatureZ - playerZ;
+  const dist = Math.hypot(dx, dz);
+  if (dist < 0.001) return true;
+  const fwdX = Math.sin(playerYaw);
+  const fwdZ = Math.cos(playerYaw);
+  return (dx * fwdX + dz * fwdZ) / dist > cosThreshold;
 }

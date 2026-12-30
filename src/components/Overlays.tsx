@@ -35,7 +35,7 @@ export const DialogueModal: React.FC<{
   onChoose: (choiceIdx: number) => void;
   onClose: () => void;
 }> = ({ node, onChoose, onClose }) => (
-  <div className="fixed inset-0 z-30 flex items-end justify-center p-6 md:p-10 bg-black/45">
+  <div dir="rtl" role="dialog" aria-modal="true" aria-label={node.speaker} className="fixed inset-0 z-30 flex items-end justify-center p-6 md:p-10 bg-black/45">
     <div className="w-full max-w-2xl bg-[#13161b] border border-[#c9954c]/55 p-6 shadow-2xl text-right">
       <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-3">
         <div>

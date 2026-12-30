@@ -207,6 +207,7 @@ export class AmanarEngine {
   private interactAnimTimer = 0;
   private pulseCastTimer = 0;
   private detectorPingTimer = 0;
+  private breathTimer = 0;
   private noticeText: string | null = null;
   private noticeTimer = 0;
   private nearestInteractable: WorldInteractable | null = null;
@@ -2472,6 +2473,17 @@ export class AmanarEngine {
 
     const threat = this.computeNearbyThreat().level;
     this.sound.updateAmbience(biome, threat, dt, this.survival.dread);
+
+    // Rhythmic exhaustion breathing when stamina drops critically low
+    if (this.survival.stamina < 20 && !inSafeZone) {
+      this.breathTimer -= dt;
+      if (this.breathTimer <= 0) {
+        this.breathTimer = 1.45;
+        this.sound.playExhaustedBreath(Math.max(0.35, 1 - this.survival.stamina / 20));
+      }
+    } else {
+      this.breathTimer = Math.min(this.breathTimer, 0.35);
+    }
 
     // Dynamic FOV: widens smoothly indoors for architectural clarity & slightly during sprint
     const outdoorFov = isSprinting ? 63 : 58;

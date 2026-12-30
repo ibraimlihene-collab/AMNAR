@@ -681,6 +681,34 @@ export class AmanarSoundEngine {
     osc.stop(start + 1.6);
   }
 
+  /**
+   * Procedural exhausted breathing swell played rhythmically when stamina drops critically low.
+   */
+  public playExhaustedBreath(intensity = 0.6) {
+    if (!this.ctx || !this.sfxGain || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const clamped = Math.max(0.2, Math.min(1, intensity));
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(540, now);
+    filter.frequency.exponentialRampToValueAtTime(320, now + 0.55);
+    filter.Q.setValueAtTime(2.8, now);
+
+    const env = this.ctx.createGain();
+    env.gain.setValueAtTime(0.0001, now);
+    env.gain.linearRampToValueAtTime(0.085 * clamped, now + 0.16);
+    env.gain.exponentialRampToValueAtTime(0.0001, now + 0.62);
+
+    src.connect(filter);
+    filter.connect(env);
+    env.connect(this.sfxGain);
+    src.start(now, Math.random() * 1.2, 0.68);
+  }
+
   public playInteract() {
     if (!this.ctx || !this.sfxGain) return;
     this.playOutarPluck(520, 0.09, 0.18, this.sfxGain);

@@ -37,6 +37,7 @@ import {
 import {
   applyDefensivePulse,
   computeStealthStatus,
+  isFlashlightAimedAtCreature,
   isWithinCreatureVisionCone,
   createInitialCreatures,
   stepCreatures,
@@ -813,4 +814,42 @@ test('Cycle 4: crouched player sneaking behind a patrolling creature stays undet
   );
   assert.equal(res.creatures[0].alertLevel, 0);
   assert.equal(res.creatures[0].state, 'patrol');
+});
+
+test('Cycle 5: isFlashlightAimedAtCreature accurately detects direct spotlight glare vs off-axis aim', () => {
+  // Player at origin facing +Z (yaw = 0)
+  assert.equal(isFlashlightAimedAtCreature(0, 0, 0, 0, 12), true);
+  assert.equal(isFlashlightAimedAtCreature(0, 0, 0, 2, 12), true);
+  assert.equal(isFlashlightAimedAtCreature(0, 0, 0, 12, 0), false);
+  assert.equal(isFlashlightAimedAtCreature(0, 0, 0, 0, -12), false);
+});
+
+test('Cycle 5: shining Signal Flashlight directly at a patrolling creature alerts it even from behind', () => {
+  const base = createInitialCreatures()[0];
+  const patroller = {
+    ...base,
+    archetype: 'snow_stalker' as const,
+    x: 60,
+    z: 60,
+    homeX: 60,
+    homeZ: 60,
+    yaw: 0, // facing +Z (away from player at z=50)
+    state: 'patrol' as const,
+    alertLevel: 0,
+  };
+  const res = stepCreatures(
+    [patroller],
+    {
+      x: 60,
+      z: 50,
+      yaw: 0, // player facing +Z directly into creature's back with flashlight ON
+      crouching: true,
+      sprinting: false,
+      lanternOn: false,
+      flashlightOn: true,
+      inSafeZone: false,
+    },
+    0.25
+  );
+  assert.ok(res.creatures[0].alertLevel > 0, 'Expected direct flashlight glare to raise creature alertLevel');
 });
