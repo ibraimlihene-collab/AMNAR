@@ -663,3 +663,41 @@ test('substepped collision solver prevents high-speed tunneling through thin hou
   assert.ok(cornerRes.z <= 49.53, `Actor clipped south corner wall! z=${cornerRes.z}`);
 });
 
+test('Cycle 1: substepped collisions prevent tunneling even on extreme >2m impulses', () => {
+  const thinWall = [{ id: 'extreme_wall', minX: 10.0, maxX: 10.35, minZ: 40, maxZ: 50, height: 4.5 }];
+  const res = moveWithSubsteppedCollisions(9.2, 45, 3.6, 0, 0.48, [], thinWall);
+  assert.equal(res.collided, true);
+  assert.ok(res.x <= 9.53, `Extreme impulse tunneled through thin wall! Expected x <= 9.53, got ${res.x}`);
+});
+
+test('Cycle 1: deserializeSavePayload sanitizes corrupted or out-of-range survival numbers', () => {
+  const initial = createInitialSurvivalState();
+  const raw = JSON.stringify({
+    version: 2,
+    savedAt: '2026-12-30T14:40:00Z',
+    playerX: 5,
+    playerZ: -10,
+    playerYaw: 0,
+    elapsedSeconds: 120,
+    survival: {
+      ...initial,
+      health: 'corrupted',
+      stamina: 9999,
+      temperature: -50,
+      battery: -20,
+      fogExposure: 5,
+      dread: Number.NaN,
+    },
+    inventory: [],
+    puzzles: createInitialPuzzleProgress(),
+    story: createInitialStoryFlags(),
+  });
+  const loaded = deserializeSavePayload(raw);
+  assert.ok(loaded, 'Expected valid save payload with sanitized survival fields');
+  assert.equal(loaded.survival.health, initial.health);
+  assert.equal(loaded.survival.stamina, loaded.survival.maxStamina);
+  assert.equal(loaded.survival.temperature, 25);
+  assert.equal(loaded.survival.battery, 0);
+  assert.equal(loaded.survival.fogExposure, 1);
+  assert.equal(loaded.survival.dread, 0);
+});

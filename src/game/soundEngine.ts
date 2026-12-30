@@ -19,6 +19,7 @@ export class AmanarSoundEngine {
   private droneOsc: OscillatorNode | null = null;
   private droneGain: GainNode | null = null;
   private initialized = false;
+  private paused = false;
   private settings: GameSettings = {
     graphicsQuality: 'medium',
     lightingCycle: 'dynamic',
@@ -117,12 +118,14 @@ export class AmanarSoundEngine {
     this.settings = { ...settings };
     if (!this.ctx || !this.masterGain || !this.sfxGain || !this.musicGain) return;
     const now = this.ctx.currentTime;
-    this.masterGain.gain.setTargetAtTime(settings.muted ? 0 : settings.masterVolume, now, 0.05);
+    const targetMaster = settings.muted || this.paused ? 0 : settings.masterVolume;
+    this.masterGain.gain.setTargetAtTime(targetMaster, now, 0.05);
     this.sfxGain.gain.setTargetAtTime(settings.sfxVolume, now, 0.05);
     this.musicGain.gain.setTargetAtTime(settings.musicVolume, now, 0.05);
   }
 
   public setPaused(paused: boolean) {
+    this.paused = paused;
     if (!this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
     const target = paused || this.settings.muted ? 0 : this.settings.masterVolume;

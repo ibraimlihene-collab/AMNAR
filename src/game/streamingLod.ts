@@ -116,6 +116,7 @@ export class StreamingLodController {
   private frustum = new THREE.Frustum();
   private projScreenMatrix = new THREE.Matrix4();
   private scratchSphere = new THREE.Sphere();
+  private readonly cameraWorldPos = new THREE.Vector3();
   public stats: StreamingLodStats = {
     totalNodes: 0,
     lod0Detail: 0,
@@ -149,7 +150,7 @@ export class StreamingLodController {
     let culledOutOfView = 0;
     let interiorsStreamed = 0;
 
-    const camPos = camera.position;
+    const camPos = camera.getWorldPosition(this.cameraWorldPos);
 
     for (let i = 0; i < this.nodes.length; i++) {
       const node = this.nodes[i];

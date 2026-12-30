@@ -10,6 +10,7 @@ export interface PlayerPerception {
   lanternOn: boolean;
   flashlightOn: boolean;
   inSafeZone: boolean;
+  hasLineOfSight?: (creatureX: number, creatureZ: number, playerX: number, playerZ: number) => boolean;
 }
 
 export interface CreatureStepResult {
@@ -294,7 +295,10 @@ export function stepCreatures(
     }
 
     // Perception update
-    const canSee = !playerSafe && distToPlayer < effectiveSight;
+    const canSee =
+      !playerSafe &&
+      distToPlayer < effectiveSight &&
+      (!player.hasLineOfSight || player.hasLineOfSight(c.x, c.z, player.x, player.z));
     const canHear = !playerSafe && distToPlayer < effectiveHearing;
 
     if (canSee) {

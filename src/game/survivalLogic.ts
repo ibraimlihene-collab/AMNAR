@@ -250,6 +250,11 @@ export function serializeSavePayload(payload: SavePayload): string {
   return JSON.stringify(payload);
 }
 
+function sanitizeFiniteNumber(value: unknown, fallback: number, min: number, max: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.max(min, Math.min(max, value));
+}
+
 export function deserializeSavePayload(raw: string | null): SavePayload | null {
   if (!raw) return null;
   try {
@@ -257,17 +262,46 @@ export function deserializeSavePayload(raw: string | null): SavePayload | null {
     if (
       (parsed.version !== 1 && parsed.version !== 2) ||
       typeof parsed.playerX !== 'number' ||
+      !Number.isFinite(parsed.playerX) ||
       typeof parsed.playerZ !== 'number' ||
+      !Number.isFinite(parsed.playerZ) ||
       !parsed.survival ||
       !parsed.puzzles ||
       !parsed.story
     ) {
       return null;
     }
+    const defaults = createInitialSurvivalState();
+    const rawSurvival = parsed.survival as Partial<SurvivalState>;
+    const maxHealth = sanitizeFiniteNumber(rawSurvival.maxHealth, defaults.maxHealth, 1, 500);
+    const maxStamina = sanitizeFiniteNumber(rawSurvival.maxStamina, defaults.maxStamina, 1, 500);
+    const pulseMaxCooldown = sanitizeFiniteNumber(
+      rawSurvival.pulseMaxCooldown,
+      defaults.pulseMaxCooldown,
+      0.5,
+      60
+    );
     const survival: SurvivalState = {
-      ...createInitialSurvivalState(),
-      ...parsed.survival,
-      dread: typeof parsed.survival.dread === 'number' ? parsed.survival.dread : 0,
+      ...defaults,
+      ...rawSurvival,
+      maxHealth,
+      health: sanitizeFiniteNumber(rawSurvival.health, defaults.health, 0, maxHealth),
+      maxStamina,
+      stamina: sanitizeFiniteNumber(rawSurvival.stamina, defaults.stamina, 0, maxStamina),
+      temperature: sanitizeFiniteNumber(rawSurvival.temperature, defaults.temperature, 25, 42),
+      pulseMaxCooldown,
+      pulseCooldown: sanitizeFiniteNumber(
+        rawSurvival.pulseCooldown,
+        defaults.pulseCooldown,
+        0,
+        pulseMaxCooldown
+      ),
+      battery: sanitizeFiniteNumber(rawSurvival.battery, defaults.battery, 0, 100),
+      fogExposure: sanitizeFiniteNumber(rawSurvival.fogExposure, defaults.fogExposure, 0, 1),
+      dread: sanitizeFiniteNumber(rawSurvival.dread, 0, 0, 1),
+      unlockedEquipment: Array.isArray(rawSurvival.unlockedEquipment)
+        ? rawSurvival.unlockedEquipment
+        : defaults.unlockedEquipment,
     };
     const story: SavePayload['story'] = {
       metTaslit: Boolean(parsed.story.metTaslit),

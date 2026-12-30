@@ -624,7 +624,7 @@ export function moveWithSubsteppedCollisions(
   boxes: ColliderBox[]
 ): { x: number; z: number; collided: boolean } {
   const moveDist = Math.hypot(deltaX, deltaZ);
-  const steps = Math.max(1, Math.min(16, Math.ceil(moveDist / 0.11)));
+  const steps = Math.max(1, Math.ceil(moveDist / 0.11));
   const stepX = deltaX / steps;
   const stepZ = deltaZ / steps;
   let cx = fromX;

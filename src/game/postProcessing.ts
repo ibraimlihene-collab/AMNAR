@@ -158,9 +158,14 @@ export function createPostProcessingPipeline(
   bloomPass.enabled = preset.enableBloom;
   composer.addPass(bloomPass);
 
+  const pr = renderer.getPixelRatio();
+
   // Custom balanced color grading, micro-AO contrast, subtle DOF & sprint motion blur
   const cinematicPass = new ShaderPass(AmanarCinematicShader);
-  cinematicPass.uniforms.uResolution.value.set(width, height);
+  cinematicPass.uniforms.uResolution.value.set(
+    Math.max(1, width * pr),
+    Math.max(1, height * pr)
+  );
   cinematicPass.uniforms.uDofSoftness.value = preset.enableDofSoftness;
   composer.addPass(cinematicPass);
 
@@ -170,7 +175,6 @@ export function createPostProcessingPipeline(
 
   // FXAA anti-aliasing (runs after tone mapping on sRGB buffer)
   const fxaaPass = new ShaderPass(FXAAShader);
-  const pr = renderer.getPixelRatio();
   fxaaPass.material.uniforms['resolution'].value.set(
     1 / Math.max(1, width * pr),
     1 / Math.max(1, height * pr)
