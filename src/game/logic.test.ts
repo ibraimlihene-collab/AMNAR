@@ -56,6 +56,7 @@ import {
   MIRROR_SOLUTION,
   SLUICE_SOLUTION,
   TIFINAGH_SOLUTION,
+  WORLD_CLUES,
 } from './puzzleLogic';
 import {
   createInitialWeatherState,
@@ -911,7 +912,7 @@ test('Cycle 6: evaluateEnding validates unique known shrine and clue IDs against
   const validStory = {
     ...createInitialStoryFlags(),
     discoveredShrines: SECRET_SHRINES.map((s) => s.id),
-    foundClues: ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7'],
+    foundClues: WORLD_CLUES.slice(0, 7).map((c) => c.id),
   };
   assert.equal(evaluateEnding(validStory, puzzles), 'true_awakening');
 });
@@ -992,7 +993,7 @@ test('Cycle 7: evaluateQuests deduplicates repeated clue, brazier, and shrine ID
   const dupStory = {
     ...createInitialStoryFlags(),
     litBraziers: [TRAIL_BRAZIERS[0].id, TRAIL_BRAZIERS[0].id, 'unknown_brazier'],
-    foundClues: ['clue_a', 'clue_a', 'clue_a', '   '],
+    foundClues: [WORLD_CLUES[0].id, WORLD_CLUES[0].id, WORLD_CLUES[0].id, '   '],
     discoveredShrines: [SECRET_SHRINES[0].id, SECRET_SHRINES[0].id],
   };
   const quests = evaluateQuests(dupStory, puzzles);
@@ -1050,4 +1051,46 @@ test('Cycle 8: evaluateStreamingLod culls out-of-frustum nodes even inside nearD
   assert.equal(res.showDetail, false);
   assert.equal(res.showInterior, false);
   assert.equal(res.culledOutOfView, true);
+});
+
+test('Cycle 9: evaluateQuests and evaluateEnding reject fabricated/unknown clue IDs', () => {
+  const puzzles = createInitialPuzzleProgress();
+  puzzles.solved.city_amanar_seal = true;
+  const fakeStory = {
+    ...createInitialStoryFlags(),
+    discoveredShrines: SECRET_SHRINES.map((s) => s.id),
+    foundClues: ['fake_1', 'fake_2', 'fake_3', 'fake_4', 'fake_5', 'fake_6', 'fake_7', 'fake_8', 'fake_9', 'fake_10'],
+  };
+  const quests = evaluateQuests(fakeStory, puzzles);
+  const cluesQ = quests.find((q) => q.id === 'side_archive_clues')!;
+  assert.equal(cluesQ.progress, 0);
+  assert.equal(cluesQ.completed, false);
+  assert.equal(evaluateEnding(fakeStory, puzzles), 'standard_seal');
+});
+
+test('Cycle 9: evaluateLanternFlicker sanitizes NaN and Infinity inputs', () => {
+  const sample = evaluateLanternFlicker(Number.NaN, Number.POSITIVE_INFINITY, Number.NaN);
+  assert.equal(Number.isFinite(sample.intensityMult), true);
+  assert.equal(Number.isFinite(sample.offsetX), true);
+  assert.equal(Number.isFinite(sample.offsetY), true);
+  assert.equal(Number.isFinite(sample.warmShift), true);
+  assert.ok(sample.intensityMult >= 0.48 && sample.intensityMult <= 1.24);
+});
+
+test('Cycle 9: applyCreatureDamage ignores NaN and non-positive damage without corrupting health', () => {
+  const state = { ...createInitialSurvivalState(), inSafeZone: false, health: 80 };
+  const afterNan = applyCreatureDamage(state, Number.NaN);
+  assert.equal(afterNan.health, 80);
+  const afterZero = applyCreatureDamage(state, 0);
+  assert.equal(afterZero.health, 80);
+  const afterNeg = applyCreatureDamage(state, -15);
+  assert.equal(afterNeg.health, 80);
+});
+
+test('Cycle 9: stepWeatherState recovers from corrupted NaN duration', () => {
+  const corrupted = { ...createInitialWeatherState(), duration: Number.NaN, timer: 5 };
+  const next = stepWeatherState(corrupted, 'village', 1.0);
+  assert.equal(Number.isFinite(next.duration), true);
+  assert.ok(next.duration > 0);
+  assert.equal(Number.isFinite(next.timer), true);
 });

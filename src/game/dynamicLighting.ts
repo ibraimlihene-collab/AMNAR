@@ -321,12 +321,15 @@ export function evaluateDynamicLighting(params: {
  * Physically inspired multi-frequency oil-lantern flame flicker modulated by mountain wind.
  */
 export function evaluateLanternFlicker(
-  elapsed: number,
-  windStrength: number,
-  threatLevel = 0
+  elapsedRaw: number,
+  windStrengthRaw: number,
+  threatLevelRaw = 0
 ): LanternFlickerSample {
-  const wind = Math.max(0.2, Math.min(2.0, windStrength));
-  const threat = clamp01(threatLevel);
+  const elapsed = Number.isFinite(elapsedRaw) ? elapsedRaw : 0;
+  const wind = Number.isFinite(windStrengthRaw)
+    ? Math.max(0.2, Math.min(2.0, windStrengthRaw))
+    : 0.5;
+  const threat = Number.isFinite(threatLevelRaw) ? clamp01(threatLevelRaw) : 0;
   const slow = Math.sin(elapsed * 5.7) * 0.06;
   const mid = Math.sin(elapsed * 13.3 + 1.1) * 0.045 * wind;
   const fast = Math.cos(elapsed * 27.1 + 0.4) * 0.025 * wind;

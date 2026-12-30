@@ -249,7 +249,7 @@ export function stepSurvival(state: SurvivalState, input: SurvivalStepInput): Su
 }
 
 export function applyCreatureDamage(state: SurvivalState, rawDamage: number): SurvivalState {
-  if (state.inSafeZone) return state;
+  if (state.inSafeZone || !Number.isFinite(rawDamage) || rawDamage <= 0) return state;
   const mitigation = state.amuletEquipped ? 0.65 : 1.0;
   const finalDamage = Math.max(1, Math.round(rawDamage * mitigation));
   return {

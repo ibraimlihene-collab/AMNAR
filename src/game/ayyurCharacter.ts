@@ -189,6 +189,23 @@ export function loadAyyurGlb(maxAnisotropy: number): Promise<LoadedAyyurGlb> {
         for (const name of clipNames) {
           const clip = THREE.AnimationClip.findByName(gltf.animations, name);
           if (!clip) {
+            model.traverse((obj) => {
+              const mesh = obj as THREE.Mesh;
+              if (mesh.isMesh) {
+                mesh.geometry?.dispose();
+                const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+                for (const m of mats) {
+                  if (!m) continue;
+                  const std = m as THREE.MeshStandardMaterial;
+                  std.map?.dispose();
+                  std.normalMap?.dispose();
+                  std.roughnessMap?.dispose();
+                  std.metalnessMap?.dispose();
+                  std.emissiveMap?.dispose();
+                  m.dispose();
+                }
+              }
+            });
             reject(new Error(`Missing required animation clip "${name}" in ${AYYUR_GLB_URL}`));
             return;
           }

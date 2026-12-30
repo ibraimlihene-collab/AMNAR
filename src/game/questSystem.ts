@@ -1,4 +1,4 @@
-import { getOuterSealCount } from './puzzleLogic';
+import { getOuterSealCount, WORLD_CLUES } from './puzzleLogic';
 import {
   BiomeId,
   EndingType,
@@ -207,8 +207,9 @@ export function evaluateQuests(
   const uniqueLitBraziers = new Set(story.litBraziers.filter((id) => validBrazierIds.has(id))).size;
   const validChestIds = new Set(SUPPLY_CHESTS.map((c) => c.id));
   const uniqueOpenedChests = new Set(story.openedChests.filter((id) => validChestIds.has(id))).size;
+  const validClueIds = new Set(WORLD_CLUES.map((c) => c.id));
   const uniqueCluesCount = new Set(
-    story.foundClues.filter((id) => typeof id === 'string' && id.trim().length > 0)
+    story.foundClues.filter((id) => validClueIds.has(id))
   ).size;
   const validShrineIds = new Set(SECRET_SHRINES.map((s) => s.id));
   const uniqueShrinesCount = new Set(
@@ -429,8 +430,9 @@ export function evaluateEnding(
   const uniqueValidShrines = new Set(
     story.discoveredShrines.filter((id) => knownShrineIds.has(id))
   );
+  const validClueIds = new Set(WORLD_CLUES.map((c) => c.id));
   const uniqueClues = new Set(
-    story.foundClues.filter((id) => typeof id === 'string' && id.trim().length > 0)
+    story.foundClues.filter((id) => validClueIds.has(id))
   );
   const allShrines = uniqueValidShrines.size >= SECRET_SHRINES.length;
   const deepLore = uniqueClues.size >= 7;

@@ -160,7 +160,7 @@ export function stepWeatherState(
   const safeDt = Number.isFinite(dt) ? Math.max(0, dt) : 0;
   let condition = prev.condition;
   let timer = (Number.isFinite(prev.timer) ? prev.timer : 0) + safeDt;
-  let duration = prev.duration;
+  let duration = Number.isFinite(prev.duration) && prev.duration > 0 ? prev.duration : 60;
 
   if (timer >= duration) {
     timer = 0;

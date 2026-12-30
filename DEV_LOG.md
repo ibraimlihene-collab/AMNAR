@@ -205,3 +205,27 @@
 - [ ] تحرير موارد المجسّم المحمّل جزئياً عند رفض `loadAyyurGlb` بسبب نقص مقطع تحريك في `src/game/ayyurCharacter.ts`.
 - [ ] إضافة مسار تحرير صريح لمواد اللاعب المملوكة (`leather` و`silverMat`) في `src/game/entities3d.ts`.
 - [ ] تعزيز إدارة تركيز لوحة المفاتيح (`Tab` / `Escape`) وإعادة التركيز عند إغلاق النوافذ المنبثقة في `src/App.tsx`.
+
+---
+
+## الدورة 9 — 2026-12-30 (22:42 UTC)
+
+### القفزة التطويرية الطموحة المُنفّذة (7 ملفات كود واختبارات + سجل التطوير)
+- **التحقق الصارم من معرّفات الأدلة المعتمدة (`src/game/questSystem.ts`):**
+  - ربط `evaluateQuests` و`evaluateEnding` بقائمة الأدلة الرسمية `WORLD_CLUES` بحيث لا تُحتسب أي سلاسل نصية مجهولة أو ملفّقة في تقدّم مهمة المخطوطات أو فتح النهاية الحقيقية `true_awakening`.
+- **تحرير موارد GPU عند رفض تحميل مجسّم أيور (`src/game/ayyurCharacter.ts`):**
+  - عند رفض `loadAyyurGlb` بسبب نقص مقطع تحريك أساسي، يتم اجتياز المشهد المحمّل وتحرير جميع الهندسات والمواد والخامات تلقائياً لمنع تسرب ذاكرة البطاقة الرسومية.
+- **تحصين وميض الفانوس والضرر ودورة الطقس ضد `NaN` (`src/game/dynamicLighting.ts` + `src/game/survivalLogic.ts` + `src/game/graphicsConfig.ts`):**
+  - تنقية مدخلات `elapsed` و`windStrength` و`threatLevel` داخل `evaluateLanternFlicker`.
+  - تحصين `applyCreatureDamage` ضد قيم الضرر غير المنتهية أو غير الموجبة (`NaN`, `0`, سالب) لحماية شريط الصحة من التلوث بـ `NaN`.
+  - استعادة `prev.duration` تلقائياً إلى قيمة منتهية موجبة داخل `stepWeatherState` إذا تضرّرت بقيمة `NaN`.
+- **حماية اختصارات لوحة المفاتيح أثناء الإدخال (`src/App.tsx`):**
+  - تجاهل اختصارات اللعب العامة (`M`, `I`, `J`...) عندما يكون التركيز داخل حقول `INPUT` أو `TEXTAREA` أو `SELECT` (مع إبقاء `Escape` فعّالاً).
+- **اختبارات الوحدة (`src/game/logic.test.ts`):**
+  - إضافة 4 اختبارات حتمية جديدة (إجمالي **42/42 اختباراً ناجحاً**) تغطي رفض الأدلة المجهولة، وتنقية `evaluateLanternFlicker`، وحماية `applyCreatureDamage(NaN)`، وتعافي `stepWeatherState` من `duration: NaN`.
+
+### أولويات الدورة 10 (الساعة القادمة)
+- [ ] إضافة دالة `dispose()` صريحة على `PlayerRig` في `src/game/entities3d.ts` لتحرير المواد المملوكة للاعب (`leather` و`silverMat`) وربطها داخل `engine.ts`.
+- [ ] تحصين `clampCameraAgainstWallBoxes` في `src/game/terrainMath.ts` لمنع تجاوز الهدف عند بدء الشعاع داخل صندوق جدار لمسافة أقصر من `0.22`.
+- [ ] تحصين `AmanarSoundEngine.unlock()` في `src/game/soundEngine.ts` لإغلاق وتنظيف `AudioContext` الجزئي عند حدوث خطأ أثناء التهيئة.
+- [ ] تحصين `buildCinematicSequence` في `src/game/cinematicDirector.ts` ضد إحداثيات الإرساء غير المنتهية (`NaN`/`Infinity`) مع اختبار وحدة.
