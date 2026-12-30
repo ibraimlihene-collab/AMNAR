@@ -143,7 +143,7 @@ export function stepBattery(
 }
 
 export function stepSurvival(state: SurvivalState, input: SurvivalStepInput): SurvivalState {
-  const dt = Math.min(Math.max(input.dt, 0), 0.1);
+  const dt = Number.isFinite(input.dt) ? Math.min(Math.max(input.dt, 0), 0.1) : 0;
   const next: SurvivalState = { ...state, inSafeZone: input.inSafeZone };
 
   // Pulse cooldown
@@ -224,7 +224,7 @@ export function stepSurvival(state: SurvivalState, input: SurvivalStepInput): Su
   }
 
   // Psychological dread / horror tension (rises in dark caves/fog & near creatures, eases near fire)
-  const threat = Math.max(0, Math.min(1, input.nearbyThreatLevel ?? 0));
+  const threat = Number.isFinite(input.nearbyThreatLevel) ? Math.max(0, Math.min(1, input.nearbyThreatLevel!)) : 0;
   const eerieBiome =
     input.biome === 'fog_region' ||
     input.biome === 'underground_caves' ||

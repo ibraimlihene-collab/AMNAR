@@ -286,7 +286,9 @@ export class AmanarEngine {
     this.scene.fog = this.fog;
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    const roomEnv = new RoomEnvironment();
+    this.scene.environment = pmrem.fromScene(roomEnv, 0.04).texture;
+    roomEnv.dispose();
     pmrem.dispose();
 
     this.hemiLight = new THREE.HemisphereLight(0x3a5278, 0x120f0c, 0.46);
@@ -2733,6 +2735,7 @@ export class AmanarEngine {
     this.resizeObserver?.disconnect();
     this.sound.dispose();
     this.footstepVfx.dispose();
+    this.world?.landmarks?.dispose();
     this.postProcessing?.dispose();
     this.materials.dispose();
     this.renderer.dispose();

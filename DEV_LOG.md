@@ -181,3 +181,27 @@
 - [ ] تحصين `AmanarSoundEngine.updateAmbience` في `src/game/soundEngine.ts` عبر دالة تنقية نقية لـ `dt` و`threatLevel` و`dreadLevel` مع اختبار وحدة.
 - [ ] ربط استدعاء `landmarks.dispose()` داخل مسار إعادة البناء/التنظيف في `src/game/engine.ts` وفحص تنظيف موارد `entities3d.ts`.
 - [ ] تحسين تفاعل شاشة العنوان (`TitleScreen.tsx`) وتجربة لوحة المفاتيح (`Tab` / `Escape`) عبر النوافذ المنبثقة.
+
+---
+
+## الدورة 8 — 2026-12-30 (21:01 UTC)
+
+### القفزة التطويرية الطموحة المُنفّذة (7 ملفات كود واختبارات + سجل التطوير)
+- **مسار تظليل خفيف لإعداد الجودة المنخفضة (`src/game/postProcessing.ts`):**
+  - إضافة موحّد `uLowQuality` في `AmanarCinematicShader` يتخطى التمويه الطرفي رباعي العينات (DOF) وعينات التباين الدقيق (Micro-AO) عند تفعيل الإعداد المنخفض (`low`) لتخفيف حمل البطاقة الرسومية لكل بكسل مع الحفاظ الكامل على المظهر السينمائي في الإعدادات الأعلى.
+  - إضافة `outputPass.dispose()` في `dispose()` لإغلاق آخر تسرب محتمل لموارد التظليل عند إعادة بناء خط المعالجة اللاحقة.
+- **تحصين محرّك الصوتيات المحيطية (`src/game/soundEngine.ts`):**
+  - استخراج وتصدير دالة نقية `sanitizeAmbienceInputs(dt, threatLevel, dreadLevel)` وربطها داخل `AmanarSoundEngine.updateAmbience` لتقييد `dt` و`threatLevel` و`dreadLevel` ومنع قيم `NaN`/`Infinity` من تعطيل مؤقتات الموسيقى أو أهداف Web Audio.
+- **إغلاق تسربات GPU في المحرك (`src/game/engine.ts`):**
+  - تحرير `roomEnv.dispose()` فور توليد خريطة الإضاءة `PMREM` عند بدء التشغيل، وربط `this.world?.landmarks?.dispose()` داخل `AmanarEngine.dispose()`.
+- **تحصين دورة البقاء وإمكانية الوصول بلوحة المفاتيح (`src/game/survivalLogic.ts` + `src/components/GameHud.tsx`):**
+  - تنقية `input.dt` و`nearbyThreatLevel` ضد `NaN` في `stepSurvival`.
+  - إزالة `tabIndex={-1}` من أزرار الواجهة التفاعلية في `GameHud.tsx` لتمكين التنقّل الكامل بلوحة المفاتيح.
+- **اختبارات الوحدة (`src/game/logic.test.ts`):**
+  - إضافة 3 اختبارات حتمية جديدة (إجمالي **38/38 اختباراً ناجحاً**) تغطي `sanitizeAmbienceInputs`، وتنقية `stepSurvival` من `NaN`، واختبار استبعاد العناصر خارج مجال الرؤية في `evaluateStreamingLod`.
+
+### أولويات الدورة 9 (الساعة القادمة)
+- [ ] التحقق من معرّفات الأدلة المعتمدة فقط في `evaluateQuests` (`src/game/questSystem.ts`) بحيث لا تُحتسب سلاسل نصية غير معرّفة ضمن مهمة المخطوطات.
+- [ ] تحرير موارد المجسّم المحمّل جزئياً عند رفض `loadAyyurGlb` بسبب نقص مقطع تحريك في `src/game/ayyurCharacter.ts`.
+- [ ] إضافة مسار تحرير صريح لمواد اللاعب المملوكة (`leather` و`silverMat`) في `src/game/entities3d.ts`.
+- [ ] تعزيز إدارة تركيز لوحة المفاتيح (`Tab` / `Escape`) وإعادة التركيز عند إغلاق النوافذ المنبثقة في `src/App.tsx`.

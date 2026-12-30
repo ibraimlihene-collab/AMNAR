@@ -74,6 +74,7 @@ import {
   WORLD_CLIMB_LEDGES,
 } from './questSystem';
 import { CinematicDirector } from './cinematicDirector';
+import { sanitizeAmbienceInputs } from './soundEngine';
 import { WORLD_CLUES } from './puzzleLogic';
 
 test('terrain heightfield is continuous and classifies all 7 biomes accurately', () => {
@@ -1001,4 +1002,52 @@ test('Cycle 7: evaluateQuests deduplicates repeated clue, brazier, and shrine ID
   assert.equal(braziersQ.progress, 1);
   assert.equal(cluesQ.progress, 1);
   assert.equal(shrinesQ.progress, 1);
+});
+
+test('Cycle 8: sanitizeAmbienceInputs clamps NaN, Infinity, and out-of-range values', () => {
+  const nanOut = sanitizeAmbienceInputs(Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY);
+  assert.deepEqual(nanOut, { dt: 0, threatLevel: 0, dreadLevel: 0 });
+
+  const clamped = sanitizeAmbienceInputs(3.5, 2.4, -0.5);
+  assert.deepEqual(clamped, { dt: 0.25, threatLevel: 1, dreadLevel: 0 });
+
+  const normal = sanitizeAmbienceInputs(0.016, 0.45, 0.3);
+  assert.deepEqual(normal, { dt: 0.016, threatLevel: 0.45, dreadLevel: 0.3 });
+});
+
+test('Cycle 8: stepSurvival sanitizes NaN dt and NaN nearbyThreatLevel without poisoning state', () => {
+  const initial = createInitialSurvivalState();
+  const next = stepSurvival(initial, {
+    dt: Number.NaN,
+    biome: 'snow_mountains',
+    inSafeZone: false,
+    isMoving: true,
+    isSprinting: true,
+    isCrouching: false,
+    nearbyThreatLevel: Number.NaN,
+  });
+  assert.equal(next.health, initial.health);
+  assert.equal(next.stamina, initial.stamina);
+  assert.equal(next.battery, initial.battery);
+  assert.equal(Number.isFinite(next.temperature), true);
+  assert.equal(Number.isFinite(next.dread), true);
+  assert.equal(Number.isFinite(next.fogExposure), true);
+});
+
+test('Cycle 8: evaluateStreamingLod culls out-of-frustum nodes even inside nearDist', () => {
+  const res = evaluateStreamingLod({
+    inFrustum: false,
+    dist: 14,
+    boundingRadius: 4,
+    nearDist: 35,
+    farDist: 75,
+    interiorDist: 30,
+    lodMult: 1,
+    prevLod: 0,
+    isPlayerInside: false,
+  });
+  assert.equal(res.lod, 2);
+  assert.equal(res.showDetail, false);
+  assert.equal(res.showInterior, false);
+  assert.equal(res.culledOutOfView, true);
 });

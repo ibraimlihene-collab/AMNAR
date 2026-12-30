@@ -234,7 +234,7 @@ export const GameHud: React.FC<GameHudProps> = ({
             </div>
             <button
               type="button"
-              tabIndex={-1}
+             
               aria-label={objectiveOpen ? 'طي قائمة الهدف' : 'توسيع قائمة الهدف'}
               title={objectiveOpen ? 'طي الهدف' : 'إظهار الهدف'}
               onClick={(e) => {
@@ -281,7 +281,7 @@ export const GameHud: React.FC<GameHudProps> = ({
             <>
               <button
                 type="button"
-                tabIndex={-1}
+               
                 aria-label="فتح الدفتر والخريطة (J)"
                 title="الدفتر والخريطة والمهام [J]"
                 onClick={(e) => {
@@ -295,7 +295,7 @@ export const GameHud: React.FC<GameHudProps> = ({
               </button>
               <button
                 type="button"
-                tabIndex={-1}
+               
                 aria-label="فتح الحقيبة والتصنيع (I)"
                 title="الحقيبة والتصنيع الميداني [I]"
                 onClick={(e) => {
@@ -309,7 +309,7 @@ export const GameHud: React.FC<GameHudProps> = ({
               </button>
               <button
                 type="button"
-                tabIndex={-1}
+               
                 aria-label={muted ? 'تشغيل الصوت (M)' : 'كتم الصوت (M)'}
                 title="تبديل الصوت [M]"
                 onClick={(e) => {
@@ -329,7 +329,7 @@ export const GameHud: React.FC<GameHudProps> = ({
               </button>
               <button
                 type="button"
-                tabIndex={-1}
+               
                 aria-label="إيقاف اللعبة مؤقتاً (P)"
                 title="إيقاف مؤقت [Esc / P]"
                 onClick={(e) => {
@@ -347,7 +347,7 @@ export const GameHud: React.FC<GameHudProps> = ({
           )}
           <button
             type="button"
-            tabIndex={-1}
+           
             aria-label={hudHidden ? 'إظهار القوائم (H)' : 'إخفاء القوائم (H)'}
             title="إخفاء أو إظهار القوائم [H]"
             onClick={(e) => {
@@ -610,7 +610,7 @@ export const GameHud: React.FC<GameHudProps> = ({
               <button
                 key={item.id}
                 type="button"
-                tabIndex={-1}
+               
                 aria-label={`${item.name} (${item.keyHint})`}
                 title={`${item.name} — ${item.shortRole}`}
                 onClick={(e) => {

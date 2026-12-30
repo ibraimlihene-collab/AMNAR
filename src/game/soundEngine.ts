@@ -8,6 +8,31 @@ export type FootstepSurface = 'dirt' | 'snow' | 'stone' | 'wood' | 'water' | 'ca
  * Bendir frame-drum pulses, breathy Ney flute wisps, horror dread heartbeats,
  * surface-aware footsteps, and physical interaction Foley with zero external assets.
  */
+export interface SanitizedAmbienceInputs {
+  dt: number;
+  threatLevel: number;
+  dreadLevel: number;
+}
+
+/**
+ * Pure input sanitizer for procedural ambience timers and Web Audio automation targets.
+ * Guarantees finite, bounded values even after frame spikes or malformed inputs.
+ */
+export function sanitizeAmbienceInputs(
+  dt: number,
+  threatLevel: number,
+  dreadLevel = 0
+): SanitizedAmbienceInputs {
+  const safeDt = Number.isFinite(dt) ? Math.min(Math.max(dt, 0), 0.25) : 0;
+  const safeThreat = Number.isFinite(threatLevel) ? Math.min(Math.max(threatLevel, 0), 1) : 0;
+  const safeDread = Number.isFinite(dreadLevel) ? Math.min(Math.max(dreadLevel, 0), 1) : 0;
+  return {
+    dt: safeDt,
+    threatLevel: safeThreat,
+    dreadLevel: safeDread,
+  };
+}
+
 export class AmanarSoundEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
@@ -132,8 +157,13 @@ export class AmanarSoundEngine {
     this.masterGain.gain.setTargetAtTime(target, now, 0.08);
   }
 
-  public updateAmbience(biome: BiomeId, threatLevel: number, dt: number, dreadLevel = 0) {
+  public updateAmbience(biome: BiomeId, threatLevelRaw: number, dtRaw: number, dreadLevelRaw = 0) {
     if (!this.ctx || !this.windFilter || !this.windGain || !this.droneOsc || !this.droneGain) return;
+    const { dt, threatLevel, dreadLevel } = sanitizeAmbienceInputs(
+      dtRaw,
+      threatLevelRaw,
+      dreadLevelRaw
+    );
     const now = this.ctx.currentTime;
 
     let windFreq = 320;

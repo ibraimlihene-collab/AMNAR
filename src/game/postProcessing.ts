@@ -24,6 +24,7 @@ const AmanarCinematicShader = {
     uMotionBlur: { value: 0.0 },
     uWarmthBoost: { value: 0.08 },
     uThreatPulse: { value: 0.0 },
+    uLowQuality: { value: 0.0 },
   },
   vertexShader: `
     varying vec2 vUv;
@@ -40,6 +41,7 @@ const AmanarCinematicShader = {
     uniform float uMotionBlur;
     uniform float uWarmthBoost;
     uniform float uThreatPulse;
+    uniform float uLowQuality;
     varying vec2 vUv;
 
     float luma(vec3 c) {
@@ -53,8 +55,8 @@ const AmanarCinematicShader = {
 
       vec3 col = texture2D(tDiffuse, vUv).rgb;
 
-      // 1. Subtle peripheral Depth-of-Field softness (leaves central 60% sharp)
-      if (uDofSoftness > 0.01) {
+      // 1. Subtle peripheral Depth-of-Field softness (skipped on low-quality preset)
+      if (uLowQuality < 0.5 && uDofSoftness > 0.01) {
         float edgeMask = smoothstep(0.32, 0.72, radial) * uDofSoftness;
         if (edgeMask > 0.005) {
           vec2 off = texel * (1.8 * edgeMask);
@@ -78,20 +80,22 @@ const AmanarCinematicShader = {
         col = mix(col, mb, smoothstep(0.14, 0.62, radial));
       }
 
-      // 3. Lightweight local micro-contrast / crevice AO reinforcement
+      // 3. Lightweight local micro-contrast / crevice AO reinforcement (skipped on low-quality preset)
       float lumC = luma(col);
-      float lumAvg = (
-        luma(texture2D(tDiffuse, vUv + vec2(texel.x * 2.0, 0.0)).rgb) +
-        luma(texture2D(tDiffuse, vUv - vec2(texel.x * 2.0, 0.0)).rgb) +
-        luma(texture2D(tDiffuse, vUv + vec2(0.0, texel.y * 2.0)).rgb) +
-        luma(texture2D(tDiffuse, vUv - vec2(0.0, texel.y * 2.0)).rgb)
-      ) * 0.25;
-      float crevice = clamp((lumAvg - lumC) * 1.85, 0.0, 0.2);
-      col *= (1.0 - crevice);
+      if (uLowQuality < 0.5) {
+        float lumAvg = (
+          luma(texture2D(tDiffuse, vUv + vec2(texel.x * 2.0, 0.0)).rgb) +
+          luma(texture2D(tDiffuse, vUv - vec2(texel.x * 2.0, 0.0)).rgb) +
+          luma(texture2D(tDiffuse, vUv + vec2(0.0, texel.y * 2.0)).rgb) +
+          luma(texture2D(tDiffuse, vUv - vec2(0.0, texel.y * 2.0)).rgb)
+        ) * 0.25;
+        float crevice = clamp((lumAvg - lumC) * 1.85, 0.0, 0.2);
+        col *= (1.0 - crevice);
 
-      // Subtle crispness boost on local high-frequency detail (masonry, ripples, foliage)
-      float detailDelta = clamp((lumC - lumAvg) * 0.35, -0.04, 0.055);
-      col += col * detailDelta;
+        // Subtle crispness boost on local high-frequency detail (masonry, ripples, foliage)
+        float detailDelta = clamp((lumC - lumAvg) * 0.35, -0.04, 0.055);
+        col += col * detailDelta;
+      }
 
       // 4. Balanced Middle Atlas Filmic Color Grading (clear alpine teal/slate shadows, sunlit amber highlights)
       float shadowMask = 1.0 - smoothstep(0.08, 0.48, lumC);
@@ -167,6 +171,7 @@ export function createPostProcessingPipeline(
     Math.max(1, height * pr)
   );
   cinematicPass.uniforms.uDofSoftness.value = preset.enableDofSoftness;
+  cinematicPass.uniforms.uLowQuality.value = !preset.enableBloom && preset.enableDofSoftness <= 0.01 ? 1.0 : 0.0;
   composer.addPass(cinematicPass);
 
   // OutputPass applies renderer's ACESFilmicToneMapping + sRGB conversion cleanly
@@ -193,6 +198,7 @@ export function createPostProcessingPipeline(
       bloomPass.enabled = next.enableBloom;
       bloomPass.strength = next.bloomStrength;
       cinematicPass.uniforms.uDofSoftness.value = next.enableDofSoftness;
+      cinematicPass.uniforms.uLowQuality.value = !next.enableBloom && next.enableDofSoftness <= 0.01 ? 1.0 : 0.0;
       allowMotionBlur = next.enableMotionBlur;
       fxaaPass.enabled = next.enableFxaa;
       composer.setPixelRatio(pixelRatio);
@@ -225,6 +231,7 @@ export function createPostProcessingPipeline(
     dispose() {
       bloomPass.dispose();
       cinematicPass.material.dispose();
+      outputPass.dispose();
       fxaaPass.material.dispose();
       composer.dispose();
     },
