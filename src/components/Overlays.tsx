@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { recommendGraphicsQuality } from '../game/graphicsConfig';
 import { ASSET_REGISTER } from '../game/materials';
 import {
   CHIME_SOLUTION,
@@ -1090,7 +1091,19 @@ export const PauseSettingsModal: React.FC<{
   onSave,
   onRestart,
   onReturnTitle,
-}) => (
+}) => {
+  const gfxLabels: Record<GameSettings['graphicsQuality'], string> = {
+    low: 'منخفض',
+    medium: 'متوسط',
+    high: 'عالي',
+    ultra: 'فائق',
+  };
+  const gfxRec =
+    hud && typeof hud.avgFrameMs === 'number' && Number.isFinite(hud.avgFrameMs)
+      ? recommendGraphicsQuality(hud.avgFrameMs, settings.graphicsQuality)
+      : null;
+
+  return (
   <div dir="rtl" role="dialog" aria-modal="true" aria-label="قائمة الإيقاف والإعدادات" className="fixed inset-0 z-40 flex items-center justify-center p-6 bg-black/72">
     <div className="w-full max-w-lg bg-[#13161b] border border-[#c9954c]/60 p-6 shadow-2xl text-right">
       <div className="flex items-center justify-between border-b border-white/10 pb-3">
@@ -1186,6 +1199,30 @@ export const PauseSettingsModal: React.FC<{
           <p className="text-[11px] text-[#8f877b]">
             يتحكّم في دقّة الظلال، وتوهّج الإضاءة، ومدى بثّ التفاصيل خارج زاوية الكاميرا، وكثافة الطقس.
           </p>
+          {gfxRec && (
+            <div className="flex items-center justify-between gap-2 bg-[#171c24] border border-white/10 px-2.5 py-1.5 text-[11px]">
+              <span className="text-[#c8bfae]">
+                معدّل الإطارات: <strong className="font-mono-num text-[#e9c88c]" dir="ltr">~{gfxRec.estimatedFps} FPS</strong>
+                {' · '}
+                {gfxRec.reason === 'optimal'
+                  ? 'الجودة الحالية متوازنة'
+                  : gfxRec.reason === 'downgrade'
+                    ? `يُوصى بخفضها إلى «${gfxLabels[gfxRec.recommended]}»`
+                    : `يمكن ترقيتها إلى «${gfxLabels[gfxRec.recommended]}»`}
+              </span>
+              {gfxRec.reason !== 'optimal' && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateSettings({ ...settings, graphicsQuality: gfxRec.recommended })
+                  }
+                  className="px-2 py-0.5 bg-[#c9954c]/25 hover:bg-[#c9954c]/40 border border-[#c9954c]/60 text-[#f5dfb3] text-[10px] font-semibold cursor-pointer shrink-0"
+                >
+                  تطبيق التوصية
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="space-y-1.5">
@@ -1299,7 +1336,8 @@ export const PauseSettingsModal: React.FC<{
       </div>
     </div>
   </div>
-);
+  );
+};
 
 /* -------------------------------------------------------------------------- */
 /* VICTORY (DUAL ENDINGS) / GAME OVER MODAL                                   */

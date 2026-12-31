@@ -80,6 +80,76 @@ export function computeFootstepVfxWeatherProfile(
   return { extraPuffs, scaleMult, opacityMult, windDriftX, windDriftZ, printDurationMult };
 }
 
+export interface FootstepKineticProfile {
+  densityCount: number;
+  opacity: number;
+  spreadRadius: number;
+  loftBoost: number;
+}
+
+/**
+ * Pure, NaN-safe helper scaling footstep dust/snow/splash puff density, opacity,
+ * lateral spread, and upward loft from terrain surface, stride intensity, wetness, and sprint state.
+ */
+export function computeFootstepKineticProfile(
+  surface: FootstepSurface,
+  rawIntensity?: number,
+  wetnessRaw?: number,
+  isSprinting = false
+): FootstepKineticProfile {
+  const intensity = Number.isFinite(rawIntensity)
+    ? Math.max(0.1, Math.min(2.0, rawIntensity as number))
+    : 1.0;
+  const wet = Number.isFinite(wetnessRaw)
+    ? Math.max(0, Math.min(1, wetnessRaw as number))
+    : 0;
+  const sprintBonus = isSprinting ? 1 : 0;
+
+  const baseCount =
+    surface === 'water'
+      ? 3
+      : surface === 'snow' || surface === 'dirt'
+        ? 2
+        : 1;
+  const wetExtra = wet >= 0.5 && (surface === 'dirt' || surface === 'stone' || surface === 'water') ? 1 : 0;
+  const heavyExtra = sprintBonus === 1 || intensity >= 1.25 ? 1 : 0;
+  const densityCount = Math.max(1, Math.min(5, baseCount + wetExtra + heavyExtra));
+
+  const baseOp =
+    surface === 'water'
+      ? 0.42
+      : surface === 'snow'
+        ? 0.38
+        : surface === 'dirt'
+          ? 0.32
+          : surface === 'wood'
+            ? 0.24
+            : 0.22;
+  const rawOpacity =
+    baseOp * (0.62 + 0.48 * Math.min(1.5, intensity)) +
+    wet * 0.1 +
+    (isSprinting ? 0.06 : 0);
+  const opacity = Number(Math.max(0.14, Math.min(0.72, rawOpacity)).toFixed(3));
+
+  const surfSpread = surface === 'water' ? 1.15 : surface === 'snow' ? 1.08 : 0.92;
+  const spreadRadius = Number(
+    Math.max(
+      0.25,
+      Math.min(1.45, surfSpread * (0.45 + 0.42 * intensity + (isSprinting ? 0.18 : 0)))
+    ).toFixed(3)
+  );
+
+  const surfLoft = surface === 'water' ? 1.18 : surface === 'snow' ? 1.08 : 0.95;
+  const loftBoost = Number(
+    Math.max(
+      0.85,
+      Math.min(1.45, surfLoft * (0.88 + 0.16 * Math.min(1.6, intensity) + (isSprinting ? 0.1 : 0)))
+    ).toFixed(3)
+  );
+
+  return { densityCount, opacity, spreadRadius, loftBoost };
+}
+
 function createBootPrintTexture(): THREE.Texture {
   if (typeof document === 'undefined') {
     return new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
@@ -222,7 +292,8 @@ export class FootstepVfxSystem {
     footSide: -1 | 1,
     rawIntensity = 1.0,
     normal?: { nx: number; ny: number; nz: number },
-    weather?: { wetness?: number; snowIntensity?: number; windStrength?: number }
+    weather?: { wetness?: number; snowIntensity?: number; windStrength?: number },
+    isSprinting = false
   ) {
     if (
       !Number.isFinite(x) ||
@@ -281,7 +352,13 @@ export class FootstepVfxSystem {
     }
 
     // 2. Spawn subtle dust / snow powder / water spray puffs around boot heel
-    const puffCount = (surface === 'water' ? 3 : 2) + weatherProfile.extraPuffs;
+    const kineticProfile = computeFootstepKineticProfile(
+      surface,
+      intensity,
+      weather?.wetness,
+      isSprinting
+    );
+    const puffCount = Math.min(6, kineticProfile.densityCount + weatherProfile.extraPuffs);
     const puffColor =
       surface === 'snow'
         ? 0xe8f2fc
@@ -299,23 +376,18 @@ export class FootstepVfxSystem {
       this.puffCursor = (this.puffCursor + 1) % this.puffs.length;
 
       const angle = yaw + Math.PI + (Math.random() - 0.5) * 1.6;
-      const spread = (0.35 + Math.random() * 0.55) * Math.min(1.4, intensity);
+      const spread = (0.35 + Math.random() * 0.55) * kineticProfile.spreadRadius;
       puff.active = true;
       puff.age = 0;
       puff.maxAge = surface === 'water' ? 0.56 : 0.72 + Math.random() * 0.25;
       puff.vx = Math.sin(angle) * spread + weatherProfile.windDriftX;
       puff.vz = Math.cos(angle) * spread + weatherProfile.windDriftZ;
-      puff.vy = surface === 'water' ? 0.95 + Math.random() * 0.5 : 0.45 + Math.random() * 0.35 * intensity;
+      puff.vy =
+        (surface === 'water' ? 0.95 + Math.random() * 0.5 : 0.45 + Math.random() * 0.35 * intensity) *
+        kineticProfile.loftBoost;
       puff.startScale = (0.2 + Math.random() * 0.08) * Math.min(1.3, intensity) * weatherProfile.scaleMult;
       puff.endScale = (surface === 'snow' ? 0.84 : 0.74) * Math.min(1.35, intensity) * weatherProfile.scaleMult;
-      puff.baseOpacity = Math.min(
-        0.72,
-        (surface === 'snow'
-          ? Math.min(0.56, 0.4 * intensity)
-          : surface === 'water'
-            ? Math.min(0.58, 0.44 * intensity)
-            : Math.min(0.44, 0.32 * intensity)) * weatherProfile.opacityMult
-      );
+      puff.baseOpacity = Math.min(0.72, kineticProfile.opacity * weatherProfile.opacityMult);
 
       puff.mat.color.setHex(puffColor);
       puff.mat.opacity = puff.baseOpacity;
@@ -343,8 +415,8 @@ export class FootstepVfxSystem {
     }
     const rightX = Math.cos(yaw);
     const rightZ = -Math.sin(yaw);
-    this.emitStep(x - rightX * 0.14, y, z - rightZ * 0.14, yaw, surface, -1, 1.35, normal, weather);
-    this.emitStep(x + rightX * 0.14, y, z + rightZ * 0.14, yaw, surface, 1, 1.35, normal, weather);
+    this.emitStep(x - rightX * 0.14, y, z - rightZ * 0.14, yaw, surface, -1, 1.35, normal, weather, true);
+    this.emitStep(x + rightX * 0.14, y, z + rightZ * 0.14, yaw, surface, 1, 1.35, normal, weather, true);
   }
 
   public update(dtRaw: number) {

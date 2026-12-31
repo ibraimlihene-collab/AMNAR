@@ -2421,7 +2421,8 @@ export class AmanarEngine {
           wetness: this.weather.wetness,
           snowIntensity: this.weather.snowIntensity,
           windStrength: this.weather.windStrength,
-        }
+        },
+        isSprinting
       );
     };
 
@@ -2906,6 +2907,7 @@ export class AmanarEngine {
       timeOfDayText: this.latestLightSample.clockText,
       lightingPhaseLabel: this.latestLightSample.phaseLabel,
       worldEventLabel: this.worldEventLabel,
+      avgFrameMs: Number(this.avgFrameMs.toFixed(1)),
     });
   }
 

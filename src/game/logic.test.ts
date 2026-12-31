@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
 import { computeAyyurAnimationWeights, computeAyyurVitalPosture, disposeObject3DResources } from './ayyurCharacter';
-import { computeFootstepVfxWeatherProfile, FootstepVfxSystem } from './footstepVfx';
+import { computeFootstepKineticProfile, computeFootstepVfxWeatherProfile, FootstepVfxSystem } from './footstepVfx';
 import { sanitizeBloomStrength, sanitizePostDynamicParams } from './postProcessing';
 import { computeBrazierFlameDynamics, computeLandmarkBeaconGlow, computeWindBannerFlutter } from './worldLandmarks';
 import {
@@ -2797,4 +2797,62 @@ test('Cycle 32: recommendGraphicsQuality respects low/ultra bounds and sanitizes
   const negSafe = recommendGraphicsQuality(-10, 'high');
   assert.equal(negSafe.recommended, 'high');
   assert.equal(negSafe.reason, 'optimal');
+});
+
+// --- Cycle 33: Footstep kinetic VFX profile & live graphics recommendation integration ---
+test('Cycle 33: computeFootstepKineticProfile gives denser, brighter splashes on water/snow than dry stone', () => {
+  const water = computeFootstepKineticProfile('water', 1.0, 0.2, false);
+  const snow = computeFootstepKineticProfile('snow', 1.0, 0.0, false);
+  const stone = computeFootstepKineticProfile('stone', 1.0, 0.0, false);
+
+  assert.ok(water.densityCount > stone.densityCount);
+  assert.ok(water.opacity > stone.opacity);
+  assert.ok(water.loftBoost > stone.loftBoost);
+  assert.ok(snow.densityCount >= stone.densityCount);
+  assert.ok(snow.opacity > stone.opacity);
+});
+
+test('Cycle 33: computeFootstepKineticProfile scales up for sprinting and wetness and softens when crouching', () => {
+  const crouch = computeFootstepKineticProfile('dirt', 0.54, 0.0, false);
+  const sprintWet = computeFootstepKineticProfile('dirt', 1.22, 0.8, true);
+
+  assert.ok(sprintWet.densityCount > crouch.densityCount);
+  assert.ok(sprintWet.opacity > crouch.opacity);
+  assert.ok(sprintWet.spreadRadius > crouch.spreadRadius);
+  assert.ok(sprintWet.loftBoost > crouch.loftBoost);
+});
+
+test('Cycle 33: computeFootstepKineticProfile sanitizes NaN, Infinity, and negative inputs safely', () => {
+  const bad = computeFootstepKineticProfile('cave', Number.NaN, Number.POSITIVE_INFINITY, false);
+  assert.ok(Number.isInteger(bad.densityCount) && bad.densityCount >= 1 && bad.densityCount <= 5);
+  assert.ok(Number.isFinite(bad.opacity) && bad.opacity >= 0.14 && bad.opacity <= 0.72);
+  assert.ok(Number.isFinite(bad.spreadRadius) && bad.spreadRadius >= 0.25 && bad.spreadRadius <= 1.45);
+  assert.ok(Number.isFinite(bad.loftBoost) && bad.loftBoost >= 0.85 && bad.loftBoost <= 1.45);
+
+  const neg = computeFootstepKineticProfile('dirt', -5, -2, true);
+  assert.ok(neg.opacity >= 0.14 && neg.spreadRadius >= 0.25);
+});
+
+test('Cycle 33: FootstepVfxSystem.emitStep handles sprint flag and ignores NaN coordinates safely', () => {
+  const vfx = new FootstepVfxSystem(6, 12);
+  assert.doesNotThrow(() => {
+    vfx.emitStep(1, 2, 3, 0.5, 'snow', 1, 1.22, { nx: 0, ny: 1, nz: 0 }, { wetness: 0.6, snowIntensity: 0.8, windStrength: 1.2 }, true);
+    vfx.emitStep(Number.NaN, 2, 3, 0, 'dirt', -1, 1.0, undefined, undefined, false);
+    vfx.update(0.016);
+  });
+  vfx.dispose();
+});
+
+test('Cycle 33: recommendGraphicsQuality step-down and step-up chain stays consistent across all quality tiers', () => {
+  const fromUltra = recommendGraphicsQuality(35, 'ultra');
+  assert.equal(fromUltra.recommended, 'high');
+  assert.equal(fromUltra.reason, 'downgrade');
+
+  const fromMediumSlow = recommendGraphicsQuality(33, 'medium');
+  assert.equal(fromMediumSlow.recommended, 'low');
+  assert.equal(fromMediumSlow.reason, 'downgrade');
+
+  const fromLowFast = recommendGraphicsQuality(11, 'low');
+  assert.equal(fromLowFast.recommended, 'medium');
+  assert.equal(fromLowFast.reason, 'upgrade');
 });

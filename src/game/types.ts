@@ -282,6 +282,7 @@ export interface HudSnapshot {
   timeOfDayText: string;
   lightingPhaseLabel: string;
   worldEventLabel: string | null;
+  avgFrameMs?: number;
 }
 
 export const EQUIPMENT_CATALOG: EquipmentMeta[] = [
