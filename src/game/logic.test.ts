@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
-import { computeAyyurAnimationWeights, disposeObject3DResources } from './ayyurCharacter';
+import { computeAyyurAnimationWeights, computeAyyurVitalPosture, disposeObject3DResources } from './ayyurCharacter';
 import { computeFootstepVfxWeatherProfile, FootstepVfxSystem } from './footstepVfx';
 import { sanitizeBloomStrength, sanitizePostDynamicParams } from './postProcessing';
 import { computeBrazierFlameDynamics, computeLandmarkBeaconGlow, computeWindBannerFlutter } from './worldLandmarks';
@@ -87,6 +87,7 @@ import {
   createInitialWeatherState,
   getWeatherDisplayName,
   GRAPHICS_PRESETS,
+  recommendGraphicsQuality,
   stepWeatherState,
 } from './graphicsConfig';
 import {
@@ -2735,4 +2736,65 @@ test('Cycle 31: computeClueBeaconShimmer sanitizes NaN, Infinity, and negative i
   assert.equal(res.visibilityBoost, 0);
   assert.ok(Number.isFinite(res.scalePulse) && res.scalePulse >= 0.95 && res.scalePulse <= 1.2);
   assert.ok(Number.isFinite(res.floatOffsetY) && Math.abs(res.floatOffsetY) <= 0.08);
+});
+
+test('Cycle 32: computeAyyurVitalPosture keeps breathing calm and zero shiver/hunch when healthy and warm', () => {
+  const calm = computeAyyurVitalPosture(100, 36.8, 100, 1.0);
+  assert.equal(calm.breathRateHz, 0.32);
+  assert.equal(calm.shoulderShiverZ, 0);
+  assert.equal(calm.fatigueHunchX, 0);
+  assert.ok(Math.abs(calm.breathHeaveY) <= 0.006);
+});
+
+test('Cycle 32: computeAyyurVitalPosture accelerates breathing, adds hunch under fatigue/wounds, and shivers in cold', () => {
+  let maxShiver = 0;
+  let peakBreathRate = 0;
+  let hunch = 0;
+  for (let i = 0; i < 30; i++) {
+    const p = computeAyyurVitalPosture(5, 29.2, 20, i * 0.11);
+    maxShiver = Math.max(maxShiver, Math.abs(p.shoulderShiverZ));
+    peakBreathRate = Math.max(peakBreathRate, p.breathRateHz);
+    hunch = Math.max(hunch, p.fatigueHunchX);
+  }
+  assert.ok(peakBreathRate > 0.8 && peakBreathRate <= 0.95);
+  assert.ok(maxShiver > 0.01 && maxShiver <= 0.032);
+  assert.ok(hunch > 0.1 && hunch <= 0.14);
+});
+
+test('Cycle 32: computeAyyurVitalPosture sanitizes NaN and Infinity inputs safely', () => {
+  const res = computeAyyurVitalPosture(Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NaN);
+  assert.equal(res.breathRateHz, 0.32);
+  assert.equal(res.shoulderShiverZ, 0);
+  assert.equal(res.fatigueHunchX, 0);
+  assert.ok(Number.isFinite(res.breathHeaveY));
+});
+
+test('Cycle 32: recommendGraphicsQuality suggests downgrade when frame time > 28ms and upgrade when < 14.5ms', () => {
+  const slow = recommendGraphicsQuality(34, 'high');
+  assert.equal(slow.recommended, 'medium');
+  assert.equal(slow.reason, 'downgrade');
+  assert.ok(slow.estimatedFps < 32);
+
+  const fast = recommendGraphicsQuality(12, 'medium');
+  assert.equal(fast.recommended, 'high');
+  assert.equal(fast.reason, 'upgrade');
+  assert.ok(fast.estimatedFps > 75);
+
+  const steady = recommendGraphicsQuality(18, 'high');
+  assert.equal(steady.recommended, 'high');
+  assert.equal(steady.reason, 'optimal');
+});
+
+test('Cycle 32: recommendGraphicsQuality respects low/ultra bounds and sanitizes NaN/zero/negative frame times', () => {
+  assert.equal(recommendGraphicsQuality(45, 'low').reason, 'optimal');
+  assert.equal(recommendGraphicsQuality(8, 'ultra').reason, 'optimal');
+
+  const nanSafe = recommendGraphicsQuality(Number.NaN, 'medium');
+  assert.equal(nanSafe.recommended, 'medium');
+  assert.equal(nanSafe.reason, 'optimal');
+  assert.equal(nanSafe.estimatedFps, 60);
+
+  const negSafe = recommendGraphicsQuality(-10, 'high');
+  assert.equal(negSafe.recommended, 'high');
+  assert.equal(negSafe.reason, 'optimal');
 });

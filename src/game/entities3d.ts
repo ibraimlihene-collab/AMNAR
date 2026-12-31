@@ -5,6 +5,7 @@ import {
   disposeObject3DResources,
   loadAyyurGlb,
   LoadedAyyurGlb,
+  computeAyyurVitalPosture,
 } from './ayyurCharacter';
 import { CreatureArchetype, CreatureState } from './types';
 import { WorldMaterialLibrary } from './materials';
@@ -631,6 +632,9 @@ export function animatePlayerRig(
     pulseCastTimer?: number;
     headLookYaw?: number;
     uphillGrade?: number;
+    stamina?: number;
+    temperature?: number;
+    health?: number;
   }
 ) {
   rig.idlePhase += dt * 1.75;
@@ -653,6 +657,17 @@ export function animatePlayerRig(
       ? 0
       : THREE.MathUtils.clamp(uphillGrade * 0.42 * move, -0.15, 0.26);
   rig.slopePitch = THREE.MathUtils.damp(rig.slopePitch, desiredSlopePitch, 7.5, dt);
+
+  // Subtle physiological breathing heave, fatigue hunch & cold shoulder shiver
+  const vitalPosture = computeAyyurVitalPosture(
+    extra?.stamina ?? 100,
+    extra?.temperature ?? 36.8,
+    extra?.health ?? 100,
+    rig.idlePhase
+  );
+  rig.bodyGroup.position.y = vitalPosture.breathHeaveY;
+  rig.bodyGroup.rotation.z = rig.turnBank + vitalPosture.shoulderShiverZ;
+  rig.bodyGroup.rotation.x = rig.slopePitch + vitalPosture.fatigueHunchX;
 
   // Subtle landing/jump vertical impulse squash & recovery
   rig.squashY = THREE.MathUtils.damp(rig.squashY, 1.0, 11, dt);

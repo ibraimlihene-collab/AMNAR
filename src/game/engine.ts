@@ -2382,6 +2382,9 @@ export class AmanarEngine {
         pulseCastTimer: this.pulseCastTimer,
         headLookYaw,
         uphillGrade: this.currentUphillGrade,
+        stamina: this.survival.stamina,
+        temperature: this.survival.temperature,
+        health: this.survival.health,
       }
     );
 

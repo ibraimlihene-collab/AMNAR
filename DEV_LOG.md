@@ -668,3 +668,21 @@
 - [ ] تحسين `ayyurCharacter.ts` بدالة محصّنة لتكيّف سرعة حركة التنفّس وارتجاف الكتفين عند الإرهاق أو البرد القارس وربطها بحلقة تحريك أيور في `engine.ts`.
 - [ ] تحسين `graphicsConfig.ts` بدالة تقييم جودة تلقائية (`recommendGraphicsQuality`) استناداً إلى متوسط زمن الإطار (`avgFrameMs`) لعرض اقتراح ذكي في قائمة الإعدادات عند انخفاض الأداء.
 - [ ] إضافة 5 اختبارات وحدة حتمية جديدة في `src/game/logic.test.ts` (هدف **157/157 اختبار ناجح**).
+
+---
+
+## الدورة 32 — 2026-12-31 (21:41 UTC)
+
+### القفزة التطويرية الطموحة المُنفّذة (5 ملفات كود واختبارات + سجل التطوير)
+- **وضعية الجسد الحيوية والتنفّس وارتجاف البرد لشخصية أيور (`src/game/ayyurCharacter.ts` + `src/game/entities3d.ts` + `src/game/engine.ts`):**
+  - تصدير دالة `computeAyyurVitalPosture(stamina, temperature, health, elapsed)` المحصّنة ضد `NaN` لحساب تسارع التنفّس (`breathRateHz` من `0.32Hz` حتى `0.95Hz`)، وارتفاع الصدر الدقيق (`breathHeaveY`)، وانحناء الإرهاق/الجروح (`fatigueHunchX`)، وارتجاف الكتفين عند انخفاض الحرارة دون `32.5°م` (`shoulderShiverZ`).
+  - ربط الوضعية الحيوية مباشرةً بدالة `animatePlayerRig` في `entities3d.ts` وتمرير `stamina` و`temperature` و`health` الحية من `engine.ts`.
+- **توصية جودة الرسوميات التلقائية (`src/game/graphicsConfig.ts`):**
+  - تصدير دالة `recommendGraphicsQuality(avgFrameMs, currentQuality)` المحصّنة ضد `NaN` لاقتراح خفض الجودة تلقائياً عند تجاوز زمن الإطار `28ms` (`< 35 FPS`) أو رفعها عند السلاسة العالية (`< 14.5ms` / `> 69 FPS`) مع احترام حدود `low` و`ultra`.
+- **اختبارات الوحدة (`src/game/logic.test.ts`):**
+  - إضافة 5 اختبارات حتمية جديدة (إجمالي **157/157 اختباراً ناجحاً**) تغطي `computeAyyurVitalPosture` و`recommendGraphicsQuality` وحالات `NaN`.
+
+### أولويات الدورة 33 (الساعة القادمة)
+- [ ] ربط `recommendGraphicsQuality` بقائمة الإعدادات (`PauseSettingsModal` في `Overlays.tsx`) لعرض اقتراح جودة تلقائي قابل للتطبيق بنقرة واحدة مع عرض معدل الإطارات التقريبي.
+- [ ] تطوير `footstepVfx.ts` بإضافة دالة محصّنة لتكيّف كثافة وشفافية غبار/رذاذ الخطوات حسب التضاريس وسرعة الجري وحالة البلل، وتغطيتها باختبارات وحدة.
+- [ ] إضافة 5 اختبارات وحدة حتمية جديدة في `src/game/logic.test.ts` (هدف **162/162 اختبار ناجح**).

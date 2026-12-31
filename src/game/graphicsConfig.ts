@@ -248,3 +248,47 @@ export function computeWeatherVisibilityFactor(
   const precipPenalty = snow * 0.18 + rain * 0.12;
   return Number(Math.max(0.35, Math.min(1.0, 1.0 - biomePenalty - fogPenalty - precipPenalty)).toFixed(3));
 }
+
+export interface GraphicsRecommendation {
+  recommended: GraphicsQuality;
+  reason: 'downgrade' | 'upgrade' | 'optimal';
+  estimatedFps: number;
+}
+
+const QUALITY_TIERS: GraphicsQuality[] = ['low', 'medium', 'high', 'ultra'];
+
+/**
+ * Pure, NaN-safe automatic graphics quality recommender based on rolling average frame time.
+ * Suggests stepping down below ~35.7 FPS (>28ms) or stepping up above ~69 FPS (<14.5ms).
+ */
+export function recommendGraphicsQuality(
+  avgFrameMsRaw: number,
+  currentQuality: GraphicsQuality
+): GraphicsRecommendation {
+  const safeMs =
+    Number.isFinite(avgFrameMsRaw) && avgFrameMsRaw > 0.5 && avgFrameMsRaw < 1000
+      ? avgFrameMsRaw
+      : 16.67;
+  const estimatedFps = Math.max(1, Math.min(240, Math.round(1000 / safeMs)));
+  const idx = Math.max(0, QUALITY_TIERS.indexOf(currentQuality));
+
+  if (safeMs > 28 && idx > 0) {
+    return {
+      recommended: QUALITY_TIERS[idx - 1],
+      reason: 'downgrade',
+      estimatedFps,
+    };
+  }
+  if (safeMs < 14.5 && idx < QUALITY_TIERS.length - 1) {
+    return {
+      recommended: QUALITY_TIERS[idx + 1],
+      reason: 'upgrade',
+      estimatedFps,
+    };
+  }
+  return {
+    recommended: QUALITY_TIERS[idx],
+    reason: 'optimal',
+    estimatedFps,
+  };
+}

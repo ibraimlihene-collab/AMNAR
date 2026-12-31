@@ -267,3 +267,47 @@ export function loadAyyurGlb(maxAnisotropy: number): Promise<LoadedAyyurGlb> {
     );
   });
 }
+
+export interface AyyurVitalPosture {
+  breathRateHz: number;
+  breathHeaveY: number;
+  shoulderShiverZ: number;
+  fatigueHunchX: number;
+}
+
+/**
+ * Pure, NaN-safe physiological posture evaluator for Ayyur.
+ * Drives subtle chest breathing heave, fatigue/wound forward hunch,
+ * and high-frequency cold shiver when body temperature drops below 32.5°C.
+ */
+export function computeAyyurVitalPosture(
+  staminaRaw: number,
+  temperatureRaw: number,
+  healthRaw: number,
+  elapsedRaw: number
+): AyyurVitalPosture {
+  const stamina = Number.isFinite(staminaRaw) ? Math.max(0, Math.min(100, staminaRaw)) : 100;
+  const temp = Number.isFinite(temperatureRaw) ? temperatureRaw : 36.8;
+  const health = Number.isFinite(healthRaw) ? Math.max(0, Math.min(100, healthRaw)) : 100;
+  const elapsed = Number.isFinite(elapsedRaw) ? elapsedRaw : 0;
+
+  const staminaFatigue = stamina < 30 ? (30 - stamina) / 30 : 0;
+  const healthFatigue = health < 35 ? (35 - health) / 35 : 0;
+  const fatigue = Math.max(staminaFatigue, healthFatigue);
+  const cold = temp < 32.5 ? Math.max(0, Math.min(1, (32.5 - temp) / 3.5)) : 0;
+
+  const breathRateHz = Number((0.32 + fatigue * 0.63).toFixed(3));
+  const breathAmp = 0.005 + fatigue * 0.012;
+  const breathHeaveY = Number(
+    Math.max(-0.018, Math.min(0.018, Math.sin(elapsed * Math.PI * 2 * breathRateHz) * breathAmp)).toFixed(4)
+  );
+  const shoulderShiverZ =
+    cold > 0
+      ? Number(
+          Math.max(-0.032, Math.min(0.032, Math.sin(elapsed * 29.5) * Math.cos(elapsed * 11.2) * cold * 0.028)).toFixed(4)
+        )
+      : 0;
+  const fatigueHunchX = Number(Math.max(0, Math.min(0.14, fatigue * 0.12 + cold * 0.035)).toFixed(4));
+
+  return { breathRateHz, breathHeaveY, shoulderShiverZ, fatigueHunchX };
+}
