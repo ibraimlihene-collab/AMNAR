@@ -53,6 +53,52 @@ export function computeFrostShiverIntensity(
   return Number(Math.max(0, Math.min(1, (32.0 - temperature) / 3.5)).toFixed(3));
 }
 
+export interface PhysicalExhaustionState {
+  healthCritical: number;
+  staminaExhaustion: number;
+  vignetteBoost: number;
+  breathIntervalSec: number | null;
+}
+
+/**
+ * Pure, NaN-safe evaluator for critical low-health (<30) and stamina-exhaustion (<15)
+ * visual vignette darkening and heavy-breathing cadence.
+ */
+export function computePhysicalExhaustionState(
+  healthRaw: number,
+  staminaRaw: number,
+  inSafeZone: boolean
+): PhysicalExhaustionState {
+  const health = Number.isFinite(healthRaw) ? Math.max(0, Math.min(100, healthRaw)) : 100;
+  const stamina = Number.isFinite(staminaRaw) ? Math.max(0, Math.min(100, staminaRaw)) : 100;
+
+  const healthCritical = health < 30 ? Number(((30 - health) / 30).toFixed(3)) : 0;
+  const staminaExhaustion = stamina < 15 ? Number(((15 - stamina) / 15).toFixed(3)) : 0;
+  const rawVignette = Math.min(0.65, healthCritical * 0.55 + staminaExhaustion * 0.25);
+
+  if (inSafeZone) {
+    return {
+      healthCritical,
+      staminaExhaustion,
+      vignetteBoost: Number((rawVignette * 0.35).toFixed(3)),
+      breathIntervalSec: null,
+    };
+  }
+
+  const peakStress = Math.max(healthCritical, staminaExhaustion);
+  const breathIntervalSec =
+    healthCritical > 0 || staminaExhaustion > 0.25
+      ? Number((1.65 - peakStress * 0.9).toFixed(3))
+      : null;
+
+  return {
+    healthCritical,
+    staminaExhaustion,
+    vignetteBoost: Number(rawVignette.toFixed(3)),
+    breathIntervalSec,
+  };
+}
+
 export function createInitialSurvivalState(): SurvivalState {
   return {
     health: 100,

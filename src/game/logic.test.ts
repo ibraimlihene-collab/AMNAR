@@ -44,6 +44,7 @@ import {
   serializeSavePayload,
   computeAmuletWardBonus,
   computeFrostShiverIntensity,
+  computePhysicalExhaustionState,
   computeHeartbeatInterval,
   isLowBatteryWarning,
   LOW_BATTERY_THRESHOLD,
@@ -2425,4 +2426,49 @@ test('Cycle 26: computeExpeditionCompletion returns empty badges on partial/zero
   });
   assert.deepEqual(partial.badges, []);
   assert.ok(Number.isFinite(partial.percent) && partial.percent > 0 && partial.percent < 45);
+});
+
+test('Cycle 27: computePhysicalExhaustionState stays calm when health >= 30 and stamina >= 15', () => {
+  const calm = computePhysicalExhaustionState(85, 60, false);
+  assert.equal(calm.healthCritical, 0);
+  assert.equal(calm.staminaExhaustion, 0);
+  assert.equal(calm.vignetteBoost, 0);
+  assert.equal(calm.breathIntervalSec, null);
+});
+
+test('Cycle 27: computePhysicalExhaustionState ramps vignetteBoost and accelerates breathing under critical health', () => {
+  const low = computePhysicalExhaustionState(20, 80, false);
+  const critical = computePhysicalExhaustionState(5, 80, false);
+  assert.ok(low.healthCritical > 0 && critical.healthCritical > low.healthCritical);
+  assert.ok(critical.vignetteBoost > low.vignetteBoost && critical.vignetteBoost <= 0.65);
+  assert.ok(low.breathIntervalSec !== null && critical.breathIntervalSec !== null);
+  assert.ok(critical.breathIntervalSec! < low.breathIntervalSec!);
+});
+
+test('Cycle 27: computePhysicalExhaustionState activates exhaustion stress when stamina drops below 15', () => {
+  const winded = computePhysicalExhaustionState(100, 4, false);
+  assert.ok(winded.staminaExhaustion > 0.7);
+  assert.ok(winded.vignetteBoost > 0.15);
+  assert.ok(winded.breathIntervalSec !== null && winded.breathIntervalSec < 1.1);
+});
+
+test('Cycle 27: computePhysicalExhaustionState softens vignette and clears heavy breathing inside safe zones', () => {
+  const outside = computePhysicalExhaustionState(10, 5, false);
+  const safe = computePhysicalExhaustionState(10, 5, true);
+  assert.ok(safe.vignetteBoost < outside.vignetteBoost);
+  assert.equal(safe.breathIntervalSec, null);
+});
+
+test('Cycle 27: computePhysicalExhaustionState sanitizes NaN, Infinity, and negative inputs safely', () => {
+  const nanSafe = computePhysicalExhaustionState(Number.NaN, Number.POSITIVE_INFINITY, false);
+  assert.equal(nanSafe.healthCritical, 0);
+  assert.equal(nanSafe.staminaExhaustion, 0);
+  assert.equal(nanSafe.vignetteBoost, 0);
+  assert.equal(nanSafe.breathIntervalSec, null);
+
+  const negSafe = computePhysicalExhaustionState(-20, -10, false);
+  assert.equal(negSafe.healthCritical, 1);
+  assert.equal(negSafe.staminaExhaustion, 1);
+  assert.equal(negSafe.vignetteBoost, 0.65);
+  assert.equal(negSafe.breathIntervalSec, 0.75);
 });

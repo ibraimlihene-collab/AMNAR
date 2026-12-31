@@ -551,6 +551,27 @@ export const JournalModal: React.FC<{
   const quests = evaluateQuests(story, puzzles);
   const nearestPuzzle = findNearestUnsolvedPuzzle(hud.playerX, hud.playerZ, puzzles);
   const puzzleSummary = summarizePuzzleProgress(puzzles);
+  const expeditionCompletion = computeExpeditionCompletion({
+    sealsSolved: hud.sealsSolved,
+    sealsTotal: hud.sealsTotal,
+    cluesFound: hud.cluesFound,
+    cluesTotal: hud.cluesTotal,
+    shrinesFound: hud.shrinesFound,
+    shrinesTotal: hud.shrinesTotal,
+    braziersLit: hud.braziersLit,
+    braziersTotal: hud.braziersTotal,
+    chestsOpened: hud.chestsOpened,
+    chestsTotal: hud.chestsTotal,
+    regionsVisited: hud.regionsVisited,
+    regionsTotal: 7,
+  });
+  const allExplorationBadges = [
+    'فاتح الأختام',
+    'كاشف المزارات',
+    'حارس المواقد',
+    'حافظ الحكايا',
+    'رحّالة الأطلس',
+  ] as const;
 
   // Map [-102..102] world X/Z -> SVG [24..376] x [20..300]
   const mapX = (wx: number) => 200 + (wx / 96) * 165;
@@ -860,6 +881,34 @@ export const JournalModal: React.FC<{
                     </span>
                   </div>
                 ))}
+              </div>
+            </div>
+
+            <div className="p-3 bg-[#151a22] border border-[#f0bc68]/30">
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-xs font-bold text-[#f0bc68]">
+                  رتبة الاستكشاف والشارات · {expeditionCompletion.rankTitle}
+                </h3>
+                <span className="font-mono-num text-xs text-[#f3eadc]" dir="ltr">
+                  {expeditionCompletion.percent}%
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {allExplorationBadges.map((badge) => {
+                  const earned = expeditionCompletion.badges.includes(badge);
+                  return (
+                    <span
+                      key={badge}
+                      className={`px-2.5 py-1 text-[11px] border ${
+                        earned
+                          ? 'bg-[#f0bc68]/15 border-[#f0bc68]/45 text-[#f3cb82] font-semibold'
+                          : 'bg-[#14171c] border-white/10 text-[#7d7569]'
+                      }`}
+                    >
+                      {earned ? '✦' : '○'} {badge}
+                    </span>
+                  );
+                })}
               </div>
             </div>
             {(

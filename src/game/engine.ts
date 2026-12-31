@@ -57,6 +57,7 @@ import { AmanarSoundEngine, computeFootstepWeatherModulation, FootstepSurface } 
 import { FootstepVfxSystem } from './footstepVfx';
 import {
   applyCreatureDamage,
+  computePhysicalExhaustionState,
   createInitialInventory,
   createInitialSurvivalState,
   deserializeSavePayload,
@@ -2070,8 +2071,17 @@ export class AmanarEngine {
         (isSprintingNow ? 0.55 : 0) + (this.pulseVisualTimer > 0 ? 0.85 * (this.pulseVisualTimer / 0.72) : 0)
       );
       const threatLevel = this.phase === 'playing' ? this.computeNearbyThreat().level : 0;
+      const exhaustion =
+        this.phase === 'playing'
+          ? computePhysicalExhaustionState(
+              this.survival.health,
+              this.survival.stamina,
+              this.survival.inSafeZone
+            )
+          : null;
+      const combinedThreat = Math.min(1, Math.max(threatLevel, exhaustion ? exhaustion.vignetteBoost : 0));
       const warmthBoost = this.survival.inSafeZone || this.survival.lanternOn ? 0.14 : 0.04;
-      this.postProcessing.updateDynamic(motionBlur, threatLevel, warmthBoost);
+      this.postProcessing.updateDynamic(motionBlur, combinedThreat, warmthBoost);
     }
 
     // Pulse shockwave ring expansion
