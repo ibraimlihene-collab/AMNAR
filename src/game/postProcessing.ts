@@ -120,6 +120,45 @@ const AmanarCinematicShader = {
   `,
 };
 
+export interface SanitizedPostDynamicParams {
+  motionBlur: number;
+  threatPulse: number;
+  warmthBoost: number;
+}
+
+/**
+ * Sanitizes per-frame post-processing uniforms against NaN/Infinity so GPU shaders never black out.
+ */
+export function sanitizePostDynamicParams(
+  motionBlurRaw: number,
+  threatLevelRaw: number,
+  warmthBoostRaw: number,
+  allowMotionBlur: boolean
+): SanitizedPostDynamicParams {
+  const safeMotion = Number.isFinite(motionBlurRaw)
+    ? Math.max(0, Math.min(1.5, motionBlurRaw))
+    : 0;
+  const threatPulse = Number.isFinite(threatLevelRaw)
+    ? Math.max(0, Math.min(1.0, threatLevelRaw))
+    : 0;
+  const warmthBoost = Number.isFinite(warmthBoostRaw)
+    ? Math.max(-0.5, Math.min(1.0, warmthBoostRaw))
+    : 0.08;
+  return {
+    motionBlur: allowMotionBlur ? safeMotion : 0,
+    threatPulse,
+    warmthBoost,
+  };
+}
+
+/**
+ * Sanitizes UnrealBloomPass strength against NaN/Infinity and extreme values.
+ */
+export function sanitizeBloomStrength(bloomStrengthRaw: number): number {
+  if (!Number.isFinite(bloomStrengthRaw)) return 0.35;
+  return Number(Math.max(0, Math.min(2.0, bloomStrengthRaw)).toFixed(3));
+}
+
 export interface PostProcessingPipeline {
   composer: EffectComposer;
   bloomPass: UnrealBloomPass;
@@ -155,7 +194,7 @@ export function createPostProcessingPipeline(
   // Half-res balanced UnrealBloomPass for lanterns, campfires & Tifinagh runes
   const bloomPass = new UnrealBloomPass(
     new THREE.Vector2(Math.max(1, Math.floor(width * 0.5)), Math.max(1, Math.floor(height * 0.5))),
-    preset.bloomStrength,
+    sanitizeBloomStrength(preset.bloomStrength),
     0.45,
     0.86
   );
@@ -196,7 +235,7 @@ export function createPostProcessingPipeline(
     fxaaPass,
     applyPreset(next, w, h, pixelRatio) {
       bloomPass.enabled = next.enableBloom;
-      bloomPass.strength = next.bloomStrength;
+      bloomPass.strength = sanitizeBloomStrength(next.bloomStrength);
       cinematicPass.uniforms.uDofSoftness.value = next.enableDofSoftness;
       cinematicPass.uniforms.uLowQuality.value = !next.enableBloom && next.enableDofSoftness <= 0.01 ? 1.0 : 0.0;
       allowMotionBlur = next.enableMotionBlur;
@@ -211,19 +250,23 @@ export function createPostProcessingPipeline(
       );
     },
     resize(w, h, pixelRatio) {
-      composer.setPixelRatio(pixelRatio);
-      composer.setSize(w, h);
-      bloomPass.resolution.set(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5)));
-      cinematicPass.uniforms.uResolution.value.set(w * pixelRatio, h * pixelRatio);
+      const safeW = Number.isFinite(w) ? Math.max(1, w) : 1;
+      const safeH = Number.isFinite(h) ? Math.max(1, h) : 1;
+      const safePR = Number.isFinite(pixelRatio) ? Math.max(0.5, Math.min(3, pixelRatio)) : 1;
+      composer.setPixelRatio(safePR);
+      composer.setSize(safeW, safeH);
+      bloomPass.resolution.set(Math.max(1, Math.floor(safeW * 0.5)), Math.max(1, Math.floor(safeH * 0.5)));
+      cinematicPass.uniforms.uResolution.value.set(safeW * safePR, safeH * safePR);
       fxaaPass.material.uniforms['resolution'].value.set(
-        1 / Math.max(1, w * pixelRatio),
-        1 / Math.max(1, h * pixelRatio)
+        1 / Math.max(1, safeW * safePR),
+        1 / Math.max(1, safeH * safePR)
       );
     },
     updateDynamic(motionBlur, threatLevel, warmthBoost) {
-      cinematicPass.uniforms.uMotionBlur.value = allowMotionBlur ? motionBlur : 0;
-      cinematicPass.uniforms.uThreatPulse.value = threatLevel;
-      cinematicPass.uniforms.uWarmthBoost.value = warmthBoost;
+      const safe = sanitizePostDynamicParams(motionBlur, threatLevel, warmthBoost, allowMotionBlur);
+      cinematicPass.uniforms.uMotionBlur.value = safe.motionBlur;
+      cinematicPass.uniforms.uThreatPulse.value = safe.threatPulse;
+      cinematicPass.uniforms.uWarmthBoost.value = safe.warmthBoost;
     },
     render() {
       composer.render();

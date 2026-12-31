@@ -5,6 +5,7 @@ import path from 'node:path';
 import * as THREE from 'three';
 import { computeAyyurAnimationWeights, disposeObject3DResources } from './ayyurCharacter';
 import { computeFootstepVfxWeatherProfile, FootstepVfxSystem } from './footstepVfx';
+import { sanitizeBloomStrength, sanitizePostDynamicParams } from './postProcessing';
 import {
   clampCameraAgainstWallBoxes,
   computeSlopeMovement,
@@ -34,6 +35,7 @@ import {
 } from './dynamicLighting';
 import {
   applyCreatureDamage,
+  computeColdBatteryDrainScale,
   createInitialInventory,
   createInitialSurvivalState,
   deserializeSavePayload,
@@ -2178,4 +2180,67 @@ test('Cycle 22: computeSlopeMovement handles NaN inside surfaceWeather safely', 
   });
   assert.ok(Number.isFinite(res.vx) && Number.isFinite(res.vz));
   assert.ok(Number.isFinite(res.speedMult) && Number.isFinite(res.staminaMult));
+});
+
+test('Cycle 23: computeColdBatteryDrainScale ramps drain in freezing cold and sanitizes NaN', () => {
+  assert.equal(computeColdBatteryDrainScale(36.8), 1);
+  assert.equal(computeColdBatteryDrainScale(33.0), 1);
+  const chilly = computeColdBatteryDrainScale(31.0);
+  const freezing = computeColdBatteryDrainScale(28.5);
+  assert.ok(chilly > 1.15 && chilly < 1.3, `Expected chilly scale around 1.21, got ${chilly}`);
+  assert.equal(freezing, 1.42);
+  assert.equal(computeColdBatteryDrainScale(Number.NaN), 1);
+  assert.equal(computeColdBatteryDrainScale(undefined), 1);
+});
+
+test('Cycle 23: stepBattery drains faster in freezing weather while preserving safe-zone recharge', () => {
+  const warmDrain = stepBattery(50, true, false, 0.1, false, 36.8);
+  const coldDrain = stepBattery(50, true, false, 0.1, false, 29.0);
+  assert.ok(coldDrain.battery < warmDrain.battery, 'Freezing temperature should accelerate flashlight drain');
+  const safeWarm = stepBattery(50, true, false, 0.1, true, 36.8);
+  const safeCold = stepBattery(50, true, false, 0.1, true, 29.0);
+  assert.equal(safeCold.battery, safeWarm.battery, 'Safe hearth recharge should remain consistent');
+});
+
+test('Cycle 23: stepSurvival applies cold-weather battery drain in freezing snow mountains', () => {
+  const base = createInitialSurvivalState();
+  const warmState = { ...base, battery: 60, flashlightOn: true, temperature: 36.5 };
+  const coldState = { ...base, battery: 60, flashlightOn: true, temperature: 29.2 };
+  const inp = {
+    biome: 'snow_mountains' as const,
+    inSafeZone: false,
+    isMoving: false,
+    isSprinting: false,
+    isCrouching: false,
+    nearCreatureDist: 50,
+    dt: 0.1,
+  };
+  const nextWarm = stepSurvival(warmState, inp);
+  const nextCold = stepSurvival(coldState, inp);
+  assert.ok(nextCold.battery < nextWarm.battery, 'stepSurvival should drain battery faster when hypothermia cold');
+});
+
+test('Cycle 23: sanitizePostDynamicParams clamps uniforms, respects allowMotionBlur, and blocks NaN', () => {
+  const disabled = sanitizePostDynamicParams(0.8, 0.5, 0.2, false);
+  assert.equal(disabled.motionBlur, 0);
+  assert.equal(disabled.threatPulse, 0.5);
+  assert.equal(disabled.warmthBoost, 0.2);
+
+  const nanSafe = sanitizePostDynamicParams(Number.NaN, Number.POSITIVE_INFINITY, -Number.POSITIVE_INFINITY, true);
+  assert.equal(nanSafe.motionBlur, 0);
+  assert.equal(nanSafe.threatPulse, 0);
+  assert.equal(nanSafe.warmthBoost, 0.08);
+
+  const clamped = sanitizePostDynamicParams(5.0, 3.0, 4.0, true);
+  assert.equal(clamped.motionBlur, 1.5);
+  assert.equal(clamped.threatPulse, 1.0);
+  assert.equal(clamped.warmthBoost, 1.0);
+});
+
+test('Cycle 23: sanitizeBloomStrength clamps extremes and recovers cleanly from NaN/Infinity', () => {
+  assert.equal(sanitizeBloomStrength(0.6), 0.6);
+  assert.equal(sanitizeBloomStrength(-1.5), 0);
+  assert.equal(sanitizeBloomStrength(9.9), 2);
+  assert.equal(sanitizeBloomStrength(Number.NaN), 0.35);
+  assert.equal(sanitizeBloomStrength(Number.POSITIVE_INFINITY), 0.35);
 });

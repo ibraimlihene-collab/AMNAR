@@ -507,3 +507,21 @@
 - [ ] إضافة نظام تعديل استهلاك طاقة المصباح والكاشف مع البرد القارس (`temperature < 32°C`) في `survivalLogic.ts` وتنبيه اللاعب بسلاسة دون إجحاف.
 - [ ] تحصين `postProcessing.ts` ضد قيم `NaN` في `exposure` و`bloomStrength` وإضافة اختبارات وحدة لتكوين ما بعد المعالجة.
 - [ ] إضافة اختبارات وحدة جديدة في `src/game/logic.test.ts` (هدف **112/112 اختبار وحدة ناجح**).
+
+---
+
+## الدورة 23 — 2026-12-31 (12:55 UTC)
+
+### القفزة التطويرية الطموحة المُنفّذة (4 ملفات كود واختبارات + سجل التطوير)
+- **تأثير البرد القارس على بطارية المصباح والكاشف (`src/game/survivalLogic.ts` + `src/components/GameHud.tsx`):**
+  - إضافة وتصدير الدالة الحتمية المحصّنة ضد `NaN`: `computeColdBatteryDrainScale(temperature)` التي ترفع استهلاك البطارية تدريجياً عند انخفاض الحرارة دون `33°م` حتى `1.42x` عند `<= 29°م`، وربطها داخل `stepBattery` و`stepSurvival` خارج المواقد الآمنة.
+  - إضافة تنبيه بصري جليدي خفيف (`برد`) مع تلميح عربي واضح على عدّاد البطارية في `GameHud.tsx` أثناء تشغيل المصباح أو الكاشف في البرد القارس.
+- **تحصين خط ما بعد المعالجة البصرية ضد `NaN` (`src/game/postProcessing.ts`):**
+  - تصدير دالتي `sanitizePostDynamicParams` و`sanitizeBloomStrength` وربطهما داخل `createPostProcessingPipeline` (`bloomPass.strength`، `applyPreset`، `resize`، `updateDynamic`) لمنع تسرب أي قيم غير منتهية إلى مظلّلات بطاقة الرسوميات.
+- **اختبارات الوحدة (`src/game/logic.test.ts`):**
+  - إضافة 5 اختبارات حتمية جديدة (إجمالي **112/112 اختباراً ناجحاً**) تغطي `computeColdBatteryDrainScale`، وتأثير البرد في `stepBattery` و`stepSurvival`، وتنقية `sanitizePostDynamicParams` و`sanitizeBloomStrength`.
+
+### أولويات الدورة 24 (الساعة القادمة)
+- [ ] إضافة نظام تكيّف لمعان/توهّج شواهد الألغاز والمزارات عن بُعد (`worldLandmarks.ts` / `engine.ts`) مع تحصين حسابات المسافة والارتفاع.
+- [ ] تحسين شاشة النهاية (`GameOverModal` في `Overlays.tsx`) بعرض إحصائيات تفصيلية للرحلة (الأختام، المزارات، المواقد، الأقاليم المكتشفة، والرتبة).
+- [ ] إضافة 5 اختبارات وحدة حتمية جديدة في `src/game/logic.test.ts` (هدف **117/117 اختبار ناجح**).

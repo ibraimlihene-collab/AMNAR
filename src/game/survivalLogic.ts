@@ -141,12 +141,25 @@ export interface BatteryStepResult {
  * Deterministic battery drain/recharge helper with zero-battery tool cutoff
  * enforced consistently both inside and outside safe hearth zones.
  */
+/**
+ * Scales flashlight/detector battery drain in freezing Atlas temperatures (< 33°C).
+ * Normal warmth (>= 33°C) returns 1.0; severe cold (<= 29°C) increases drain up to 1.42x.
+ */
+export function computeColdBatteryDrainScale(temperatureRaw?: number): number {
+  if (!Number.isFinite(temperatureRaw) || (temperatureRaw as number) >= 33) {
+    return 1.0;
+  }
+  const t = Math.max(0, Math.min(1, (33 - (temperatureRaw as number)) / 4));
+  return Number((1 + t * 0.42).toFixed(3));
+}
+
 export function stepBattery(
   battery: number,
   flashlightOn: boolean,
   detectorOn: boolean,
   dt: number,
-  inSafeZone: boolean
+  inSafeZone: boolean,
+  temperature?: number
 ): BatteryStepResult {
   const safeDt = Number.isFinite(dt) ? Math.min(Math.max(dt, 0), 0.1) : 0;
   let nextBattery = Number.isFinite(battery) ? Math.max(0, Math.min(100, battery)) : 0;
@@ -168,7 +181,8 @@ export function stepBattery(
   if (inSafeZone) {
     nextBattery = Math.min(100, nextBattery + 8 * safeDt);
   } else if (batteryDrain > 0) {
-    nextBattery = Math.max(0, nextBattery - batteryDrain * safeDt);
+    const coldMult = computeColdBatteryDrainScale(temperature);
+    nextBattery = Math.max(0, nextBattery - batteryDrain * coldMult * safeDt);
     if (nextBattery <= 0) {
       nextFlashlight = false;
       nextDetector = false;
@@ -221,7 +235,7 @@ export function stepSurvival(state: SurvivalState, input: SurvivalStepInput): Su
   }
 
   // Battery consumption, recharge, and deterministic zero-battery cutoff
-  const bat = stepBattery(next.battery, next.flashlightOn, next.detectorOn, dt, input.inSafeZone);
+  const bat = stepBattery(next.battery, next.flashlightOn, next.detectorOn, dt, input.inSafeZone, next.temperature);
   next.battery = bat.battery;
   next.flashlightOn = bat.flashlightOn;
   next.detectorOn = bat.detectorOn;

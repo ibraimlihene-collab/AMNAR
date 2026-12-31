@@ -163,6 +163,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   const tempCrit = hud.temperature < 32.0;
   const batteryLow = hud.battery < 18;
   const batteryCrit = hud.battery <= 5;
+  const coldBatteryDrain = !hud.inSafeZone && hud.temperature < 33 && (hud.flashlightOn || hud.detectorOn);
   const nearestHearth = tempCrit && !hud.inSafeZone ? findNearestSafeHearth(hud.playerX, hud.playerZ) : null;
 
   const isToolActive = (id: EquipmentId): boolean => {
@@ -654,9 +655,17 @@ export const GameHud: React.FC<GameHudProps> = ({
                   ? 'text-[#f06251] font-bold animate-pulse'
                   : batteryLow
                     ? 'text-[#f2a649] font-semibold animate-pulse'
-                    : 'text-[#9f9789]'
+                    : coldBatteryDrain
+                      ? 'text-[#84cef5]'
+                      : 'text-[#9f9789]'
               }`}
-              title={batteryLow ? 'طاقة البطارية منخفضة' : 'طاقة البطارية'}
+              title={
+                batteryLow
+                  ? 'طاقة البطارية منخفضة'
+                  : coldBatteryDrain
+                    ? 'البرد القارس يسرّع استهلاك بطارية المصباح والكاشف'
+                    : 'طاقة البطارية'
+              }
             >
               {batteryLow && (
                 <span
@@ -666,7 +675,11 @@ export const GameHud: React.FC<GameHudProps> = ({
                   aria-hidden="true"
                 />
               )}
-              {batteryLow && <span className="text-[9px] font-sans">{batteryCrit ? 'حرجة' : 'منخفضة'}</span>}
+              {batteryLow ? (
+                <span className="text-[9px] font-sans">{batteryCrit ? 'حرجة' : 'منخفضة'}</span>
+              ) : coldBatteryDrain ? (
+                <span className="text-[9px] font-sans text-[#84cef5]">برد</span>
+              ) : null}
               <span dir="ltr">{Math.round(hud.battery)}%</span>
             </span>
           </div>
