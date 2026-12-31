@@ -24,7 +24,7 @@ import {
   WATER_LEVEL,
   WORLD_PLAY_RADIUS,
 } from './terrainMath';
-import { evaluateStreamingLod, StreamingLodController } from './streamingLod';
+import { computeWeatherLodScale, evaluateStreamingLod, StreamingLodController } from './streamingLod';
 import {
   advanceTimeOfDay,
   formatClockHours,
@@ -2471,4 +2471,106 @@ test('Cycle 27: computePhysicalExhaustionState sanitizes NaN, Infinity, and nega
   assert.equal(negSafe.staminaExhaustion, 1);
   assert.equal(negSafe.vignetteBoost, 0.65);
   assert.equal(negSafe.breathIntervalSec, 0.75);
+});
+
+test('Cycle 28: computeWeatherLodScale returns 1.0 in clear weather and tightens smoothly down to 0.68 in dense fog', () => {
+  assert.equal(computeWeatherLodScale(1.0), 1.0);
+  const misty = computeWeatherLodScale(0.625);
+  const dense = computeWeatherLodScale(0.25);
+  assert.ok(misty > 0.8 && misty < 0.9, `Expected misty scale ~0.84, got ${misty}`);
+  assert.equal(dense, 0.68);
+});
+
+test('Cycle 28: computeWeatherLodScale clamps extreme values and recovers cleanly from NaN/Infinity', () => {
+  assert.equal(computeWeatherLodScale(0.05), 0.68);
+  assert.equal(computeWeatherLodScale(2.5), 1.0);
+  assert.equal(computeWeatherLodScale(Number.NaN), 1.0);
+  assert.equal(computeWeatherLodScale(Number.POSITIVE_INFINITY), 1.0);
+});
+
+test('Cycle 28: StreamingLodController.update tightens LOD promotion distances under dense fog visibility', () => {
+  const cam = new THREE.PerspectiveCamera(60, 1.6, 0.1, 200);
+  cam.position.set(0, 2, 0);
+  cam.lookAt(0, 2, -50);
+  cam.updateMatrixWorld();
+
+  const detail = new THREE.Group();
+  const proxy = new THREE.Group();
+  const ctrl = new StreamingLodController();
+  ctrl.register({
+    id: 'fog_test_ruin',
+    center: new THREE.Vector3(0, 2, -28),
+    boundingRadius: 1,
+    detailGroup: detail,
+    proxyGroup: proxy,
+    nearDist: 32,
+    farDist: 70,
+    interiorDist: 20,
+  });
+
+  // In clear weather (vis=1.0), 27m surfaceDist <= 32m -> LOD0 detail visible
+  ctrl.update(cam, 1.0, null, 1.0);
+  assert.equal(ctrl.stats.lod0Detail, 1);
+  assert.equal(detail.visible, true);
+
+  // In dense fog (vis=0.25 -> scale 0.68 -> nearLimit ~21.76m), 27m demotes to LOD1 proxy
+  ctrl.update(cam, 1.0, null, 0.25);
+  assert.equal(ctrl.stats.lod1Proxy, 1);
+  assert.equal(detail.visible, false);
+  assert.equal(proxy.visible, true);
+});
+
+test('Cycle 28: StreamingLodController.update keeps player-occupied interiors at LOD0 even in dense fog', () => {
+  const cam = new THREE.PerspectiveCamera(60, 1.6, 0.1, 200);
+  cam.position.set(0, 2, 0);
+  cam.lookAt(0, 2, -50);
+  cam.updateMatrixWorld();
+
+  const detail = new THREE.Group();
+  const proxy = new THREE.Group();
+  const interior = new THREE.Group();
+  const ctrl = new StreamingLodController();
+  ctrl.register({
+    id: 'hearth_house',
+    center: new THREE.Vector3(0, 2, -35),
+    boundingRadius: 2,
+    detailGroup: detail,
+    proxyGroup: proxy,
+    interiorGroup: interior,
+    interiorZoneId: 'zone_hearth_house',
+    nearDist: 28,
+    farDist: 64,
+    interiorDist: 18,
+  });
+
+  ctrl.update(cam, 1.0, 'zone_hearth_house', 0.25);
+  assert.equal(ctrl.stats.lod0Detail, 1);
+  assert.equal(ctrl.stats.interiorsStreamed, 1);
+  assert.equal(detail.visible, true);
+  assert.equal(interior.visible, true);
+});
+
+test('Cycle 28: StreamingLodController.update stays safe when passed NaN lodMult and NaN weatherVisibility', () => {
+  const cam = new THREE.PerspectiveCamera(60, 1.6, 0.1, 200);
+  cam.position.set(0, 2, 0);
+  cam.lookAt(0, 2, -20);
+  cam.updateMatrixWorld();
+
+  const detail = new THREE.Group();
+  const proxy = new THREE.Group();
+  const ctrl = new StreamingLodController();
+  ctrl.register({
+    id: 'nan_safe_node',
+    center: new THREE.Vector3(0, 2, -15),
+    boundingRadius: 1,
+    detailGroup: detail,
+    proxyGroup: proxy,
+    nearDist: 30,
+    farDist: 65,
+    interiorDist: 18,
+  });
+
+  ctrl.update(cam, Number.NaN, null, Number.NaN);
+  assert.equal(ctrl.stats.lod0Detail, 1);
+  assert.equal(detail.visible, true);
 });

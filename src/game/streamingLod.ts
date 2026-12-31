@@ -29,6 +29,18 @@ export interface StreamingLodEvalResult {
  * - Objects inside the active camera view cone seamlessly promote to full detail (LOD0)
  *   or mid-range proxy (LOD1) using a hysteresis band to prevent flicker.
  */
+/**
+ * Pure, NaN-safe weather-visibility LOD distance scaler.
+ * In dense mountain fog or blizzards, tightens LOD draw distances down to 0.68x
+ * to save GPU geometry/draw-call overhead without visible pop-in.
+ */
+export function computeWeatherLodScale(weatherVisibilityRaw: number): number {
+  if (!Number.isFinite(weatherVisibilityRaw)) return 1.0;
+  const vis = Math.max(0.25, Math.min(1.0, weatherVisibilityRaw));
+  const scaled = 0.68 + ((vis - 0.25) / 0.75) * 0.32;
+  return Number(Math.max(0.68, Math.min(1.0, scaled)).toFixed(3));
+}
+
 export function evaluateStreamingLod(input: StreamingLodEvalInput): StreamingLodEvalResult {
   if (input.isPlayerInside) {
     return {
@@ -174,8 +186,11 @@ export class StreamingLodController {
   public update(
     camera: THREE.PerspectiveCamera,
     lodMult: number,
-    activeInteriorZoneId: string | null
+    activeInteriorZoneId: string | null,
+    weatherVisibility = 1.0
   ) {
+    const safeBaseMult = Number.isFinite(lodMult) && lodMult > 0 ? lodMult : 1.0;
+    const effectiveLodMult = safeBaseMult * computeWeatherLodScale(weatherVisibility);
     camera.updateMatrixWorld();
     this.projScreenMatrix.multiplyMatrices(
       camera.projectionMatrix,
@@ -210,7 +225,7 @@ export class StreamingLodController {
         nearDist: node.nearDist,
         farDist: node.farDist,
         interiorDist: node.interiorDist,
-        lodMult,
+        lodMult: effectiveLodMult,
         prevLod: node.currentLod,
         isPlayerInside,
         outOfFrustumFrames: node.outOfFrustumFrames - 1,

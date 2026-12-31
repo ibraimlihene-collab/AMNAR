@@ -899,9 +899,9 @@ export class AmanarSoundEngine {
    * Procedural exhausted breathing swell played rhythmically when stamina drops critically low.
    */
   public playExhaustedBreath(intensity = 0.6) {
-    if (!this.ctx || !this.sfxGain || !this.noiseBuffer) return;
+    if (!this.ctx || !this.sfxGain || !this.noiseBuffer || this.paused) return;
     const now = this.ctx.currentTime;
-    const clamped = Math.max(0.2, Math.min(1, intensity));
+    const clamped = Number.isFinite(intensity) ? Math.max(0.2, Math.min(1, intensity)) : 0.6;
 
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;

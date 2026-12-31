@@ -1747,7 +1747,8 @@ export class AmanarEngine {
     this.world.streamingLod.update(
       this.camera,
       this.activePreset.lodDistanceMult,
-      this.activeInterior?.id ?? null
+      this.activeInterior?.id ?? null,
+      computeWeatherVisibilityFactor(this.weather, biome)
     );
     for (let i = 0; i < this.world.lodObjects.length; i++) {
       this.world.lodObjects[i].update(this.camera);
@@ -2625,12 +2626,22 @@ export class AmanarEngine {
     const threat = this.computeNearbyThreat().level;
     this.sound.updateAmbience(biome, threat, dt, this.survival.dread, this.weather.windStrength, this.weather.wetness, this.weather.snowIntensity);
 
-    // Rhythmic exhaustion breathing when stamina drops critically low
-    if (this.survival.stamina < 20 && !inSafeZone) {
+    // Rhythmic exhaustion & critical-wound breathing driven by computePhysicalExhaustionState
+    const physExhaustion = computePhysicalExhaustionState(
+      this.survival.health,
+      this.survival.stamina,
+      inSafeZone
+    );
+    if (physExhaustion.breathIntervalSec !== null) {
       this.breathTimer -= dt;
       if (this.breathTimer <= 0) {
-        this.breathTimer = 1.45;
-        this.sound.playExhaustedBreath(Math.max(0.35, 1 - this.survival.stamina / 20));
+        this.breathTimer = physExhaustion.breathIntervalSec;
+        const breathIntensity = Math.max(
+          0.35,
+          physExhaustion.healthCritical,
+          physExhaustion.staminaExhaustion
+        );
+        this.sound.playExhaustedBreath(breathIntensity);
       }
     } else {
       this.breathTimer = Math.min(this.breathTimer, 0.35);
