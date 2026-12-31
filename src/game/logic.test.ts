@@ -38,6 +38,7 @@ import {
 } from './survivalLogic';
 import {
   applyDefensivePulse,
+  computeCreatureSlopeSpeedScale,
   computeStealthStatus,
   isFlashlightAimedAtCreature,
   isWithinCreatureVisionCone,
@@ -68,6 +69,7 @@ import {
 import {
   canCraftRecipe,
   computeDetectorReading,
+  computeExpeditionCompletion,
   craftRecipe,
   evaluateEnding,
   evaluateQuests,
@@ -1421,4 +1423,105 @@ test('Cycle 12: computeDetectorReading handles NaN player coordinates and exclud
   assert.equal(res.strength, 0);
   assert.equal(res.targetKind, null);
   assert.equal(res.distanceMeters, null);
+});
+
+test('Cycle 13: computeCreatureSlopeSpeedScale slows ordinary creatures on steep ridges while snow_stalker keeps traction', () => {
+  assert.equal(computeCreatureSlopeSpeedScale('forest_guardian', 0.1), 1.0);
+  const guardianSteep = computeCreatureSlopeSpeedScale('forest_guardian', 0.65);
+  const snowStalkerSteep = computeCreatureSlopeSpeedScale('snow_stalker', 0.65);
+  assert.ok(guardianSteep < 0.78);
+  assert.ok(snowStalkerSteep > guardianSteep);
+  assert.ok(snowStalkerSteep >= 0.88);
+  assert.equal(computeCreatureSlopeSpeedScale('fog_shadow', Number.NaN), 1.0);
+});
+
+test('Cycle 13: computeExpeditionCompletion scores full completion at 100% with legendary rank', () => {
+  const full = computeExpeditionCompletion({
+    sealsSolved: 7,
+    sealsTotal: 7,
+    cluesFound: 7,
+    cluesTotal: 7,
+    shrinesFound: 3,
+    shrinesTotal: 3,
+    braziersLit: 6,
+    braziersTotal: 6,
+    chestsOpened: 5,
+    chestsTotal: 5,
+    regionsVisited: 7,
+    regionsTotal: 7,
+  });
+  assert.equal(full.percent, 100);
+  assert.equal(full.rankTitle, 'حارس أمانار الأسطوري');
+});
+
+test('Cycle 13: computeExpeditionCompletion clamps NaN/negative values and assigns progressive Arabic ranks', () => {
+  const bad = computeExpeditionCompletion({
+    sealsSolved: Number.NaN,
+    sealsTotal: 7,
+    cluesFound: -4,
+    cluesTotal: 7,
+    shrinesFound: 0,
+    shrinesTotal: 0,
+    braziersLit: 0,
+    braziersTotal: 6,
+    chestsOpened: 0,
+    chestsTotal: 5,
+    regionsVisited: 1,
+  });
+  assert.ok(bad.percent >= 0 && bad.percent < 45);
+  assert.equal(bad.rankTitle, 'عابر الضباب');
+
+  const mid = computeExpeditionCompletion({
+    sealsSolved: 4,
+    sealsTotal: 7,
+    cluesFound: 4,
+    cluesTotal: 7,
+    shrinesFound: 1,
+    shrinesTotal: 3,
+    braziersLit: 3,
+    braziersTotal: 6,
+    chestsOpened: 2,
+    chestsTotal: 5,
+    regionsVisited: 5,
+  });
+  assert.ok(mid.percent >= 45 && mid.percent < 75);
+  assert.equal(mid.rankTitle, 'مستكشف الجبال');
+});
+
+test('Cycle 13: computeDetectorReading triggers <= 8m proximity threshold cleanly for shrine chime', () => {
+  const shrine = SECRET_SHRINES[1];
+  const near = computeDetectorReading(shrine.x + 3, shrine.z + 4, 0, [], [], []);
+  assert.equal(near.targetKind, 'shrine');
+  assert.equal(near.distanceMeters, 5);
+  assert.ok(near.distanceMeters !== null && near.distanceMeters <= 8);
+});
+
+test('Cycle 13: stepCreatures keeps valid finite positions on steep mountain coordinates', () => {
+  const base = createInitialCreatures();
+  const steepSnow = {
+    ...base[2],
+    archetype: 'snow_stalker' as const,
+    state: 'chase' as const,
+    x: -44,
+    z: -48,
+    homeX: -44,
+    homeZ: -48,
+  };
+  const res = stepCreatures(
+    [steepSnow],
+    {
+      x: -36,
+      z: -42,
+      yaw: 0,
+      crouching: false,
+      sprinting: false,
+      lanternOn: true,
+      flashlightOn: false,
+      inSafeZone: false,
+    },
+    0.05
+  );
+  assert.equal(Number.isFinite(res.creatures[0].x), true);
+  assert.equal(Number.isFinite(res.creatures[0].y), true);
+  assert.equal(Number.isFinite(res.creatures[0].z), true);
 });

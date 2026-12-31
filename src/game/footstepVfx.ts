@@ -163,9 +163,19 @@ export class FootstepVfxSystem {
     yaw: number,
     surface: FootstepSurface,
     footSide: -1 | 1,
-    intensity = 1.0,
+    rawIntensity = 1.0,
     normal?: { nx: number; ny: number; nz: number }
   ) {
+    if (
+      !Number.isFinite(x) ||
+      !Number.isFinite(y) ||
+      !Number.isFinite(z) ||
+      !Number.isFinite(yaw)
+    ) {
+      return;
+    }
+    const intensity = Number.isFinite(rawIntensity) ? Math.max(0.1, Math.min(2.0, rawIntensity)) : 1.0;
+
     // 1. Spawn terrain-aligned boot print on deformable ground (snow, dirt, dusty stone)
     if (this.prints.length > 0 && (surface === 'snow' || surface === 'dirt' || surface === 'stone' || surface === 'cave')) {
       const slot = this.prints[this.printCursor];

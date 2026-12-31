@@ -580,8 +580,21 @@ export class AmanarSoundEngine {
 
   public playDetectorPing(strength: number) {
     if (!this.ctx || !this.sfxGain) return;
-    const freq = 660 + strength * 580;
+    const safeStrength = Number.isFinite(strength) ? Math.max(0, Math.min(1, strength)) : 0;
+    const freq = 660 + safeStrength * 580;
     this.playOutarPluck(freq, 0.08, 0.14, this.sfxGain);
+  }
+
+  public playDetectorProximityChime(kind: 'shrine' | 'clue') {
+    if (!this.ctx || !this.sfxGain) return;
+    const root = kind === 'shrine' ? 587.33 : 523.25;
+    const harmonic = kind === 'shrine' ? 880.0 : 659.25;
+    this.playOutarPluck(root, 0.095, 0.42, this.sfxGain);
+    const delayMs = 95;
+    setTimeout(() => {
+      if (!this.ctx || !this.sfxGain || this.paused) return;
+      this.playOutarPluck(harmonic, 0.08, 0.55, this.sfxGain);
+    }, delayMs);
   }
 
   public playChimeNote(noteIndex: number) {

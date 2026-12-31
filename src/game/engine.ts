@@ -2440,11 +2440,19 @@ export class AmanarEngine {
 
     // 7. Artifact Detector proximity audio pings (tracks clues, shrines & creatures)
     if (this.survival.detectorOn) {
-      const strength = this.computeDetectorStrength();
+      const det = this.computeDetectorReading();
       this.detectorPingTimer -= dt;
-      if (this.detectorPingTimer <= 0 && strength > 0.08) {
-        this.detectorPingTimer = Math.max(0.28, 1.45 - strength * 1.1);
-        this.sound.playDetectorPing(strength);
+      if (this.detectorPingTimer <= 0 && det.strength > 0.08) {
+        this.detectorPingTimer = Math.max(0.28, 1.45 - det.strength * 1.1);
+        if (
+          det.distanceMeters !== null &&
+          det.distanceMeters <= 8 &&
+          (det.targetKind === 'shrine' || det.targetKind === 'clue')
+        ) {
+          this.sound.playDetectorProximityChime(det.targetKind);
+        } else {
+          this.sound.playDetectorPing(det.strength);
+        }
       }
     }
 

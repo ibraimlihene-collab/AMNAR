@@ -9,6 +9,7 @@ import {
 } from '../game/puzzleLogic';
 import {
   canCraftRecipe,
+  computeExpeditionCompletion,
   CRAFT_RECIPES,
   evaluateQuests,
   SECRET_SHRINES,
@@ -1162,6 +1163,20 @@ export const GameOverModal: React.FC<{
   const isTrueEnding = isVictory && snapshot.endingType === 'true_awakening';
   const mins = Math.floor(snapshot.elapsedSeconds / 60);
   const secs = Math.floor(snapshot.elapsedSeconds % 60);
+  const completion = computeExpeditionCompletion({
+    sealsSolved: snapshot.sealsSolved,
+    sealsTotal: snapshot.sealsTotal,
+    cluesFound: snapshot.cluesFound,
+    cluesTotal: snapshot.cluesTotal,
+    shrinesFound: snapshot.shrinesFound,
+    shrinesTotal: snapshot.shrinesTotal,
+    braziersLit: snapshot.braziersLit,
+    braziersTotal: snapshot.braziersTotal,
+    chestsOpened: snapshot.chestsOpened,
+    chestsTotal: snapshot.chestsTotal,
+    regionsVisited: snapshot.regionsVisited,
+    regionsTotal: 7,
+  });
 
   return (
     <div dir="rtl" role="dialog" aria-modal="true" aria-label="نتيجة الرحلة" className="fixed inset-0 z-40 flex items-center justify-center p-6 bg-black/80">
@@ -1227,6 +1242,21 @@ export const GameOverModal: React.FC<{
             <div className="text-[11px] text-[#9f9689]">الأقاليم</div>
             <div className="font-mono-num text-base text-[#f2ece0] mt-0.5" dir="ltr">
               {snapshot.regionsVisited}/7
+            </div>
+          </div>
+          <div className="p-3 bg-[#191d24] border border-white/10">
+            <div className="text-[11px] text-[#9f9689]">الصناديق</div>
+            <div className="font-mono-num text-base text-[#f2ece0] mt-0.5" dir="ltr">
+              {snapshot.chestsOpened}/{snapshot.chestsTotal}
+            </div>
+          </div>
+          <div className="p-3 bg-[#191d24] border border-[#f0bc68]/35 col-span-2 flex items-center justify-between">
+            <div>
+              <div className="text-[11px] text-[#9f9689]">رتبة الاستكشاف</div>
+              <div className="text-sm font-bold text-[#f0bc68] mt-0.5">{completion.rankTitle}</div>
+            </div>
+            <div className="font-mono-num text-lg font-bold text-[#f5efe2]" dir="ltr">
+              {completion.percent}%
             </div>
           </div>
         </div>

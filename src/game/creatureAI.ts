@@ -1,4 +1,4 @@
-import { isPointInSafeHearth, groundHeightAt } from './terrainMath';
+import { getTerrainSlope, groundHeightAt, isPointInSafeHearth } from './terrainMath';
 import { CreatureState, StealthStatus } from './types';
 
 export interface PlayerPerception {
@@ -145,6 +145,22 @@ export function createInitialCreatures(): CreatureState[] {
       { hp: 180, speed: 4.4, sight: 24, hearing: 18, attackRange: 3.6, damage: 28 }
     ),
   ];
+}
+
+/**
+ * Pure terrain slope speed multiplier for creatures.
+ * Steep Middle Atlas ridges slow ordinary pursuers (down to 0.68x), while
+ * alpine-adapted Snow Stalkers retain high traction (down to 0.88x).
+ */
+export function computeCreatureSlopeSpeedScale(
+  archetype: CreatureArchetype,
+  slopeTan: number
+): number {
+  const safeTan = Number.isFinite(slopeTan) ? Math.max(0, slopeTan) : 0;
+  if (safeTan <= 0.18) return 1.0;
+  const excess = Math.min(1, (safeTan - 0.18) / 0.55);
+  const maxPenalty = archetype === 'snow_stalker' ? 0.12 : 0.32;
+  return Math.max(1 - maxPenalty, 1 - excess * maxPenalty);
 }
 
 function moveToward(
@@ -348,6 +364,11 @@ export function stepCreatures(
       c.alertLevel = Math.max(0, c.alertLevel - dt * 0.28);
     }
 
+    const slopeScale = computeCreatureSlopeSpeedScale(
+      c.archetype,
+      getTerrainSlope(c.x, c.z).slopeTan
+    );
+
     // State machine transitions & archetype-specific movement policies
     switch (c.state) {
       case 'idle': {
@@ -363,7 +384,7 @@ export function stepCreatures(
 
       case 'patrol': {
         const wp = c.patrolPoints[c.patrolIndex];
-        const m = moveToward(c.x, c.z, wp.x, wp.z, c.speed * 0.48, dt);
+        const m = moveToward(c.x, c.z, wp.x, wp.z, c.speed * 0.48 * slopeScale, dt);
         c.x = m.x;
         c.z = m.z;
         c.yaw = m.yaw;
@@ -384,7 +405,7 @@ export function stepCreatures(
       }
 
       case 'investigate': {
-        const m = moveToward(c.x, c.z, c.investigateX, c.investigateZ, c.speed * 0.65, dt);
+        const m = moveToward(c.x, c.z, c.investigateX, c.investigateZ, c.speed * 0.65 * slopeScale, dt);
         c.x = m.x;
         c.z = m.z;
         c.yaw = m.yaw;
@@ -426,7 +447,7 @@ export function stepCreatures(
         // When line-of-sight is broken behind walls, stalk the player's last-known position
         let targetX = canSee ? player.x : c.investigateX;
         let targetZ = canSee ? player.z : c.investigateZ;
-        let moveSpeed = c.speed;
+        let moveSpeed = c.speed * slopeScale;
 
         if (c.archetype === 'fog_shadow' && canSee) {
           // Flanker/Orbiter: spirals laterally around the player before striking
@@ -522,7 +543,7 @@ export function stepCreatures(
       }
 
       case 'return': {
-        const m = moveToward(c.x, c.z, c.homeX, c.homeZ, c.speed * 0.58, dt);
+        const m = moveToward(c.x, c.z, c.homeX, c.homeZ, c.speed * 0.58 * slopeScale, dt);
         c.x = m.x;
         c.z = m.z;
         c.yaw = m.yaw;

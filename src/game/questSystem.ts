@@ -622,3 +622,51 @@ export function computeDetectorReading(
     targetKind: bestKind,
   };
 }
+
+export interface ExpeditionCompletionSummary {
+  percent: number;
+  rankTitle: string;
+}
+
+/**
+ * Pure weighted expedition completion calculator for the GameOver / Victory screen.
+ */
+export function computeExpeditionCompletion(stats: {
+  sealsSolved: number;
+  sealsTotal: number;
+  cluesFound: number;
+  cluesTotal: number;
+  shrinesFound: number;
+  shrinesTotal: number;
+  braziersLit: number;
+  braziersTotal: number;
+  chestsOpened: number;
+  chestsTotal: number;
+  regionsVisited: number;
+  regionsTotal?: number;
+}): ExpeditionCompletionSummary {
+  const ratio = (done: number, total: number): number => {
+    if (!Number.isFinite(done) || !Number.isFinite(total) || total <= 0) return 0;
+    return Math.max(0, Math.min(1, done / total));
+  };
+
+  const weighted =
+    ratio(stats.sealsSolved, stats.sealsTotal) * 0.32 +
+    ratio(stats.cluesFound, stats.cluesTotal) * 0.2 +
+    ratio(stats.shrinesFound, stats.shrinesTotal) * 0.18 +
+    ratio(stats.braziersLit, stats.braziersTotal) * 0.1 +
+    ratio(stats.chestsOpened, stats.chestsTotal) * 0.1 +
+    ratio(stats.regionsVisited, stats.regionsTotal ?? 7) * 0.1;
+
+  const percent = Math.round(Math.max(0, Math.min(100, weighted * 100)));
+  const rankTitle =
+    percent >= 95
+      ? 'حارس أمانار الأسطوري'
+      : percent >= 75
+        ? 'خبير قمم الأطلس'
+        : percent >= 45
+          ? 'مستكشف الجبال'
+          : 'عابر الضباب';
+
+  return { percent, rankTitle };
+}
