@@ -661,6 +661,7 @@ export function computeDetectorReading(
 export interface ExpeditionCompletionSummary {
   percent: number;
   rankTitle: string;
+  badges: string[];
 }
 
 /**
@@ -703,7 +704,14 @@ export function computeExpeditionCompletion(stats: {
           ? 'مستكشف الجبال'
           : 'عابر الضباب';
 
-  return { percent, rankTitle };
+  const badges: string[] = [];
+  if (ratio(stats.sealsSolved, stats.sealsTotal) >= 1) badges.push('فاتح الأختام');
+  if (ratio(stats.shrinesFound, stats.shrinesTotal) >= 1) badges.push('كاشف المزارات');
+  if (ratio(stats.braziersLit, stats.braziersTotal) >= 1) badges.push('حارس المواقد');
+  if (ratio(stats.cluesFound, stats.cluesTotal) >= 1) badges.push('حافظ الحكايا');
+  if (ratio(stats.regionsVisited, stats.regionsTotal ?? 7) >= 1) badges.push('رحّالة الأطلس');
+
+  return { percent, rankTitle, badges };
 }
 
 export interface PuzzleLocationEntry {

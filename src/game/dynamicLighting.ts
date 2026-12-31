@@ -454,3 +454,49 @@ export function evaluateLanternFogHalo(
   );
   return { haloScaleMult, haloOpacity, scatterWarmth };
 }
+
+export interface FlashlightStressEffect {
+  tremorYaw: number;
+  tremorPitch: number;
+  intensityMult: number;
+  beamOpacityMult: number;
+}
+
+/**
+ * Pure, NaN-safe survival-horror flashlight stress evaluator.
+ * Dread and hypothermia cold introduce subtle hand tremor in the beam aim,
+ * while critical dread or low battery (<20%) trigger organic beam sputter dips.
+ */
+export function evaluateFlashlightStress(
+  elapsedRaw: number,
+  dreadRaw: number,
+  temperatureRaw: number,
+  batteryRaw = 100
+): FlashlightStressEffect {
+  const elapsed = Number.isFinite(elapsedRaw) ? elapsedRaw : 0;
+  const dread = Number.isFinite(dreadRaw) ? clamp01(dreadRaw) : 0;
+  const temp = Number.isFinite(temperatureRaw) ? temperatureRaw : 36.5;
+  const battery = Number.isFinite(batteryRaw) ? Math.max(0, Math.min(100, batteryRaw)) : 100;
+
+  const coldStress = temp < 32.5 ? clamp01((32.5 - temp) / 3.5) : 0;
+  const tremorAmp = Math.min(0.065, dread * 0.038 + coldStress * 0.035);
+  const tremorYaw =
+    tremorAmp > 0.001
+      ? Math.max(-0.08, Math.min(0.08, Math.sin(elapsed * 19.3) * Math.cos(elapsed * 7.1) * tremorAmp))
+      : 0;
+  const tremorPitch =
+    tremorAmp > 0.001
+      ? Math.max(-0.08, Math.min(0.08, Math.cos(elapsed * 23.7 + 0.6) * Math.sin(elapsed * 8.9) * tremorAmp * 0.85))
+      : 0;
+
+  const lowBat = battery < 20 ? clamp01((20 - battery) / 20) : 0;
+  const dreadFlicker = dread > 0.55 ? clamp01((dread - 0.55) / 0.45) : 0;
+  const sputterWave = Math.sin(elapsed * 37.2) * Math.sin(elapsed * 11.4 + 0.5);
+  const sputterDip =
+    sputterWave > 0.28 ? (lowBat * 0.44 + dreadFlicker * 0.24) * sputterWave : 0;
+
+  const intensityMult = Math.max(0.42, Math.min(1.0, 1.0 - lowBat * 0.14 - sputterDip));
+  const beamOpacityMult = Math.max(0.45, Math.min(1.0, 1.0 - lowBat * 0.18 - sputterDip * 0.85));
+
+  return { tremorYaw, tremorPitch, intensityMult, beamOpacityMult };
+}

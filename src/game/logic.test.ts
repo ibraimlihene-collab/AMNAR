@@ -30,6 +30,7 @@ import {
   formatClockHours,
   evaluateDynamicLighting,
   evaluateLanternFlicker,
+  evaluateFlashlightStress,
   evaluateLanternFogHalo,
   stepStormLightning,
   computeWeatherParticleScale,
@@ -2349,4 +2350,79 @@ test('Cycle 25: computeBrazierFlameDynamics stays finite and bounded under NaN/I
   assert.ok(Number.isFinite(res.leanX) && Math.abs(res.leanX) <= 0.32);
   assert.ok(Number.isFinite(res.leanZ) && Math.abs(res.leanZ) <= 0.48);
   assert.ok(Number.isFinite(res.emberIntensity) && res.emberIntensity >= 0.72);
+});
+
+test('Cycle 26: evaluateFlashlightStress stays steady in calm warm full-battery conditions', () => {
+  const calm = evaluateFlashlightStress(4.2, 0, 36.8, 100);
+  assert.equal(calm.tremorYaw, 0);
+  assert.equal(calm.tremorPitch, 0);
+  assert.equal(calm.intensityMult, 1);
+  assert.equal(calm.beamOpacityMult, 1);
+});
+
+test('Cycle 26: evaluateFlashlightStress adds tremor and sputter under dread, cold, and low battery', () => {
+  let maxTremor = 0;
+  let minIntensity = 1;
+  let minOpacity = 1;
+  for (let i = 0; i < 60; i++) {
+    const s = evaluateFlashlightStress(i * 0.13, 0.9, 29.5, 8);
+    maxTremor = Math.max(maxTremor, Math.abs(s.tremorYaw), Math.abs(s.tremorPitch));
+    minIntensity = Math.min(minIntensity, s.intensityMult);
+    minOpacity = Math.min(minOpacity, s.beamOpacityMult);
+  }
+  assert.ok(maxTremor > 0.02 && maxTremor <= 0.08, `Expected noticeable tremor, got ${maxTremor}`);
+  assert.ok(minIntensity < 0.8 && minIntensity >= 0.42, `Expected sputter dip, got ${minIntensity}`);
+  assert.ok(minOpacity < 0.8 && minOpacity >= 0.45, `Expected beam opacity dip, got ${minOpacity}`);
+});
+
+test('Cycle 26: evaluateFlashlightStress sanitizes NaN and Infinity inputs safely', () => {
+  const res = evaluateFlashlightStress(Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NaN);
+  assert.ok(Number.isFinite(res.tremorYaw) && Math.abs(res.tremorYaw) <= 0.08);
+  assert.ok(Number.isFinite(res.tremorPitch) && Math.abs(res.tremorPitch) <= 0.08);
+  assert.ok(Number.isFinite(res.intensityMult) && res.intensityMult >= 0.42 && res.intensityMult <= 1);
+  assert.ok(Number.isFinite(res.beamOpacityMult) && res.beamOpacityMult >= 0.45 && res.beamOpacityMult <= 1);
+});
+
+test('Cycle 26: computeExpeditionCompletion awards Arabic exploration badges when milestones are completed', () => {
+  const full = computeExpeditionCompletion({
+    sealsSolved: 6,
+    sealsTotal: 6,
+    cluesFound: 8,
+    cluesTotal: 8,
+    shrinesFound: 3,
+    shrinesTotal: 3,
+    braziersLit: 5,
+    braziersTotal: 5,
+    chestsOpened: 5,
+    chestsTotal: 5,
+    regionsVisited: 7,
+    regionsTotal: 7,
+  });
+  assert.equal(full.percent, 100);
+  assert.deepEqual(full.badges, [
+    'فاتح الأختام',
+    'كاشف المزارات',
+    'حارس المواقد',
+    'حافظ الحكايا',
+    'رحّالة الأطلس',
+  ]);
+});
+
+test('Cycle 26: computeExpeditionCompletion returns empty badges on partial/zero stats and sanitizes NaN', () => {
+  const partial = computeExpeditionCompletion({
+    sealsSolved: 2,
+    sealsTotal: 6,
+    cluesFound: Number.NaN,
+    cluesTotal: 8,
+    shrinesFound: 1,
+    shrinesTotal: 3,
+    braziersLit: 2,
+    braziersTotal: 5,
+    chestsOpened: 0,
+    chestsTotal: 5,
+    regionsVisited: 3,
+    regionsTotal: 7,
+  });
+  assert.deepEqual(partial.badges, []);
+  assert.ok(Number.isFinite(partial.percent) && partial.percent > 0 && partial.percent < 45);
 });

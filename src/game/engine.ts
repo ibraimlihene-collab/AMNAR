@@ -11,6 +11,7 @@ import {
   DynamicLightSample,
   evaluateDynamicLighting,
   evaluateLanternFlicker,
+  evaluateFlashlightStress,
   evaluateLanternFogHalo,
   LIGHTING_MODE_TARGET_HOURS,
   stepStormLightning,
@@ -1880,16 +1881,25 @@ export class AmanarEngine {
 
       // Aim Signal Flashlight SpotLight & Volumetric Beam smoothly along Ayyur's camera look direction
       if (this.survival.flashlightOn) {
-        const relYaw = this.camYaw - this.playerYaw;
+        const flStress = evaluateFlashlightStress(
+          t,
+          this.survival.dread,
+          this.survival.temperature,
+          this.survival.battery
+        );
+        const relYaw = this.camYaw - this.playerYaw + flStress.tremorYaw;
+        const relPitch = this.camPitch + flStress.tremorPitch;
         const aimDist = 14;
-        const aimX = Math.sin(relYaw) * aimDist * Math.cos(this.camPitch * 0.5);
-        const aimY = 1.38 - Math.sin(this.camPitch) * 6.5;
-        const aimZ = Math.cos(relYaw) * aimDist * Math.cos(this.camPitch * 0.5);
+        const aimX = Math.sin(relYaw) * aimDist * Math.cos(relPitch * 0.5);
+        const aimY = 1.38 - Math.sin(relPitch) * 6.5;
+        const aimZ = Math.cos(relYaw) * aimDist * Math.cos(relPitch * 0.5);
         this.playerRig.flashlightTarget.position.set(aimX, aimY, aimZ);
         this.playerRig.flashlightTarget.updateMatrixWorld();
-        this.playerRig.flashlightBeam.rotation.set(this.camPitch * 0.48, relYaw, 0);
+        this.playerRig.flashlightLight.intensity *= flStress.intensityMult;
+        this.playerRig.flashlightBeam.rotation.set(relPitch * 0.48, relYaw, 0);
         const beamMat = this.playerRig.flashlightBeam.material as THREE.ShaderMaterial;
-        beamMat.uniforms.uOpacity.value = 0.06 + lightSample.lampGlowFactor * 0.12;
+        beamMat.uniforms.uOpacity.value =
+          (0.06 + lightSample.lampGlowFactor * 0.12) * flStress.beamOpacityMult;
       }
     }
 
