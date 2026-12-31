@@ -59,6 +59,7 @@ import { FootstepVfxSystem } from './footstepVfx';
 import {
   applyCreatureDamage,
   computePhysicalExhaustionState,
+  computeSanctuaryRecoveryBonus,
   createInitialInventory,
   createInitialSurvivalState,
   deserializeSavePayload,
@@ -2456,13 +2457,22 @@ export class AmanarEngine {
 
     this.footstepVfx.update(dt);
 
-    // 4. Survival update (lit trail braziers also act as warm safe fire zones!)
-    const nearLitBrazier = TRAIL_BRAZIERS.some(
-      (b) =>
-        this.story.litBraziers.includes(b.id) &&
-        Math.hypot(this.playerX - b.x, this.playerZ - b.z) <= 5.8
-    );
-    const inSafeZone = isPointInSafeHearth(this.playerX, this.playerZ) !== null || nearLitBrazier;
+    // 4. Survival update (lit trail braziers also act as warm safe fire zones with expanding sanctuary radius!)
+    const litBrazierCount = this.story.litBraziers.length;
+    const brazierRadius = computeSanctuaryRecoveryBonus(true, litBrazierCount, 0).warmthRadiusMeters;
+    let nearestFireDist = Number.POSITIVE_INFINITY;
+    for (const b of TRAIL_BRAZIERS) {
+      if (!this.story.litBraziers.includes(b.id)) continue;
+      const d = Math.hypot(this.playerX - b.x, this.playerZ - b.z);
+      if (d < nearestFireDist) nearestFireDist = d;
+    }
+    const safeHearth = isPointInSafeHearth(this.playerX, this.playerZ);
+    if (safeHearth) {
+      const hd = Math.hypot(this.playerX - safeHearth.x, this.playerZ - safeHearth.z);
+      if (hd < nearestFireDist) nearestFireDist = hd;
+    }
+    const nearLitBrazier = nearestFireDist <= brazierRadius;
+    const inSafeZone = safeHearth !== null || nearLitBrazier;
     const preThreat = this.computeNearbyThreat().level;
     this.survival = stepSurvival(this.survival, {
       dt,
@@ -2472,6 +2482,8 @@ export class AmanarEngine {
       isSprinting,
       isCrouching: this.crouching,
       nearbyThreatLevel: preThreat,
+      litBrazierCount,
+      distanceToFire: Number.isFinite(nearestFireDist) ? nearestFireDist : undefined,
     });
     if (
       !this.lowBatteryWarned &&

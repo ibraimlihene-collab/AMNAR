@@ -657,9 +657,18 @@ export const GameHud: React.FC<GameHudProps> = ({
           )}
 
           <div className="mt-1.5 pt-1.5 border-t border-white/10 flex items-center justify-between text-[10px]">
-            <span className={tempCrit ? 'text-[#84cef5] font-semibold' : tempCold ? 'text-[#a8d8f0]' : 'text-[#cfc6b6]'}>
-              {hud.inSafeZone ? 'دفء' : tempCrit ? 'برد حاد' : tempCold ? 'برد' : 'الحرارة'}
-              <span className="font-mono-num mr-1 text-[#f2ece0]" dir="ltr">{hud.temperature.toFixed(1)}°</span>
+            <span className={`flex items-center gap-1 ${tempCrit ? 'text-[#84cef5] font-semibold' : tempCold ? 'text-[#a8d8f0]' : 'text-[#cfc6b6]'}`}>
+              <span>{hud.inSafeZone ? 'دفء' : tempCrit ? 'برد حاد' : tempCold ? 'برد' : 'الحرارة'}</span>
+              <span className="font-mono-num text-[#f2ece0]" dir="ltr">{hud.temperature.toFixed(1)}°</span>
+              {hud.inSafeZone ? (
+                <span className="px-1 py-0.2 bg-[#2d2112] border border-[#e3a857]/55 text-[8.5px] text-[#f6d38b]">
+                  ملاذ دافئ
+                </span>
+              ) : tempCold ? (
+                <span className="px-1 py-0.2 bg-[#122638] border border-[#6cc7e6]/55 text-[8.5px] text-[#a9e2ff]">
+                  قشعريرة البرد
+                </span>
+              ) : null}
             </span>
             <span
               role={batteryLow ? 'status' : undefined}

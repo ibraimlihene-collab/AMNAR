@@ -45,6 +45,7 @@ import {
   computeAmuletWardBonus,
   computeFrostShiverIntensity,
   computePhysicalExhaustionState,
+  computeSanctuaryRecoveryBonus,
   computeHeartbeatInterval,
   isLowBatteryWarning,
   LOW_BATTERY_THRESHOLD,
@@ -2855,4 +2856,92 @@ test('Cycle 33: recommendGraphicsQuality step-down and step-up chain stays consi
   const fromLowFast = recommendGraphicsQuality(11, 'low');
   assert.equal(fromLowFast.recommended, 'medium');
   assert.equal(fromLowFast.reason, 'upgrade');
+});
+
+// --- Cycle 34: Sanctuary fire recovery bonus & thermal resilience ---
+test('Cycle 34: computeSanctuaryRecoveryBonus expands warmth radius with lit braziers and stays neutral outside safe zones', () => {
+  const noneLit = computeSanctuaryRecoveryBonus(false, 0, 1);
+  const fourLit = computeSanctuaryRecoveryBonus(false, 4, 1);
+
+  assert.equal(noneLit.warmthRadiusMeters, 5.8);
+  assert.ok(fourLit.warmthRadiusMeters > noneLit.warmthRadiusMeters);
+  assert.equal(fourLit.staminaRecoveryMult, 1.0);
+  assert.equal(fourLit.dreadCalmBoost, 0);
+  assert.equal(fourLit.healthRegenBonus, 0);
+});
+
+test('Cycle 34: computeSanctuaryRecoveryBonus grants stronger recovery closer to fire and with more lit braziers', () => {
+  const edgeSingle = computeSanctuaryRecoveryBonus(true, 0, 5.5);
+  const closeNetwork = computeSanctuaryRecoveryBonus(true, 5, 0.4);
+
+  assert.ok(closeNetwork.staminaRecoveryMult > edgeSingle.staminaRecoveryMult);
+  assert.ok(closeNetwork.dreadCalmBoost > edgeSingle.dreadCalmBoost);
+  assert.ok(closeNetwork.healthRegenBonus > edgeSingle.healthRegenBonus);
+});
+
+test('Cycle 34: computeSanctuaryRecoveryBonus sanitizes NaN, Infinity, and negative values safely', () => {
+  const res = computeSanctuaryRecoveryBonus(true, Number.NaN, Number.POSITIVE_INFINITY);
+  assert.equal(res.warmthRadiusMeters, 5.8);
+  assert.ok(Number.isFinite(res.staminaRecoveryMult) && res.staminaRecoveryMult >= 1.0);
+  assert.ok(Number.isFinite(res.dreadCalmBoost) && res.dreadCalmBoost >= 0);
+  assert.ok(Number.isFinite(res.healthRegenBonus) && res.healthRegenBonus >= 0);
+
+  const neg = computeSanctuaryRecoveryBonus(true, -3, -10);
+  assert.equal(neg.warmthRadiusMeters, 5.8);
+  assert.ok(neg.staminaRecoveryMult > 1.2);
+});
+
+test('Cycle 34: stepSurvival accelerates stamina, health, and dread recovery inside fire sanctuary network', () => {
+  const baseState = {
+    ...createInitialSurvivalState(),
+    health: 50,
+    stamina: 30,
+    dread: 0.7,
+    inSafeZone: true,
+  };
+  const edgeRes = stepSurvival(baseState, {
+    dt: 0.1,
+    biome: 'snow_mountains',
+    inSafeZone: true,
+    isMoving: false,
+    isSprinting: false,
+    isCrouching: false,
+    litBrazierCount: 0,
+    distanceToFire: 5.4,
+  });
+  const closeNetRes = stepSurvival(baseState, {
+    dt: 0.1,
+    biome: 'snow_mountains',
+    inSafeZone: true,
+    isMoving: false,
+    isSprinting: false,
+    isCrouching: false,
+    litBrazierCount: 5,
+    distanceToFire: 0.5,
+  });
+
+  assert.ok(closeNetRes.stamina > edgeRes.stamina);
+  assert.ok(closeNetRes.health > edgeRes.health);
+  assert.ok(closeNetRes.dread < edgeRes.dread);
+});
+
+test('Cycle 34: stepSurvival remains backward-compatible when optional litBrazierCount and distanceToFire are omitted', () => {
+  const baseState = {
+    ...createInitialSurvivalState(),
+    health: 60,
+    stamina: 40,
+    dread: 0.5,
+    inSafeZone: true,
+  };
+  const res = stepSurvival(baseState, {
+    dt: 0.1,
+    biome: 'village',
+    inSafeZone: true,
+    isMoving: false,
+    isSprinting: false,
+    isCrouching: false,
+  });
+  assert.ok(res.health > 60 && Number.isFinite(res.health));
+  assert.ok(res.stamina > 40 && Number.isFinite(res.stamina));
+  assert.ok(res.dread < 0.5 && Number.isFinite(res.dread));
 });

@@ -174,6 +174,8 @@ export interface SurvivalStepInput {
   isSprinting: boolean;
   isCrouching: boolean;
   nearbyThreatLevel?: number;
+  litBrazierCount?: number;
+  distanceToFire?: number;
 }
 
 export interface BatteryStepResult {
@@ -263,9 +265,58 @@ export function computeAmuletWardBonus(amuletEquipped: boolean): AmuletWardBonus
     : { dreadMultiplier: 1.0, dreadDecayBoost: 0, damageMultiplier: 1.0 };
 }
 
+export interface SanctuaryRecoveryBonus {
+  warmthRadiusMeters: number;
+  staminaRecoveryMult: number;
+  dreadCalmBoost: number;
+  healthRegenBonus: number;
+}
+
+/**
+ * Pure, NaN-safe evaluator for fire sanctuary warmth radius and recovery boosts
+ * scaled by the number of lit Atlas trail braziers and proximity to the active fire.
+ */
+export function computeSanctuaryRecoveryBonus(
+  inSafeZone: boolean,
+  litBrazierCountRaw?: number,
+  distanceToFireRaw?: number
+): SanctuaryRecoveryBonus {
+  const litCount = Number.isFinite(litBrazierCountRaw)
+    ? Math.max(0, Math.min(8, Math.floor(litBrazierCountRaw as number)))
+    : 0;
+  const warmthRadiusMeters = Number((5.8 + Math.min(6, litCount) * 0.35).toFixed(2));
+
+  if (!inSafeZone) {
+    return {
+      warmthRadiusMeters,
+      staminaRecoveryMult: 1.0,
+      dreadCalmBoost: 0,
+      healthRegenBonus: 0,
+    };
+  }
+
+  const dist = Number.isFinite(distanceToFireRaw)
+    ? Math.max(0, Math.min(20, distanceToFireRaw as number))
+    : warmthRadiusMeters * 0.5;
+  const proximity = Math.max(0.25, Math.min(1.0, 1 - dist / warmthRadiusMeters));
+  const networkBonus = Math.min(6, litCount) * 0.06;
+
+  return {
+    warmthRadiusMeters,
+    staminaRecoveryMult: Number((1.0 + proximity * 0.28 + networkBonus).toFixed(3)),
+    dreadCalmBoost: Number((proximity * 0.16 + networkBonus * 0.45).toFixed(3)),
+    healthRegenBonus: Number((proximity * 1.4 + networkBonus * 2.5).toFixed(3)),
+  };
+}
+
 export function stepSurvival(state: SurvivalState, input: SurvivalStepInput): SurvivalState {
   const dt = Number.isFinite(input.dt) ? Math.min(Math.max(input.dt, 0), 0.1) : 0;
   const next: SurvivalState = { ...state, inSafeZone: input.inSafeZone };
+  const sanctuary = computeSanctuaryRecoveryBonus(
+    input.inSafeZone,
+    input.litBrazierCount,
+    input.distanceToFire
+  );
 
   // Pulse cooldown
   if (next.pulseCooldown > 0) {
@@ -276,7 +327,7 @@ export function stepSurvival(state: SurvivalState, input: SurvivalStepInput): Su
   if (input.isSprinting && input.isMoving && !input.isCrouching) {
     next.stamina = Math.max(0, next.stamina - 22 * dt);
   } else {
-    const recovery = input.inSafeZone ? 28 : input.isMoving ? 14 : 22;
+    const recovery = input.inSafeZone ? 28 * sanctuary.staminaRecoveryMult : input.isMoving ? 14 : 22;
     next.stamina = Math.min(next.maxStamina, next.stamina + recovery * dt);
   }
 
@@ -295,7 +346,7 @@ export function stepSurvival(state: SurvivalState, input: SurvivalStepInput): Su
     targetTemp = 37.0;
     rate = 0.75;
     // Gentle hearth healing
-    next.health = Math.min(next.maxHealth, next.health + 4.5 * dt);
+    next.health = Math.min(next.maxHealth, next.health + (4.5 + sanctuary.healthRegenBonus) * dt);
   } else {
     if (biomeInfo.ambientTempC <= -5) {
       // Snow Mountains cold
@@ -355,7 +406,7 @@ export function stepSurvival(state: SurvivalState, input: SurvivalStepInput): Su
   const ward = computeAmuletWardBonus(next.amuletEquipped);
 
   if (input.inSafeZone) {
-    next.dread = Math.max(0, (next.dread ?? 0) - (0.38 + ward.dreadDecayBoost) * dt);
+    next.dread = Math.max(0, (next.dread ?? 0) - (0.38 + ward.dreadDecayBoost + sanctuary.dreadCalmBoost) * dt);
   } else {
     const targetDread = Math.min(
       1,
