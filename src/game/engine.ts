@@ -39,6 +39,7 @@ import {
 } from './graphicsConfig';
 import { createWorldMaterials, WorldMaterialLibrary } from './materials';
 import { createPostProcessingPipeline, PostProcessingPipeline } from './postProcessing';
+import { computeLandmarkBeaconGlow, computeWindBannerFlutter } from './worldLandmarks';
 import {
   checkChimesSolved,
   checkMirrorsSolved,
@@ -1904,9 +1905,20 @@ export class AmanarEngine {
 
     // Animate new World Landmarks (shrines, lit braziers, hinged chests, wind banners, night stars & aurora)
     if (this.world.landmarks) {
+      const nightFactor = Math.max(0, Math.min(1, lightSample.lampGlowFactor * 1.15 - 0.15));
+      const landmarkVis = computeWeatherVisibilityFactor(this.weather, biome);
+
       this.world.landmarks.shrines.forEach((sv, idx) => {
+        const dist = Math.hypot(sv.x - this.playerX, sv.z - this.playerZ);
+        const beacon = computeLandmarkBeaconGlow(dist, landmarkVis, nightFactor, sv.activated);
         sv.orb.rotation.y += dt * (sv.activated ? 2.1 : 0.85);
-        sv.orb.position.y = 1.48 + Math.sin(t * 2.2 + idx.length) * 0.12;
+        sv.orb.position.y = 1.48 + Math.sin(t * beacon.pulseSpeed + idx.length) * 0.12;
+        const orbMat = sv.orb.material as THREE.MeshStandardMaterial;
+        orbMat.emissiveIntensity = beacon.emissiveIntensity;
+        const haloMat = sv.halo.material as THREE.SpriteMaterial;
+        haloMat.opacity = beacon.haloOpacity;
+        const hScale = beacon.haloScale * (1 + Math.sin(t * beacon.pulseSpeed + idx.length) * 0.06);
+        sv.halo.scale.set(hScale, hScale, 1);
         if (sv.activated) {
           const s = 0.92 + Math.sin(t * 10.5) * 0.12;
           sv.flame.scale.set(s, 0.94 + Math.cos(t * 13) * 0.15, s);
@@ -1930,17 +1942,17 @@ export class AmanarEngine {
         }
       });
 
-      // Wind-swept Amazigh woven banners
-      const windAmp = 0.14 + this.weather.windStrength * 0.18;
+      // Wind-swept Amazigh woven banners (gust-responsive flutter)
       for (let i = 0; i < this.world.landmarks.windBanners.length; i++) {
         const b = this.world.landmarks.windBanners[i];
         const ph = (b.userData.phase as number) || i;
-        b.rotation.z = Math.sin(t * 2.6 + ph) * windAmp;
-        b.rotation.x = Math.cos(t * 1.9 + ph) * (windAmp * 0.5);
+        const flutter = computeWindBannerFlutter(this.weather.windStrength, t, ph);
+        b.rotation.z = flutter.rotZ;
+        b.rotation.x = flutter.rotX;
+        b.scale.x = flutter.gustScale;
       }
 
       // Twinkling Middle Atlas starfield & alpine aurora veil (fade in cleanly at dusk/night)
-      const nightFactor = Math.max(0, Math.min(1, lightSample.lampGlowFactor * 1.15 - 0.15));
       const starMat = this.world.landmarks.starField.material as THREE.PointsMaterial;
       starMat.opacity = isUnderground ? 0 : nightFactor * (0.72 + Math.sin(t * 1.8) * 0.08);
       this.world.landmarks.starField.visible = starMat.opacity > 0.03;

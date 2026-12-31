@@ -20,6 +20,88 @@ export interface ShrineVisual {
   flame: THREE.Group;
   halo: THREE.Sprite;
   activated: boolean;
+  x: number;
+  z: number;
+}
+
+export interface LandmarkBeaconGlow {
+  emissiveIntensity: number;
+  haloOpacity: number;
+  haloScale: number;
+  pulseSpeed: number;
+}
+
+export interface WindBannerFlutter {
+  rotZ: number;
+  rotX: number;
+  gustScale: number;
+}
+
+/**
+ * Pure, NaN-safe helper that boosts shrine/landmark beacon glow across distance,
+ * mountain fog, and night darkness so undiscovered shrines act as diegetic wayfinding beacons.
+ */
+export function computeLandmarkBeaconGlow(
+  distanceRaw: number,
+  weatherVisibilityRaw: number,
+  nightFactorRaw: number,
+  activated: boolean
+): LandmarkBeaconGlow {
+  const distance = Number.isFinite(distanceRaw) && distanceRaw >= 0 ? distanceRaw : 0;
+  const visibility = Number.isFinite(weatherVisibilityRaw)
+    ? Math.max(0.25, Math.min(1, weatherVisibilityRaw))
+    : 1;
+  const nightFactor = Number.isFinite(nightFactorRaw)
+    ? Math.max(0, Math.min(1, nightFactorRaw))
+    : 0;
+
+  const fogBoost = 1 - visibility;
+  const distFactor = Math.min(1, Math.max(0, (distance - 6) / 48));
+
+  if (activated) {
+    return {
+      emissiveIntensity: Math.max(1.2, Math.min(2.8, 1.65 + fogBoost * 0.35 + nightFactor * 0.25)),
+      haloOpacity: Math.min(0.88, 0.58 + fogBoost * 0.18 + nightFactor * 0.12),
+      haloScale: 1.85 + distFactor * 0.45 + fogBoost * 0.3,
+      pulseSpeed: 2.6 + nightFactor * 0.4,
+    };
+  }
+
+  return {
+    emissiveIntensity: Math.max(
+      0.8,
+      Math.min(3.2, 1.15 + distFactor * 0.65 + fogBoost * 0.7 + nightFactor * 0.45)
+    ),
+    haloOpacity: Math.min(0.92, 0.44 + distFactor * 0.22 + fogBoost * 0.24 + nightFactor * 0.14),
+    haloScale: 1.45 + distFactor * 0.85 + fogBoost * 0.55,
+    pulseSpeed: 1.9 + fogBoost * 0.85,
+  };
+}
+
+/**
+ * Pure, NaN-safe helper for wind-swept Amazigh woven banners.
+ * Mountain gales accelerate flutter frequency, deepen sway amplitude, and add organic gust tension.
+ */
+export function computeWindBannerFlutter(
+  windStrengthRaw: number,
+  elapsedRaw: number,
+  phaseRaw: number
+): WindBannerFlutter {
+  const wind = Number.isFinite(windStrengthRaw)
+    ? Math.max(0, Math.min(2.5, windStrengthRaw))
+    : 0.35;
+  const elapsed = Number.isFinite(elapsedRaw) ? elapsedRaw : 0;
+  const phase = Number.isFinite(phaseRaw) ? phaseRaw : 0;
+
+  const gust = 0.5 + 0.5 * Math.sin(elapsed * 0.9 + phase * 1.7);
+  const freq = 2.4 + wind * 1.45;
+  const amp = (0.12 + wind * 0.19) * (0.78 + gust * 0.42);
+
+  return {
+    rotZ: Math.sin(elapsed * freq + phase) * amp,
+    rotX: Math.cos(elapsed * (freq * 0.72) + phase * 1.3) * (amp * 0.52),
+    gustScale: 1 + wind * 0.08 * gust,
+  };
 }
 
 export interface BrazierVisual {
@@ -277,6 +359,8 @@ export function buildWorldLandmarks(
       flame,
       halo,
       activated: false,
+      x: shrine.x,
+      z: shrine.z,
     });
 
     interactables.push({

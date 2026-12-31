@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { computeAyyurAnimationWeights, disposeObject3DResources } from './ayyurCharacter';
 import { computeFootstepVfxWeatherProfile, FootstepVfxSystem } from './footstepVfx';
 import { sanitizeBloomStrength, sanitizePostDynamicParams } from './postProcessing';
+import { computeLandmarkBeaconGlow, computeWindBannerFlutter } from './worldLandmarks';
 import {
   clampCameraAgainstWallBoxes,
   computeSlopeMovement,
@@ -2243,4 +2244,54 @@ test('Cycle 23: sanitizeBloomStrength clamps extremes and recovers cleanly from 
   assert.equal(sanitizeBloomStrength(9.9), 2);
   assert.equal(sanitizeBloomStrength(Number.NaN), 0.35);
   assert.equal(sanitizeBloomStrength(Number.POSITIVE_INFINITY), 0.35);
+});
+
+test('Cycle 24: computeLandmarkBeaconGlow boosts undiscovered shrine visibility in fog, night, and distance', () => {
+  const closeClearDay = computeLandmarkBeaconGlow(4, 1.0, 0.0, false);
+  const farFogNight = computeLandmarkBeaconGlow(54, 0.3, 1.0, false);
+  assert.ok(farFogNight.emissiveIntensity > closeClearDay.emissiveIntensity);
+  assert.ok(farFogNight.haloOpacity > closeClearDay.haloOpacity);
+  assert.ok(farFogNight.haloScale > closeClearDay.haloScale);
+  assert.ok(farFogNight.pulseSpeed > closeClearDay.pulseSpeed);
+});
+
+test('Cycle 24: computeLandmarkBeaconGlow distinguishes activated vs dormant shrines cleanly', () => {
+  const dormantNear = computeLandmarkBeaconGlow(4, 1.0, 0.0, false);
+  const activeNear = computeLandmarkBeaconGlow(4, 1.0, 0.0, true);
+  assert.ok(activeNear.emissiveIntensity > dormantNear.emissiveIntensity);
+  assert.ok(activeNear.haloScale > dormantNear.haloScale);
+  assert.ok(activeNear.pulseSpeed > dormantNear.pulseSpeed);
+});
+
+test('Cycle 24: computeLandmarkBeaconGlow sanitizes NaN, Infinity, and negative inputs', () => {
+  const res = computeLandmarkBeaconGlow(-50, Number.NaN, Number.POSITIVE_INFINITY, false);
+  assert.ok(Number.isFinite(res.emissiveIntensity) && res.emissiveIntensity >= 0.8 && res.emissiveIntensity <= 3.2);
+  assert.ok(Number.isFinite(res.haloOpacity) && res.haloOpacity >= 0 && res.haloOpacity <= 0.92);
+  assert.ok(Number.isFinite(res.haloScale) && res.haloScale > 0);
+  assert.ok(Number.isFinite(res.pulseSpeed) && res.pulseSpeed > 0);
+});
+
+test('Cycle 24: computeWindBannerFlutter intensifies sway envelope and gust scale under mountain gales', () => {
+  let maxCalmZ = 0;
+  let maxGaleZ = 0;
+  let maxCalmScale = 0;
+  let maxGaleScale = 0;
+  for (let i = 0; i < 60; i++) {
+    const t = i * 0.15;
+    const calm = computeWindBannerFlutter(0.15, t, 0.4);
+    const gale = computeWindBannerFlutter(1.5, t, 0.4);
+    maxCalmZ = Math.max(maxCalmZ, Math.abs(calm.rotZ));
+    maxGaleZ = Math.max(maxGaleZ, Math.abs(gale.rotZ));
+    maxCalmScale = Math.max(maxCalmScale, calm.gustScale);
+    maxGaleScale = Math.max(maxGaleScale, gale.gustScale);
+  }
+  assert.ok(maxGaleZ > maxCalmZ * 1.8, 'Gale winds should noticeably increase banner sway amplitude');
+  assert.ok(maxGaleScale > maxCalmScale, 'Gale winds should stretch banner gust scale');
+});
+
+test('Cycle 24: computeWindBannerFlutter stays finite and bounded under NaN/Infinity inputs', () => {
+  const res = computeWindBannerFlutter(Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY);
+  assert.ok(Number.isFinite(res.rotZ));
+  assert.ok(Number.isFinite(res.rotX));
+  assert.ok(Number.isFinite(res.gustScale) && res.gustScale >= 1);
 });
