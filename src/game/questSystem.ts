@@ -528,6 +528,36 @@ export function findNearestClimbLedge(
   return best;
 }
 
+export interface DetectorWeatherModulation {
+  rangeScale: number;
+  pingIntervalScale: number;
+  signalJitter: number;
+}
+
+/**
+ * Pure, NaN-safe atmospheric modulation for the Amazigh Artifact Detector.
+ * Dense fog extends resonance reach so the detector acts as a lifeline when sight fails,
+ * while mountain storms tighten pulse cadence and add subtle atmospheric static.
+ */
+export function computeDetectorWeatherModulation(
+  weatherVisibilityRaw: number,
+  stormIntensityRaw = 0
+): DetectorWeatherModulation {
+  const visibility = Number.isFinite(weatherVisibilityRaw)
+    ? Math.max(0.25, Math.min(1, weatherVisibilityRaw))
+    : 1;
+  const storm = Number.isFinite(stormIntensityRaw)
+    ? Math.max(0, Math.min(1, stormIntensityRaw))
+    : 0;
+
+  const fogDepth = 1 - visibility; // 0..0.75
+  const rangeScale = Math.min(1.18, 1 + fogDepth * 0.24);
+  const pingIntervalScale = Math.max(0.76, 1 - fogDepth * 0.14 - storm * 0.14);
+  const signalJitter = Math.min(0.18, storm * 0.12 + fogDepth * 0.08);
+
+  return { rangeScale, pingIntervalScale, signalJitter };
+}
+
 export interface DetectorReading {
   strength: number;
   relativeAngleRad: number | null;
@@ -548,12 +578,17 @@ export function computeDetectorReading(
   foundClues: readonly string[],
   discoveredShrines: readonly string[],
   creatures: readonly { x: number; z: number; state: string }[],
-  maxRange = 48
+  maxRange = 48,
+  weatherMod?: { weatherVisibility: number; stormIntensity?: number }
 ): DetectorReading {
   const px = Number.isFinite(playerX) ? playerX : 0;
   const pz = Number.isFinite(playerZ) ? playerZ : 0;
   const yaw = Number.isFinite(playerYaw) ? playerYaw : 0;
-  const range = Number.isFinite(maxRange) && maxRange > 1 ? maxRange : 48;
+  const baseRange = Number.isFinite(maxRange) && maxRange > 1 ? maxRange : 48;
+  const mod = weatherMod
+    ? computeDetectorWeatherModulation(weatherMod.weatherVisibility, weatherMod.stormIntensity ?? 0)
+    : null;
+  const range = mod ? baseRange * mod.rangeScale : baseRange;
 
   const foundClueSet = new Set(foundClues);
   const foundShrineSet = new Set(discoveredShrines);

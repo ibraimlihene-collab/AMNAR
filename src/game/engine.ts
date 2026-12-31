@@ -39,7 +39,7 @@ import {
 } from './graphicsConfig';
 import { createWorldMaterials, WorldMaterialLibrary } from './materials';
 import { createPostProcessingPipeline, PostProcessingPipeline } from './postProcessing';
-import { computeLandmarkBeaconGlow, computeWindBannerFlutter } from './worldLandmarks';
+import { computeBrazierFlameDynamics, computeLandmarkBeaconGlow, computeWindBannerFlutter } from './worldLandmarks';
 import {
   checkChimesSolved,
   checkMirrorsSolved,
@@ -109,6 +109,7 @@ import {
   ClimbLedge,
   craftRecipe,
   computeDetectorReading,
+  computeDetectorWeatherModulation,
   evaluateEnding,
   findNearestClimbLedge,
   SECRET_SHRINES,
@@ -1927,8 +1928,14 @@ export class AmanarEngine {
 
       this.world.landmarks.braziers.forEach((bv, key) => {
         if (bv.lit) {
-          const s = 0.9 + Math.sin(t * 11 + key.length) * 0.12;
-          bv.flame.scale.set(s, 0.92 + Math.cos(t * 14 + key.length) * 0.18, s);
+          const dyn = computeBrazierFlameDynamics(
+            this.weather.windStrength,
+            this.weather.rainIntensity,
+            t,
+            key.length
+          );
+          bv.flame.scale.set(dyn.scaleX, dyn.scaleY, dyn.scaleZ);
+          bv.flame.rotation.set(dyn.leanX, 0, dyn.leanZ);
         }
       });
 
@@ -2547,9 +2554,16 @@ export class AmanarEngine {
     // 7. Artifact Detector proximity audio pings (tracks clues, shrines & creatures)
     if (this.survival.detectorOn) {
       const det = this.computeDetectorReading();
+      const detWeatherMod = computeDetectorWeatherModulation(
+        computeWeatherVisibilityFactor(this.weather, biome),
+        Math.max(this.weather.rainIntensity, this.weather.snowIntensity)
+      );
       this.detectorPingTimer -= dt;
       if (this.detectorPingTimer <= 0 && det.strength > 0.08) {
-        this.detectorPingTimer = Math.max(0.28, 1.45 - det.strength * 1.1);
+        this.detectorPingTimer = Math.max(
+          0.24,
+          (1.45 - det.strength * 1.1) * detWeatherMod.pingIntervalScale
+        );
         if (
           det.distanceMeters !== null &&
           det.distanceMeters <= 8 &&
@@ -2706,13 +2720,19 @@ export class AmanarEngine {
   }
 
   private computeDetectorReading() {
+    const biome = getBiomeAt(this.playerX, this.playerZ);
     return computeDetectorReading(
       this.playerX,
       this.playerZ,
       this.playerYaw,
       this.story.foundClues,
       this.story.discoveredShrines,
-      this.creatures
+      this.creatures,
+      48,
+      {
+        weatherVisibility: computeWeatherVisibilityFactor(this.weather, biome),
+        stormIntensity: Math.max(this.weather.rainIntensity, this.weather.snowIntensity),
+      }
     );
   }
 

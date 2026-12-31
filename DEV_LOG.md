@@ -544,3 +544,21 @@
 - [ ] ربط انخفاض الرؤية والطقس العاصف بتوهّج وتردّد نبض كاشف الشذوذ (`computeDetectorReading` في `questSystem.ts` / `engine.ts`) مع تحصين ضد `NaN`.
 - [ ] إضافة مؤثّر بصري ديناميكي لاحتراق مواقد المسار (`braziers` في `worldLandmarks.ts` / `engine.ts`) يتأثر بشدّة الرياح والمطر دون انطفاء المواقد المشتعلة.
 - [ ] إضافة 5 اختبارات وحدة حتمية جديدة في `src/game/logic.test.ts` (هدف **122/122 اختبار ناجح**).
+
+---
+
+## الدورة 25 — 2026-12-31 (14:32 UTC)
+
+### القفزة التطويرية الطموحة المُنفّذة (4 ملفات كود واختبارات + سجل التطوير)
+- **تكيّف كاشف الشذوذ الأمازيغي مع الضباب والعواصف (`src/game/questSystem.ts` + `src/game/engine.ts`):**
+  - تصدير دالة `computeDetectorWeatherModulation(weatherVisibility, stormIntensity)` المحصّنة ضد `NaN` التي توسّع مدى الرنين حتى `1.18x` وسط الضباب الكثيف ليصبح الكاشف شريان استكشاف حقيقياً عند انعدام الرؤية، وتُسرّع وتيرة النبض الصوتي (`pingIntervalScale` حتى `0.76x`) مع تشويش جوي طفيف (`signalJitter`) أثناء العواصف.
+  - إضافة معامل اختياري `weatherMod` إلى `computeDetectorReading` مع الحفاظ على التوافق الكامل للخلف، وربط بيانات الرؤية والعاصفة الحية بكلٍّ من قراءة الكاشف ومؤقّت النبضات في `engine.ts`.
+- **ديناميكيات لهب مواقد المسار تحت الرياح والمطر (`src/game/worldLandmarks.ts` + `src/game/engine.ts`):**
+  - تصدير دالة `computeBrazierFlameDynamics(windStrength, rainIntensity, elapsed, phase)` المحصّنة ضد `NaN` لحساب ميلان اللهب بفعل الرياح (`leanX` و`leanZ`) وتسارع ارتعاشه وتقلّصه الطفيف تحت المطر مع ضمان بقاء المواقد المشتعلة دافئة وآمنة (`scaleY >= 0.68` و`emberIntensity >= 0.72`)، وربطها بحلقة `braziers` في `engine.ts`.
+- **اختبارات الوحدة (`src/game/logic.test.ts`):**
+  - إضافة 5 اختبارات حتمية جديدة (إجمالي **122/122 اختباراً ناجحاً**) تغطي `computeDetectorWeatherModulation`، وتوسيع مدى `computeDetectorReading` في الضباب، و`computeBrazierFlameDynamics` وحالات `NaN`.
+
+### أولويات الدورة 26 (الساعة القادمة)
+- [ ] ربط مستوى الرعب (`dread`) والبرد القارس (`temperature`) بتواتر اهتزاز اليد/التصويب وإضاءة المصباح المتقطعة في `dynamicLighting.ts` و`engine.ts`.
+- [ ] تحسين نظام تقييم الإكمال والرتب في `questSystem.ts` بإضافة شارات إنجاز استكشافية عربية (مثل «حارس المواقد» و«كاشف المزارات») وعرضها في `Overlays.tsx`.
+- [ ] إضافة 5 اختبارات وحدة حتمية جديدة في `src/game/logic.test.ts` (هدف **127/127 اختبار ناجح**).

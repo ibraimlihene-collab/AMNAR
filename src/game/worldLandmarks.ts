@@ -104,6 +104,51 @@ export function computeWindBannerFlutter(
   };
 }
 
+export interface BrazierFlameDynamics {
+  scaleX: number;
+  scaleY: number;
+  scaleZ: number;
+  leanX: number;
+  leanZ: number;
+  emberIntensity: number;
+}
+
+/**
+ * Pure, NaN-safe helper for lit trail braziers under mountain wind and rain.
+ * Gales tilt and stretch the flame; rain accelerates sizzle flicker and trims peak height
+ * slightly while keeping safe-hearth embers reliably burning.
+ */
+export function computeBrazierFlameDynamics(
+  windStrengthRaw: number,
+  rainIntensityRaw: number,
+  elapsedRaw: number,
+  phaseRaw: number
+): BrazierFlameDynamics {
+  const wind = Number.isFinite(windStrengthRaw)
+    ? Math.max(0, Math.min(2.5, windStrengthRaw))
+    : 0.25;
+  const rain = Number.isFinite(rainIntensityRaw)
+    ? Math.max(0, Math.min(1, rainIntensityRaw))
+    : 0;
+  const elapsed = Number.isFinite(elapsedRaw) ? elapsedRaw : 0;
+  const phase = Number.isFinite(phaseRaw) ? phaseRaw : 0;
+
+  const flickerFreq = 10.5 + wind * 3.2 + rain * 4.5;
+  const waveA = Math.sin(elapsed * flickerFreq + phase);
+  const waveB = Math.cos(elapsed * (flickerFreq * 1.24) + phase * 1.3);
+
+  const rainTrim = 1 - rain * 0.16;
+  const scaleX = Math.max(0.68, (0.9 + waveA * (0.11 + wind * 0.04)) * (1 - rain * 0.06));
+  const scaleY = Math.max(0.68, (0.94 + waveB * (0.15 + rain * 0.06) + wind * 0.08) * rainTrim);
+  const scaleZ = Math.max(0.68, (0.9 - waveA * (0.09 + wind * 0.03)) * (1 - rain * 0.06));
+
+  const leanZ = Math.max(-0.48, Math.min(0.48, wind * 0.18 + waveA * (0.04 + wind * 0.05)));
+  const leanX = Math.max(-0.32, Math.min(0.32, waveB * (0.03 + wind * 0.06)));
+  const emberIntensity = Math.max(0.72, Math.min(1.25, 1.0 + wind * 0.08 - rain * 0.14 + waveA * 0.05));
+
+  return { scaleX, scaleY, scaleZ, leanX, leanZ, emberIntensity };
+}
+
 export interface BrazierVisual {
   id: string;
   flame: THREE.Group;

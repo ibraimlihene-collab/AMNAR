@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { computeAyyurAnimationWeights, disposeObject3DResources } from './ayyurCharacter';
 import { computeFootstepVfxWeatherProfile, FootstepVfxSystem } from './footstepVfx';
 import { sanitizeBloomStrength, sanitizePostDynamicParams } from './postProcessing';
-import { computeLandmarkBeaconGlow, computeWindBannerFlutter } from './worldLandmarks';
+import { computeBrazierFlameDynamics, computeLandmarkBeaconGlow, computeWindBannerFlutter } from './worldLandmarks';
 import {
   clampCameraAgainstWallBoxes,
   computeSlopeMovement,
@@ -88,6 +88,7 @@ import {
 import {
   canCraftRecipe,
   computeDetectorReading,
+  computeDetectorWeatherModulation,
   computeExpeditionCompletion,
   findNearestUnsolvedPuzzle,
   getArabicCompassDirection,
@@ -2294,4 +2295,58 @@ test('Cycle 24: computeWindBannerFlutter stays finite and bounded under NaN/Infi
   assert.ok(Number.isFinite(res.rotZ));
   assert.ok(Number.isFinite(res.rotX));
   assert.ok(Number.isFinite(res.gustScale) && res.gustScale >= 1);
+});
+
+test('Cycle 25: computeDetectorWeatherModulation boosts fog range and tightens storm ping cadence', () => {
+  const clear = computeDetectorWeatherModulation(1.0, 0.0);
+  const stormFog = computeDetectorWeatherModulation(0.3, 0.9);
+  assert.equal(clear.rangeScale, 1);
+  assert.equal(clear.pingIntervalScale, 1);
+  assert.equal(clear.signalJitter, 0);
+  assert.ok(stormFog.rangeScale > 1.1 && stormFog.rangeScale <= 1.18);
+  assert.ok(stormFog.pingIntervalScale < 0.85 && stormFog.pingIntervalScale >= 0.76);
+  assert.ok(stormFog.signalJitter > 0.1 && stormFog.signalJitter <= 0.18);
+});
+
+test('Cycle 25: computeDetectorWeatherModulation sanitizes NaN and out-of-range inputs', () => {
+  const res = computeDetectorWeatherModulation(Number.NaN, Number.POSITIVE_INFINITY);
+  assert.equal(res.rangeScale, 1);
+  assert.equal(res.pingIntervalScale, 1);
+  assert.equal(res.signalJitter, 0);
+});
+
+test('Cycle 25: computeDetectorReading extends detection reach in dense fog when weatherMod is supplied', () => {
+  const shrine = SECRET_SHRINES[0];
+  // Stand 51m away: outside base 48m range in clear weather, inside ~56m range in dense fog
+  const px = shrine.x + 51;
+  const pz = shrine.z;
+  const allClues = WORLD_CLUES.map((c) => c.id);
+  const clearReading = computeDetectorReading(px, pz, 0, allClues, [], [], 48, {
+    weatherVisibility: 1.0,
+    stormIntensity: 0,
+  });
+  const fogReading = computeDetectorReading(px, pz, 0, allClues, [], [], 48, {
+    weatherVisibility: 0.3,
+    stormIntensity: 0.8,
+  });
+  assert.equal(clearReading.strength, 0);
+  assert.ok(fogReading.strength > 0, 'Dense fog weatherMod should extend detector resonance range');
+  assert.equal(fogReading.targetKind, 'shrine');
+});
+
+test('Cycle 25: computeBrazierFlameDynamics tilts flame with wind and keeps embers alive in rain', () => {
+  const calmDry = computeBrazierFlameDynamics(0.1, 0.0, 1.0, 0.5);
+  const galeRain = computeBrazierFlameDynamics(1.8, 0.9, 1.0, 0.5);
+  assert.ok(galeRain.leanZ > calmDry.leanZ + 0.15, 'Strong wind should noticeably tilt brazier flame');
+  assert.ok(galeRain.scaleY >= 0.68 && galeRain.emberIntensity >= 0.72, 'Rain should never extinguish lit braziers');
+});
+
+test('Cycle 25: computeBrazierFlameDynamics stays finite and bounded under NaN/Infinity inputs', () => {
+  const res = computeBrazierFlameDynamics(Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NaN);
+  assert.ok(Number.isFinite(res.scaleX) && res.scaleX >= 0.68);
+  assert.ok(Number.isFinite(res.scaleY) && res.scaleY >= 0.68);
+  assert.ok(Number.isFinite(res.scaleZ) && res.scaleZ >= 0.68);
+  assert.ok(Number.isFinite(res.leanX) && Math.abs(res.leanX) <= 0.32);
+  assert.ok(Number.isFinite(res.leanZ) && Math.abs(res.leanZ) <= 0.48);
+  assert.ok(Number.isFinite(res.emberIntensity) && res.emberIntensity >= 0.72);
 });
