@@ -133,6 +133,66 @@ export default function App() {
     engineRef.current?.setModalOpen(false);
   }, []);
 
+  const isAnyModalOpen =
+    titleSettingsOpen ||
+    Boolean(activeNpc) ||
+    Boolean(activePuzzle) ||
+    inventoryOpen ||
+    journalOpen ||
+    phase === 'paused' ||
+    phase === 'gameover';
+
+  // Trap keyboard Tab focus inside the active dialog and restore focus on close
+  useEffect(() => {
+    if (!isAnyModalOpen) return;
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    const selector =
+      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+    const getActiveDialog = () => {
+      const dialogs = document.querySelectorAll<HTMLElement>('[role="dialog"]');
+      return dialogs.length > 0 ? dialogs[dialogs.length - 1] : null;
+    };
+
+    const rafId = requestAnimationFrame(() => {
+      const dialog = getActiveDialog();
+      if (!dialog) return;
+      const focusables = Array.from(dialog.querySelectorAll<HTMLElement>(selector));
+      if (focusables.length > 0 && !dialog.contains(document.activeElement)) {
+        focusables[0].focus();
+      }
+    });
+
+    const onTabKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab') return;
+      const dialog = getActiveDialog();
+      if (!dialog) return;
+      const focusables = Array.from(dialog.querySelectorAll<HTMLElement>(selector));
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement as HTMLElement | null;
+      if (e.shiftKey) {
+        if (!active || active === first || !dialog.contains(active)) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (!active || active === last || !dialog.contains(active)) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+
+    window.addEventListener('keydown', onTabKey);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('keydown', onTabKey);
+      if (previouslyFocused && previouslyFocused.isConnected) {
+        previouslyFocused.focus();
+      }
+    };
+  }, [isAnyModalOpen, activeNpc, activePuzzle, inventoryOpen, journalOpen, titleSettingsOpen, phase]);
+
   // Ensure any open sub-modal dismisses cleanly whenever a 3D cinematic takes over
   useEffect(() => {
     if (hud.cinematicCaption) {

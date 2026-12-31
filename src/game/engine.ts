@@ -2383,7 +2383,7 @@ export class AmanarEngine {
       let nearestAlert = this.creatures[0];
       let nearestDist = Infinity;
       for (const cr of this.creatures) {
-        if (cr.state === 'investigate' || cr.state === 'chase') {
+        if (cr.state === 'detect' || cr.state === 'investigate' || cr.state === 'chase') {
           const d = Math.hypot(cr.x - this.playerX, cr.z - this.playerZ);
           if (d < nearestDist) {
             nearestDist = d;
@@ -2736,7 +2736,9 @@ export class AmanarEngine {
     this.sound.dispose();
     this.footstepVfx.dispose();
     this.playerRig?.dispose();
-    this.world?.landmarks?.dispose();
+    this.npcRigs.forEach((r) => r.dispose());
+    this.creatureRigs.forEach((r) => r.dispose());
+    this.world?.dispose();
     this.postProcessing?.dispose();
     this.materials.dispose();
     this.renderer.dispose();

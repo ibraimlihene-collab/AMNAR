@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   AyyurClipName,
   computeAyyurAnimationWeights,
+  disposeObject3DResources,
   loadAyyurGlb,
   LoadedAyyurGlb,
 } from './ayyurCharacter';
@@ -48,6 +49,7 @@ export interface NpcRig {
   accentProp: THREE.Object3D;
   x: number;
   z: number;
+  dispose: () => void;
 }
 
 export interface CreatureRig {
@@ -59,6 +61,7 @@ export interface CreatureRig {
   telegraphRing: THREE.Mesh;
   flashMaterials: THREE.MeshStandardMaterial[];
   baseEmissiveColors: number[];
+  dispose: () => void;
 }
 
 function makeContactShadow(mat: THREE.MeshBasicMaterial, radius: number): THREE.Mesh {
@@ -101,6 +104,7 @@ function buildSculptedHumanHead(opts: {
   hairStyle: 'windswept' | 'headscarf' | 'beanie' | 'mask';
   headwearMat?: THREE.Material;
   trimMat?: THREE.Material;
+  ownedMaterials?: THREE.Material[];
 }): THREE.Group {
   const head = new THREE.Group();
 
@@ -162,6 +166,7 @@ function buildSculptedHumanHead(opts: {
       metalness: 0.04,
       envMapIntensity: 0.3,
     });
+    opts.ownedMaterials?.push(scleraMat);
     for (const side of [-1, 1]) {
       const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.0135, 10, 8), scleraMat);
       sclera.scale.set(1.15, 0.82, 0.8);
@@ -190,6 +195,7 @@ function buildSculptedHumanHead(opts: {
       metalness: 0.02,
       envMapIntensity: 0.14,
     });
+    opts.ownedMaterials?.push(lipMat);
     const lips = new THREE.Mesh(new THREE.CapsuleGeometry(0.007, 0.028, 4, 6), lipMat);
     lips.rotation.z = Math.PI / 2;
     lips.position.set(0, 0.052, 0.095);
@@ -539,23 +545,9 @@ export function buildPlayerRig(
       beamGeo.dispose();
       pulseMat.dispose();
       pulseGeo.dispose();
-      rig.glbModel?.traverse((obj) => {
-        const mesh = obj as THREE.Mesh;
-        if (mesh.isMesh) {
-          mesh.geometry?.dispose();
-          const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-          for (const m of mats) {
-            if (!m) continue;
-            const std = m as THREE.MeshStandardMaterial;
-            std.map?.dispose();
-            std.normalMap?.dispose();
-            std.roughnessMap?.dispose();
-            std.metalnessMap?.dispose();
-            std.emissiveMap?.dispose();
-            m.dispose();
-          }
-        }
-      });
+      if (rig.glbModel) {
+        disposeObject3DResources(rig.glbModel);
+      }
     },
   };
 
@@ -986,6 +978,7 @@ export function buildNpcRig(
   upperBody.add(rightArm);
 
   // Sculpted Human Head with Distinct Cultural Silhouette
+  const npcOwnedMaterials: THREE.Material[] = [];
   const head = buildSculptedHumanHead({
     skinMat,
     hairMat,
@@ -995,6 +988,7 @@ export function buildNpcRig(
       id === 'taslit' || id === 'idir' ? 'headscarf' : id === 'aksel' ? 'beanie' : 'mask',
     headwearMat: id === 'guardian' ? mats.bronze : id === 'idir' ? trimMat : robeMat,
     trimMat,
+    ownedMaterials: npcOwnedMaterials,
   });
   head.position.set(0, 0.56, 0.01);
   upperBody.add(head);
@@ -1020,15 +1014,15 @@ export function buildNpcRig(
     bulb.position.set(0.12, -0.1, 0);
     const cap = new THREE.Mesh(new THREE.ConeGeometry(0.072, 0.06, 6), mats.bronze);
     cap.position.set(0.12, -0.02, 0);
-    const halo = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: mats.warmGlowTex,
-        transparent: true,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        opacity: 0.72,
-      })
-    );
+    const haloMat = new THREE.SpriteMaterial({
+      map: mats.warmGlowTex,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      opacity: 0.72,
+    });
+    npcOwnedMaterials.push(haloMat);
+    const halo = new THREE.Sprite(haloMat);
     halo.position.set(0.12, -0.1, 0);
     halo.scale.set(0.88, 0.88, 0.88);
     accentProp.add(hook, bulb, cap, halo);
@@ -1043,7 +1037,19 @@ export function buildNpcRig(
         : id === 'idir'
           ? 'إدير'
           : 'الحارس العتيق';
-  return { id, name, root, upperBody, head, leftArm, rightArm, accentProp, x, z };
+  let npcDisposed = false;
+  const dispose = () => {
+    if (npcDisposed) return;
+    npcDisposed = true;
+    npcOwnedMaterials.forEach((m) => m.dispose());
+    root.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (mesh.isMesh) {
+        mesh.geometry?.dispose();
+      }
+    });
+  };
+  return { id, name, root, upperBody, head, leftArm, rightArm, accentProp, x, z, dispose };
 }
 
 /**
@@ -1368,6 +1374,21 @@ export function buildCreatureRig(state: CreatureState, mats: WorldMaterialLibrar
   telegraphRing.visible = false;
   root.add(telegraphRing);
 
+  let creatureDisposed = false;
+  const dispose = () => {
+    if (creatureDisposed) return;
+    creatureDisposed = true;
+    ringGeo.dispose();
+    ringMat.dispose();
+    flashMaterials.forEach((m) => m.dispose());
+    root.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (mesh.isMesh && mesh !== telegraphRing) {
+        mesh.geometry?.dispose();
+      }
+    });
+  };
+
   return {
     id: state.id,
     archetype: state.archetype,
@@ -1377,6 +1398,7 @@ export function buildCreatureRig(state: CreatureState, mats: WorldMaterialLibrar
     telegraphRing,
     flashMaterials,
     baseEmissiveColors,
+    dispose,
   };
 }
 

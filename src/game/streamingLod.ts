@@ -10,6 +10,8 @@ export interface StreamingLodEvalInput {
   lodMult: number;
   prevLod: 0 | 1 | 2;
   isPlayerInside: boolean;
+  outOfFrustumFrames?: number;
+  frustumGraceFrames?: number;
 }
 
 export interface StreamingLodEvalResult {
@@ -49,8 +51,34 @@ export function evaluateStreamingLod(input: StreamingLodEvalInput): StreamingLod
   const radius = Number.isFinite(input.boundingRadius) ? Math.max(0, input.boundingRadius!) : 0;
   const surfaceDist = Math.max(0, safeDist - radius);
 
+  const graceFrames =
+    Number.isFinite(input.frustumGraceFrames) && (input.frustumGraceFrames ?? 0) > 0
+      ? Math.floor(input.frustumGraceFrames!)
+      : 0;
+  const outFrames =
+    Number.isFinite(input.outOfFrustumFrames) && (input.outOfFrustumFrames ?? 0) >= 0
+      ? Math.floor(input.outOfFrustumFrames!)
+      : 0;
+
   if (!input.inFrustum) {
-    // Behind or outside camera view: immediately drop full detail & interior props
+    // Frustum-edge hysteresis: hold recently visible nearby nodes for a few grace frames
+    // to eliminate popping during rapid camera turns before culling out-of-view geometry.
+    if (
+      graceFrames > 0 &&
+      outFrames < graceFrames &&
+      (input.prevLod === 0 || input.prevLod === 1) &&
+      surfaceDist <= nearLimit + 4
+    ) {
+      return {
+        lod: input.prevLod,
+        showDetail: input.prevLod === 0,
+        showProxy: input.prevLod === 1,
+        showInterior: input.prevLod === 0 && surfaceDist <= interiorLimit,
+        culledOutOfView: false,
+      };
+    }
+
+    // Behind or outside camera view: drop full detail & interior props
     return {
       lod: 2,
       showDetail: false,
@@ -106,6 +134,7 @@ export interface StreamingLodNode {
   farDist: number;
   interiorDist: number;
   currentLod: 0 | 1 | 2;
+  outOfFrustumFrames: number;
 }
 
 export interface StreamingLodStats {
@@ -133,10 +162,11 @@ export class StreamingLodController {
     interiorsStreamed: 0,
   };
 
-  public register(node: Omit<StreamingLodNode, 'currentLod'>) {
+  public register(node: Omit<StreamingLodNode, 'currentLod' | 'outOfFrustumFrames'>) {
     this.nodes.push({
       ...node,
       currentLod: 0,
+      outOfFrustumFrames: 0,
     });
     this.stats.totalNodes = this.nodes.length;
   }
@@ -164,6 +194,7 @@ export class StreamingLodController {
       const node = this.nodes[i];
       this.scratchSphere.set(node.center, node.boundingRadius);
       const inFrustum = this.frustum.intersectsSphere(this.scratchSphere);
+      node.outOfFrustumFrames = inFrustum ? 0 : node.outOfFrustumFrames + 1;
       const dist = camPos.distanceTo(node.center);
       const isPlayerInside =
         activeInteriorZoneId !== null && node.interiorZoneId === activeInteriorZoneId;
@@ -178,6 +209,8 @@ export class StreamingLodController {
         lodMult,
         prevLod: node.currentLod,
         isPlayerInside,
+        outOfFrustumFrames: node.outOfFrustumFrames - 1,
+        frustumGraceFrames: 4,
       });
 
       node.currentLod = res.lod;

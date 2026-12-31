@@ -342,21 +342,33 @@ export const NPC_DIALOGUES: Record<
 };
 
 export function checkMirrorsSolved(mirrors: number[]): boolean {
-  return mirrors.length === 3 && mirrors.every((v, i) => v === MIRROR_SOLUTION[i]);
+  return (
+    Array.isArray(mirrors) &&
+    mirrors.length === 3 &&
+    mirrors.every((v, i) => Number.isFinite(v) && v === MIRROR_SOLUTION[i])
+  );
 }
 
 export function checkSluicesSolved(sluices: number[]): boolean {
-  return sluices.length === 3 && sluices.every((v, i) => v === SLUICE_SOLUTION[i]);
+  return (
+    Array.isArray(sluices) &&
+    sluices.length === 3 &&
+    sluices.every((v, i) => Number.isFinite(v) && v === SLUICE_SOLUTION[i])
+  );
 }
 
 export function checkChimesSolved(chimeInput: number[]): boolean {
-  if (chimeInput.length < CHIME_SOLUTION.length) return false;
+  if (!Array.isArray(chimeInput) || chimeInput.length < CHIME_SOLUTION.length) return false;
   const tail = chimeInput.slice(-CHIME_SOLUTION.length);
-  return tail.every((v, i) => v === CHIME_SOLUTION[i]);
+  return tail.every((v, i) => Number.isFinite(v) && v === CHIME_SOLUTION[i]);
 }
 
 export function checkTifinaghSolved(slots: number[]): boolean {
-  return slots.length === 4 && slots.every((v, i) => v === TIFINAGH_SOLUTION[i]);
+  return (
+    Array.isArray(slots) &&
+    slots.length === 4 &&
+    slots.every((v, i) => Number.isFinite(v) && v === TIFINAGH_SOLUTION[i])
+  );
 }
 
 export function countSolvedPuzzles(puzzles: PuzzleProgress): number {

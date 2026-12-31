@@ -127,6 +127,46 @@ export interface LoadedAyyurGlb {
 
 const AYYUR_GLB_URL = '/assets/models/ayyur.glb';
 
+/**
+ * Safely disposes all geometries, materials, and PBR texture maps in an Object3D subtree.
+ */
+export function disposeObject3DResources(root: THREE.Object3D): void {
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set<THREE.Material>();
+  const textures = new Set<THREE.Texture>();
+
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    if (mesh.geometry) geometries.add(mesh.geometry);
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const m of mats) {
+      if (!m) continue;
+      materials.add(m);
+      const std = m as THREE.MeshStandardMaterial;
+      const maps = [
+        std.map,
+        std.normalMap,
+        std.roughnessMap,
+        std.metalnessMap,
+        std.emissiveMap,
+        std.alphaMap,
+        std.bumpMap,
+        std.aoMap,
+        std.displacementMap,
+        std.lightMap,
+      ];
+      for (const tex of maps) {
+        if (tex) textures.add(tex);
+      }
+    }
+  });
+
+  textures.forEach((t) => t.dispose());
+  materials.forEach((m) => m.dispose());
+  geometries.forEach((g) => g.dispose());
+}
+
 export function loadAyyurGlb(maxAnisotropy: number): Promise<LoadedAyyurGlb> {
   return new Promise((resolve, reject) => {
     const loader = new GLTFLoader();
@@ -189,23 +229,7 @@ export function loadAyyurGlb(maxAnisotropy: number): Promise<LoadedAyyurGlb> {
         for (const name of clipNames) {
           const clip = THREE.AnimationClip.findByName(gltf.animations, name);
           if (!clip) {
-            model.traverse((obj) => {
-              const mesh = obj as THREE.Mesh;
-              if (mesh.isMesh) {
-                mesh.geometry?.dispose();
-                const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-                for (const m of mats) {
-                  if (!m) continue;
-                  const std = m as THREE.MeshStandardMaterial;
-                  std.map?.dispose();
-                  std.normalMap?.dispose();
-                  std.roughnessMap?.dispose();
-                  std.metalnessMap?.dispose();
-                  std.emissiveMap?.dispose();
-                  m.dispose();
-                }
-              }
-            });
+            disposeObject3DResources(model);
             reject(new Error(`Missing required animation clip "${name}" in ${AYYUR_GLB_URL}`));
             return;
           }

@@ -255,3 +255,28 @@
 - [ ] إضافة حصر تركيز لوحة المفاتيح (`Tab` focus trap) وإعادة التركيز عند إغلاق النوافذ المودالية في `src/App.tsx`.
 - [ ] إضافة تباطؤ (Hysteresis) زمني أو هامشي لاستبعاد العناصر عند حافة مجال الرؤية في `StreamingLodController` لتقليل الوميض عند دوران الكاميرا السريع.
 - [ ] إضافة مسار تحرير لمواد رؤوس الشخصيات (`scleraMat` و`lipMat`) ومواد نوافذ القصبات (`winGlowMat`) في `entities3d.ts` و`worldBuilder.ts`.
+
+---
+
+## الدورة 11 — 2026-12-31 (00:26 UTC)
+
+### القفزة التطويرية الطموحة المُنفّذة (9 ملفات كود واختبارات + سجل التطوير)
+- **تحرير شامل لخامات وموارد GPU (`src/game/ayyurCharacter.ts` + `src/game/entities3d.ts` + `src/game/worldBuilder.ts` + `src/game/engine.ts`):**
+  - استخراج وتصدير دالة `disposeObject3DResources(root)` مع إزالة التكرار عبر `Set` لتحرير الهندسات والمواد وجميع قنوات الخامات (`map`، `normalMap`، `roughnessMap`، `metalnessMap`، `emissiveMap`، `alphaMap`، `bumpMap`، `aoMap`، `displacementMap`، `lightMap`) عند رفض تحميل GLB أو التنظيف النهائي.
+  - إضافة مسارات `dispose()` صريحة على `NpcRig` (تحرير `scleraMat` و`lipMat` وهالة المصباح والهندسات)، وعلى `CreatureRig` (تحرير حلقة التحذير ومواد الوميض)، وعلى `BuiltWorld` (تحرير `landmarks` ومواد توهج نوافذ القصبات `winGlowMat`)، وربطها جميعاً داخل `AmanarEngine.dispose()`.
+- **هامش تباطؤ حافة مجال الرؤية في تدفّق المستويات (`src/game/streamingLod.ts`):**
+  - إضافة آلية `frustumGraceFrames` (4 إطارات سماح) داخل `evaluateStreamingLod` و`StreamingLodController` للاحتفاظ مؤقتاً بتفاصيل المعالم القريبة عند حافة مجال الرؤية أثناء الدوران السريع للكاميرا، مما يمنع وميض وقفزات LOD دون التضحية بكفاءة الاستبعاد خارج الرؤية.
+- **حصر التركيز بلوحة المفاتيح وتوحيد حوارات RTL (`src/App.tsx` + `src/components/Overlays.tsx`):**
+  - إضافة حصر تركيز (`Tab` / `Shift+Tab` focus trap) تلقائي داخل النافذة الحوارية النشطة مع نقل التركيز إليها عند الفتح واستعادة التركيز للعنصر السابق عند الإغلاق في `src/App.tsx`.
+  - توحيد خصائص `dir="rtl"` و`role="dialog"` و`aria-modal="true"` و`aria-label` عربي عبر جميع النوافذ الست في `src/components/Overlays.tsx` (الحقيبة، المذكرة، الإعدادات، النهاية، الحوار، والألغاز).
+- **تفعيل همسة الرعب الاتجاهية فور لحظة الإقفال (`src/game/engine.ts`) وتحصين الألغاز (`src/game/puzzleLogic.ts`):**
+  - شمول حالة `detect` في فحص أقرب مخلوق منبّه داخل `engine.ts` حتى تنطلق همسة الرعب المكانية (`playThreatWhisper`) فور إقفال المخلوق على أيور.
+  - تحصين دوال التحقق في `puzzleLogic.ts` (`checkMirrorsSolved`، `checkSluicesSolved`، `checkChimesSolved`، `checkTifinaghSolved`) ضد المدخلات غير المنتهية (`NaN`/`Infinity`) أو التالفة.
+- **اختبارات الوحدة (`src/game/logic.test.ts`):**
+  - إضافة 5 اختبارات حتمية جديدة (إجمالي **52/52 اختباراً ناجحاً**) تغطي `disposeObject3DResources`، وتباطؤ حافة مجال الرؤية في `evaluateStreamingLod` و`StreamingLodController`، وانتقال `detect`/`search` في الذكاء الاصطناعي، وتحصين دوال الألغاز.
+
+### أولويات الدورة 12 (الساعة القادمة)
+- [ ] توسيع `BuiltWorld.dispose()` في `src/game/worldBuilder.ts` لتحرير هندسات العالم المملوكة (التضاريس، الجزيئات المحيطية، السماء، الشلال، والنهر) مع التحقق من عدم المساس بالمواد المشتركة في `WorldMaterialLibrary`.
+- [ ] تطوير سلوك «التمويه الصوتي / الاستجابة للرمي أو النبضة» أو تحسين توزيع نقاط الدوريات للمخلوقات في `src/game/creatureAI.ts` مع حالة توتر صوتي متدرّج.
+- [ ] إضافة مؤشر اتجاهي لطيف في البوصلة (`src/components/GameHud.tsx`) يُظهر المسافة واتجاه أقرب معبد سري أو دليل عند تشغيل كاشف الآثار (`detectorOn`).
+- [ ] إضافة اختبارات وحدة جديدة تغطي سلوك `BuiltWorld` / `NpcRig` / `CreatureRig` وتحصين `terrainMath.ts` لحدود الخريطة والارتفاعات.

@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { computeAyyurAnimationWeights } from './ayyurCharacter';
+import * as THREE from 'three';
+import { computeAyyurAnimationWeights, disposeObject3DResources } from './ayyurCharacter';
 import {
   clampCameraAgainstWallBoxes,
   computeSlopeMovement,
@@ -18,7 +19,7 @@ import {
   WATER_LEVEL,
   WORLD_PLAY_RADIUS,
 } from './terrainMath';
-import { evaluateStreamingLod } from './streamingLod';
+import { evaluateStreamingLod, StreamingLodController } from './streamingLod';
 import {
   advanceTimeOfDay,
   evaluateDynamicLighting,
@@ -1155,4 +1156,184 @@ test('Cycle 10: canCraftRecipe and craftRecipe aggregate and consume across spli
     .filter((i) => i.id === 'atlas_thyme')
     .reduce((s, i) => s + i.quantity, 0);
   assert.equal(remainingThyme, 1);
+});
+
+test('Cycle 11: disposeObject3DResources frees alphaMap, bumpMap, aoMap, standard maps, materials & geometry once', () => {
+  const group = new THREE.Group();
+  const geo = new THREE.BoxGeometry(1, 1, 1);
+  let geoDisposed = 0;
+  let matDisposed = 0;
+  const texDisposed = new Map<string, number>();
+
+  const makeTrackedTex = (key: string) => {
+    const t = new THREE.Texture();
+    t.dispose = () => {
+      texDisposed.set(key, (texDisposed.get(key) ?? 0) + 1);
+    };
+    return t;
+  };
+
+  const sharedAlpha = makeTrackedTex('alphaMap');
+  const mat = new THREE.MeshStandardMaterial({
+    map: makeTrackedTex('map'),
+    normalMap: makeTrackedTex('normalMap'),
+    alphaMap: sharedAlpha,
+    bumpMap: makeTrackedTex('bumpMap'),
+    aoMap: makeTrackedTex('aoMap'),
+  });
+  mat.dispose = () => {
+    matDisposed++;
+  };
+  geo.dispose = () => {
+    geoDisposed++;
+  };
+
+  const meshA = new THREE.Mesh(geo, mat);
+  const meshB = new THREE.Mesh(geo, mat);
+  group.add(meshA, meshB);
+
+  disposeObject3DResources(group);
+  assert.equal(geoDisposed, 1);
+  assert.equal(matDisposed, 1);
+  assert.equal(texDisposed.get('map'), 1);
+  assert.equal(texDisposed.get('normalMap'), 1);
+  assert.equal(texDisposed.get('alphaMap'), 1);
+  assert.equal(texDisposed.get('bumpMap'), 1);
+  assert.equal(texDisposed.get('aoMap'), 1);
+});
+
+test('Cycle 11: evaluateStreamingLod frustum-edge hysteresis holds LOD0 during grace frames before culling', () => {
+  const held = evaluateStreamingLod({
+    inFrustum: false,
+    dist: 20,
+    boundingRadius: 4,
+    nearDist: 32,
+    farDist: 72,
+    interiorDist: 24,
+    lodMult: 1,
+    prevLod: 0,
+    isPlayerInside: false,
+    outOfFrustumFrames: 2,
+    frustumGraceFrames: 4,
+  });
+  assert.equal(held.lod, 0);
+  assert.equal(held.showDetail, true);
+  assert.equal(held.culledOutOfView, false);
+
+  const culled = evaluateStreamingLod({
+    inFrustum: false,
+    dist: 20,
+    boundingRadius: 4,
+    nearDist: 32,
+    farDist: 72,
+    interiorDist: 24,
+    lodMult: 1,
+    prevLod: 0,
+    isPlayerInside: false,
+    outOfFrustumFrames: 4,
+    frustumGraceFrames: 4,
+  });
+  assert.equal(culled.lod, 2);
+  assert.equal(culled.showDetail, false);
+  assert.equal(culled.culledOutOfView, true);
+});
+
+test('Cycle 11: StreamingLodController retains detail across rapid camera turn grace frames then culls', () => {
+  const ctrl = new StreamingLodController();
+  const detailGroup = new THREE.Group();
+  const proxyGroup = new THREE.Group();
+  ctrl.register({
+    id: 'kasbah_test',
+    center: new THREE.Vector3(0, 0, -18),
+    boundingRadius: 4,
+    detailGroup,
+    proxyGroup,
+    nearDist: 32,
+    farDist: 72,
+    interiorDist: 24,
+  });
+
+  const cam = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 200);
+  cam.position.set(0, 2, 0);
+  cam.lookAt(0, 0, -18);
+  cam.updateMatrixWorld();
+
+  // Frame 1: in view -> LOD0
+  ctrl.update(cam, 1, null);
+  assert.equal(detailGroup.visible, true);
+  assert.equal(ctrl.stats.culledOutOfView, 0);
+
+  // Turn camera 180 degrees away: held for 4 grace frames (frames 1..4 out of frustum)
+  cam.lookAt(0, 0, 18);
+  cam.updateMatrixWorld();
+  for (let i = 0; i < 4; i++) {
+    ctrl.update(cam, 1, null);
+    assert.equal(detailGroup.visible, true, `expected detail held during grace frame ${i + 1}`);
+  }
+
+  // Frame 5 out of frustum: now culled
+  ctrl.update(cam, 1, null);
+  assert.equal(detailGroup.visible, false);
+  assert.equal(ctrl.stats.culledOutOfView, 1);
+});
+
+test('Cycle 11: creature detect transition sets triggeredAlert and search sweeps yaw cleanly to return', () => {
+  const creatures = createInitialCreatures();
+  const c = {
+    ...creatures[0],
+    state: 'patrol' as const,
+    alertLevel: 0.9,
+    x: 0,
+    z: 0,
+    yaw: 0,
+    homeX: 15,
+    homeZ: 15,
+  };
+  const detectStep = stepCreatures(
+    [c],
+    {
+      x: 0,
+      z: 6,
+      yaw: 0,
+      crouching: false,
+      sprinting: false,
+      lanternOn: true,
+      flashlightOn: false,
+      inSafeZone: false,
+    },
+    0.1
+  );
+  assert.equal(detectStep.creatures[0].state, 'detect');
+  assert.equal(detectStep.triggeredAlert, true);
+
+  let searching = { ...detectStep.creatures[0], state: 'search' as const, stateTimer: 0, alertLevel: 0 };
+  const initialYaw = searching.yaw;
+  for (let i = 0; i < 90; i++) {
+    const res = stepCreatures(
+      [searching],
+      {
+        x: 90,
+        z: 90,
+        yaw: 0,
+        crouching: true,
+        sprinting: false,
+        lanternOn: false,
+        flashlightOn: false,
+        inSafeZone: false,
+      },
+      0.1
+    );
+    searching = res.creatures[0];
+    assert.equal(Number.isFinite(searching.yaw), true);
+  }
+  assert.notEqual(searching.yaw, initialYaw);
+  assert.equal(searching.state, 'return');
+});
+
+test('Cycle 11: puzzle solver checks reject NaN and malformed inputs safely', () => {
+  assert.equal(checkMirrorsSolved([Number.NaN, 1, 2]), false);
+  assert.equal(checkSluicesSolved([1, Number.POSITIVE_INFINITY, 2]), false);
+  assert.equal(checkChimesSolved([Number.NaN, 1, 2, 3]), false);
+  assert.equal(checkTifinaghSolved([0, 1, Number.NaN, 3]), false);
+  assert.equal(checkMirrorsSolved(null as unknown as number[]), false);
 });

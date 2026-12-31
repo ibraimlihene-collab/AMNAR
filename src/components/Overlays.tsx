@@ -320,7 +320,7 @@ export const InventoryModal: React.FC<{
   const getQty = (itemId: string) => inventory.find((i) => i.id === itemId)?.quantity ?? 0;
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center p-6 bg-black/65">
+    <div dir="rtl" role="dialog" aria-modal="true" aria-label="حقيبة الإمدادات والتصنيع الميداني" className="fixed inset-0 z-30 flex items-center justify-center p-6 bg-black/65">
       <div className="w-full max-w-3xl max-h-[84vh] bg-[#13161b] border border-[#c9954c]/55 p-6 flex flex-col shadow-2xl text-right">
         <div className="flex items-center justify-between border-b border-white/10 pb-3">
           <div>
@@ -551,7 +551,7 @@ export const JournalModal: React.FC<{
   const mapY = (wz: number) => 160 + (wz / 98) * 132;
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center p-4 md:p-6 bg-black/68">
+    <div dir="rtl" role="dialog" aria-modal="true" aria-label="مذكرة الاستكشاف والمهام" className="fixed inset-0 z-30 flex items-center justify-center p-4 md:p-6 bg-black/68">
       <div className="w-full max-w-5xl max-h-[86vh] bg-[#13161b] border border-[#c9954c]/55 p-5 md:p-6 flex flex-col shadow-2xl text-right">
         <div className="flex items-center justify-between border-b border-white/10 pb-3">
           <div>
@@ -992,7 +992,7 @@ export const PauseSettingsModal: React.FC<{
   onRestart,
   onReturnTitle,
 }) => (
-  <div className="fixed inset-0 z-40 flex items-center justify-center p-6 bg-black/72">
+  <div dir="rtl" role="dialog" aria-modal="true" aria-label="قائمة الإيقاف والإعدادات" className="fixed inset-0 z-40 flex items-center justify-center p-6 bg-black/72">
     <div className="w-full max-w-lg bg-[#13161b] border border-[#c9954c]/60 p-6 shadow-2xl text-right">
       <div className="flex items-center justify-between border-b border-white/10 pb-3">
         <h2 className="font-display text-2xl font-bold text-[#f4ecdf]">
@@ -1164,7 +1164,7 @@ export const GameOverModal: React.FC<{
   const secs = Math.floor(snapshot.elapsedSeconds % 60);
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center p-6 bg-black/80">
+    <div dir="rtl" role="dialog" aria-modal="true" aria-label="نتيجة الرحلة" className="fixed inset-0 z-40 flex items-center justify-center p-6 bg-black/80">
       <div
         className={`w-full max-w-xl bg-[#13161b] p-7 shadow-2xl text-right border ${
           isTrueEnding ? 'border-[#f0bc68]' : 'border-[#c9954c]/65'

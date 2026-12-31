@@ -89,6 +89,7 @@ export interface BuiltWorld {
   waterfallSpraySprites: THREE.Sprite[];
   lodObjects: THREE.LOD[];
   landmarks: WorldLandmarksResult;
+  dispose: () => void;
 }
 
 /**
@@ -238,7 +239,8 @@ function buildAccessibleKasbahInterior(
   interiorZones: InteriorZone[],
   lightAnchors: WorldLightAnchor[],
   streamingLod: StreamingLodController,
-  isSoftwareGl: boolean
+  isSoftwareGl: boolean,
+  ownedMaterials?: THREE.Material[]
 ): THREE.Group {
   const { id, name, hx, hz, w, h, d, doorSide, tallTower = false, theme } = cfg;
   const g = new THREE.Group();
@@ -385,6 +387,7 @@ function buildAccessibleKasbahInterior(
     emissiveIntensity: 0.72,
     roughness: 0.4,
   });
+  ownedMaterials?.push(winGlowMat);
   for (const wz of [-halfD * 0.56, halfD * 0.56]) {
     if (Math.abs(wz) < doorW * 0.5 + 0.5) continue;
     const wf = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.95, 0.85), mats.cedarWood);
@@ -623,6 +626,7 @@ export function buildConnectedWorld(
   const mistSprites: THREE.Sprite[] = [];
   const waterfallSpraySprites: THREE.Sprite[] = [];
   const lodObjects: THREE.LOD[] = [];
+  const ownedMaterials: THREE.Material[] = [];
   const clueMeshes = new Map<string, THREE.Object3D>();
   const rand = seededRand(202604);
 
@@ -1005,15 +1009,12 @@ export function buildConnectedWorld(
   ];
 
   villageWalkInHouses.forEach((cfg) => {
-    const houseGroup = buildAccessibleKasbahInterior(
-      cfg,
+    const houseGroup = buildAccessibleKasbahInterior(cfg,
       mats,
       collidersBox,
       interiorZones,
       lightAnchors,
-      streamingLod,
-      isSoftwareGl
-    );
+      streamingLod, isSoftwareGl, ownedMaterials);
     group.add(houseGroup);
   });
 
@@ -2210,8 +2211,7 @@ export function buildConnectedWorld(
   // =========================================================================
   // 6. REGION D: SNOW MOUNTAINS (Adrar n'Udfel) — Walk-In Mountain Shelter!
   // =========================================================================
-  const shelter = buildAccessibleKasbahInterior(
-    {
+  const shelter = buildAccessibleKasbahInterior({
       id: 'snow_shelter',
       name: 'ملجأ جبال الثلوج',
       hx: -44,
@@ -2226,9 +2226,7 @@ export function buildConnectedWorld(
     collidersBox,
     interiorZones,
     lightAnchors,
-    streamingLod,
-    isSoftwareGl
-  );
+    streamingLod, isSoftwareGl, ownedMaterials);
   group.add(shelter);
 
   const chimeY = groundHeightAt(-34, -52);
@@ -2823,5 +2821,9 @@ export function buildConnectedWorld(
     waterfallSpraySprites,
     lodObjects,
     landmarks,
+    dispose: () => {
+      landmarks.dispose();
+      ownedMaterials.forEach((m) => m.dispose());
+    },
   };
 }
