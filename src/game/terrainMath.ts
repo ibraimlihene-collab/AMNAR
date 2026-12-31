@@ -458,12 +458,17 @@ export interface SlopeMovementResult {
  * - Moderates steep downhill speed so Ayyur descends naturally
  */
 export function computeSlopeMovement(
-  x: number,
-  z: number,
-  desiredVx: number,
-  desiredVz: number,
+  rawX: number,
+  rawZ: number,
+  rawDesiredVx: number,
+  rawDesiredVz: number,
   onManmadeDeck = false
 ): SlopeMovementResult {
+  const x = Number.isFinite(rawX) ? rawX : 0;
+  const z = Number.isFinite(rawZ) ? rawZ : 0;
+  const desiredVx = Number.isFinite(rawDesiredVx) ? rawDesiredVx : 0;
+  const desiredVz = Number.isFinite(rawDesiredVz) ? rawDesiredVz : 0;
+
   if (onManmadeDeck) {
     return {
       vx: desiredVx,
@@ -544,14 +549,15 @@ export function computeSlopeMovement(
  * Uses 4 iterative relaxation passes so corner wedges never pop through adjacent walls.
  */
 export function resolveWorldCollisions(
-  x: number,
-  z: number,
-  actorRadius: number,
+  rawX: number,
+  rawZ: number,
+  rawActorRadius: number,
   circles: ColliderCircle[],
   boxes: ColliderBox[]
 ): { x: number; z: number; collided: boolean } {
-  let nx = x;
-  let nz = z;
+  let nx = Number.isFinite(rawX) ? rawX : 0;
+  let nz = Number.isFinite(rawZ) ? rawZ : 0;
+  const actorRadius = Number.isFinite(rawActorRadius) ? Math.max(0.05, rawActorRadius) : 0.45;
   let collided = false;
   const maxR = WORLD_PLAY_RADIUS - 3;
 
@@ -625,14 +631,19 @@ export function resolveWorldCollisions(
  * (max <= 0.11m per micro-step) so sprinting or frame drops can NEVER tunnel through thin walls.
  */
 export function moveWithSubsteppedCollisions(
-  fromX: number,
-  fromZ: number,
-  deltaX: number,
-  deltaZ: number,
-  actorRadius: number,
+  rawFromX: number,
+  rawFromZ: number,
+  rawDeltaX: number,
+  rawDeltaZ: number,
+  rawActorRadius: number,
   circles: ColliderCircle[],
   boxes: ColliderBox[]
 ): { x: number; z: number; collided: boolean } {
+  const fromX = Number.isFinite(rawFromX) ? rawFromX : 0;
+  const fromZ = Number.isFinite(rawFromZ) ? rawFromZ : 0;
+  const deltaX = Number.isFinite(rawDeltaX) ? rawDeltaX : 0;
+  const deltaZ = Number.isFinite(rawDeltaZ) ? rawDeltaZ : 0;
+  const actorRadius = Number.isFinite(rawActorRadius) ? Math.max(0.05, rawActorRadius) : 0.45;
   const moveDist = Math.hypot(deltaX, deltaZ);
   const steps = Math.max(1, Math.ceil(moveDist / 0.11));
   const stepX = deltaX / steps;

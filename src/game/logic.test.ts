@@ -25,6 +25,7 @@ import {
   evaluateDynamicLighting,
   evaluateLanternFlicker,
   stepStormLightning,
+  computeWeatherParticleScale,
 } from './dynamicLighting';
 import {
   applyCreatureDamage,
@@ -32,6 +33,8 @@ import {
   createInitialSurvivalState,
   deserializeSavePayload,
   serializeSavePayload,
+  isLowBatteryWarning,
+  LOW_BATTERY_THRESHOLD,
   stepBattery,
   stepSurvival,
   useInventoryConsumable,
@@ -1524,4 +1527,49 @@ test('Cycle 13: stepCreatures keeps valid finite positions on steep mountain coo
   assert.equal(Number.isFinite(res.creatures[0].x), true);
   assert.equal(Number.isFinite(res.creatures[0].y), true);
   assert.equal(Number.isFinite(res.creatures[0].z), true);
+});
+
+// ======================== CYCLE 14 UNIT TESTS ========================
+
+test('Cycle 14: isLowBatteryWarning triggers below 18% with active drain and sanitizes NaN', () => {
+  assert.equal(isLowBatteryWarning(LOW_BATTERY_THRESHOLD - 0.5, true), true);
+  assert.equal(isLowBatteryWarning(LOW_BATTERY_THRESHOLD, true), false);
+  assert.equal(isLowBatteryWarning(10, false), false);
+  assert.equal(isLowBatteryWarning(0, true), false);
+  assert.equal(isLowBatteryWarning(Number.NaN, true), false);
+});
+
+test('Cycle 14: computeWeatherParticleScale scales snow/rain/fog density monotonically and sanitizes NaN', () => {
+  const clear = computeWeatherParticleScale(0.85, 0, 0);
+  const blizzard = computeWeatherParticleScale(2.1, 0.95, 0);
+  const bad = computeWeatherParticleScale(Number.NaN, Number.POSITIVE_INFINITY, Number.NaN);
+
+  assert.ok(blizzard.countMult > clear.countMult, 'Blizzard should increase active particle count multiplier');
+  assert.ok(blizzard.opacityMult > clear.opacityMult, 'Blizzard should thicken particle opacity');
+  assert.ok(blizzard.sizeMult > clear.sizeMult, 'Blizzard should scale flake size slightly');
+  assert.ok(blizzard.countMult <= 1.0 && clear.countMult >= 0.55);
+  assert.ok(Number.isFinite(bad.countMult) && Number.isFinite(bad.opacityMult) && Number.isFinite(bad.sizeMult));
+});
+
+test('Cycle 14: computeSlopeMovement sanitizes NaN/Infinity coordinates and velocity without propagating NaN', () => {
+  const res = computeSlopeMovement(Number.NaN, Number.POSITIVE_INFINITY, Number.NaN, -Number.POSITIVE_INFINITY, false);
+  assert.ok(Number.isFinite(res.vx) && Number.isFinite(res.vz));
+  assert.ok(Number.isFinite(res.speedMult) && Number.isFinite(res.slopeAngleDeg));
+  const deck = computeSlopeMovement(Number.NaN, 0, Number.NaN, 3.2, true);
+  assert.equal(deck.vx, 0);
+  assert.equal(deck.vz, 3.2);
+});
+
+test('Cycle 14: resolveWorldCollisions sanitizes NaN coordinates and invalid actorRadius safely', () => {
+  const res = resolveWorldCollisions(Number.NaN, Number.NEGATIVE_INFINITY, Number.NaN, [], []);
+  assert.ok(Number.isFinite(res.x) && Number.isFinite(res.z));
+  assert.equal(res.x, 0);
+  assert.equal(res.z, 0);
+});
+
+test('Cycle 14: moveWithSubsteppedCollisions handles NaN deltas cleanly without throwing or producing NaN', () => {
+  const res = moveWithSubsteppedCollisions(5, 10, Number.NaN, Number.POSITIVE_INFINITY, 0.45, [], []);
+  assert.ok(Number.isFinite(res.x) && Number.isFinite(res.z));
+  assert.equal(res.x, 5);
+  assert.equal(res.z, 10);
 });

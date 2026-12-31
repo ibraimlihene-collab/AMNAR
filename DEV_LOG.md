@@ -326,3 +326,26 @@
 - [ ] إضافة تدرّج ديناميكي لكثافة جزيئات الثلج والرماد والضباب في `worldBuilder.ts` / `engine.ts` حسب شدة الطقس الحالية (`weather.fogMultiplier`).
 - [ ] تحصين `resolveWorldCollisions` و`computeSlopeMovement` في `terrainMath.ts` ضد مدخلات السرعة أو الإحداثيات غير المنتهية (`NaN`).
 - [ ] إضافة اختبارات وحدة جديدة لتغطية تغييرات الدورة 14.
+
+---
+
+## الدورة 14 — 2026-12-31 (03:35 UTC)
+
+### القفزة التطويرية الطموحة المُنفّذة (7 ملفات كود واختبارات + سجل التطوير)
+- **نبض تحذيري بصري وصوتي لانخفاض البطارية (`src/game/survivalLogic.ts` + `src/game/soundEngine.ts` + `src/game/engine.ts` + `src/components/GameHud.tsx`):**
+  - تصدير ثوابت `LOW_BATTERY_THRESHOLD (18%)` و`LOW_BATTERY_RESET_THRESHOLD (25%)` ودالة `isLowBatteryWarning` في `survivalLogic.ts`.
+  - إضافة مؤثر صوتي خافت لمرة واحدة `playLowBatteryAlert()` في `soundEngine.ts` (نغمتان هابطتان `440Hz -> 329.63Hz`) مع إشعار عربي فوري في `engine.ts` وهستيريا إعادة تفعيل عند الشحن فوق `25%`.
+  - ترقية عدّاد البطارية في `GameHud.tsx` بنقطة ونبض تحذيري كهرماني («منخفضة» تحت `18%`) أو قرمزي («حرجة» عند `<= 5%`) مع سمات `role="status"` و`aria-live="polite"`.
+- **تدرّج ديناميكي لكثافة جزيئات الطقس (`src/game/dynamicLighting.ts` + `src/game/engine.ts`):**
+  - بناء وتصدير دالة `computeWeatherParticleScale(fogMultiplier, snowIntensity, rainIntensity)` لحساب معاملات كثافة الجزيئات والشفافية والحجم ديناميكياً حسب شدة الضباب والعاصفة.
+  - ربطها بـ `setDrawRange` لكل من جزيئات التساقط (`ambientParticles`) وجمر المواقد والرماد (`emberLeafParticles`) في `engine.ts` لتكثيف العواصف الثلجية والمطرية وتوفير موارد GPU في الصحو.
+- **تحصين فيزياء المنحدرات والتصادم ضد `NaN` (`src/game/terrainMath.ts`):**
+  - تنقية الإحداثيات والسرعات ونصف قطر الممثل في `computeSlopeMovement` و`resolveWorldCollisions` و`moveWithSubsteppedCollisions` لمنع أي قيم غير منتهية (`NaN`/`Infinity`) من تجميد خطوات التصادم أو إفساد موقع أيور والمخلوقات.
+- **اختبارات الوحدة (`src/game/logic.test.ts`):**
+  - إضافة 5 اختبارات حتمية جديدة (إجمالي **67/67 اختباراً ناجحاً**) تغطي تحذير البطارية المنخفضة، وتدرّج جزيئات الطقس، وتحصين دوال المنحدرات والتصادم الفرعي.
+
+### أولويات الدورة 15 (الساعة القادمة)
+- [ ] إضافة نظام «نبض القلب الصوتي المتسارع» (`playHeartbeatPulse`) في `soundEngine.ts` وربطه بارتفاع التوتّر (`dread > 0.65`) أو انخفاض الصحة الحرج (`health < 25`) داخل `engine.ts`.
+- [ ] تعزيز سلوك المخلوقات في `creatureAI.ts` بإضافة فترة «تراجع مؤقت عن الموقد» (`hearthRecoil`) عندما يقترب المخلوق المطارد من حدود منطقة آمنة مضاءة.
+- [ ] إضافة عرض تفاعلي لمسافة أقرب موقد آمن في البوصلة أو شريط التبريد الحاد (`tempCrit`) داخل `GameHud.tsx` لتوجيه اللاعب أثناء العواصف الثلجية.
+- [ ] إضافة اختبارات وحدة جديدة لتغطية تغييرات الدورة 15.

@@ -161,6 +161,8 @@ export const GameHud: React.FC<GameHudProps> = ({
   const stamPct = Math.max(0, Math.min(100, (hud.stamina / hud.maxStamina) * 100));
   const tempCold = hud.temperature < 34.0;
   const tempCrit = hud.temperature < 32.0;
+  const batteryLow = hud.battery < 18;
+  const batteryCrit = hud.battery <= 5;
 
   const isToolActive = (id: EquipmentId): boolean => {
     switch (id) {
@@ -592,8 +594,28 @@ export const GameHud: React.FC<GameHudProps> = ({
               {hud.inSafeZone ? 'دفء' : tempCrit ? 'برد حاد' : tempCold ? 'برد' : 'الحرارة'}
               <span className="font-mono-num mr-1 text-[#f2ece0]" dir="ltr">{hud.temperature.toFixed(1)}°</span>
             </span>
-            <span className="text-[#9f9789] font-mono-num" dir="ltr">
-              {Math.round(hud.battery)}%
+            <span
+              role={batteryLow ? 'status' : undefined}
+              aria-live={batteryLow ? 'polite' : undefined}
+              className={`font-mono-num flex items-center gap-1 ${
+                batteryCrit
+                  ? 'text-[#f06251] font-bold animate-pulse'
+                  : batteryLow
+                    ? 'text-[#f2a649] font-semibold animate-pulse'
+                    : 'text-[#9f9789]'
+              }`}
+              title={batteryLow ? 'طاقة البطارية منخفضة' : 'طاقة البطارية'}
+            >
+              {batteryLow && (
+                <span
+                  className={`inline-block w-1.5 h-1.5 rounded-full ${
+                    batteryCrit ? 'bg-[#f06251]' : 'bg-[#f2a649]'
+                  }`}
+                  aria-hidden="true"
+                />
+              )}
+              {batteryLow && <span className="text-[9px] font-sans">{batteryCrit ? 'حرجة' : 'منخفضة'}</span>}
+              <span dir="ltr">{Math.round(hud.battery)}%</span>
             </span>
           </div>
         </div>

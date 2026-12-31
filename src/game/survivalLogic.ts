@@ -7,6 +7,20 @@ import {
 } from './types';
 
 export const SAVE_STORAGE_KEY = 'amanar_save_v1';
+export const LOW_BATTERY_THRESHOLD = 18;
+export const LOW_BATTERY_RESET_THRESHOLD = 25;
+
+/**
+ * Pure helper determining whether the low-battery warning state should activate.
+ */
+export function isLowBatteryWarning(
+  battery: number,
+  hasActiveDrain = true
+): boolean {
+  if (!hasActiveDrain) return false;
+  if (!Number.isFinite(battery)) return false;
+  return battery > 0 && battery < LOW_BATTERY_THRESHOLD;
+}
 
 export function createInitialSurvivalState(): SurvivalState {
   return {

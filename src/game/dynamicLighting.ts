@@ -384,3 +384,31 @@ export function stepStormLightning(
   }
   return { flash, cooldown: nextCooldown };
 }
+
+export interface WeatherParticleScale {
+  countMult: number;
+  opacityMult: number;
+  sizeMult: number;
+}
+
+/**
+ * Dynamically scales snow, rain, and ash particle density, opacity, and size
+ * from the active weather fogMultiplier and precipitation intensity.
+ */
+export function computeWeatherParticleScale(
+  fogMultiplier: number,
+  snowIntensity: number,
+  rainIntensity: number
+): WeatherParticleScale {
+  const safeFog = Number.isFinite(fogMultiplier) ? Math.max(0.5, Math.min(2.6, fogMultiplier)) : 1.0;
+  const safeSnow = Number.isFinite(snowIntensity) ? clamp01(snowIntensity) : 0;
+  const safeRain = Number.isFinite(rainIntensity) ? clamp01(rainIntensity) : 0;
+  const precip = Math.max(safeSnow, safeRain);
+  const fogFactor = clamp01((safeFog - 0.75) / 1.45);
+  const combined = clamp01(precip * 0.65 + fogFactor * 0.55);
+  return {
+    countMult: Number((0.55 + combined * 0.45).toFixed(3)),
+    opacityMult: Number((0.75 + fogFactor * 0.3 + precip * 0.2).toFixed(3)),
+    sizeMult: Number((0.9 + fogFactor * 0.16 + precip * 0.14).toFixed(3)),
+  };
+}

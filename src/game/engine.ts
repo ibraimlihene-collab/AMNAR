@@ -13,6 +13,7 @@ import {
   evaluateLanternFlicker,
   LIGHTING_MODE_TARGET_HOURS,
   stepStormLightning,
+  computeWeatherParticleScale,
   StormLightningState,
 } from './dynamicLighting';
 import {
@@ -58,6 +59,8 @@ import {
   SAVE_STORAGE_KEY,
   serializeSavePayload,
   stepSurvival,
+  isLowBatteryWarning,
+  LOW_BATTERY_RESET_THRESHOLD,
   useInventoryConsumable,
 } from './survivalLogic';
 import {
@@ -209,6 +212,7 @@ export class AmanarEngine {
   private pulseCastTimer = 0;
   private detectorPingTimer = 0;
   private breathTimer = 0;
+  private lowBatteryWarned = false;
   private noticeText: string | null = null;
   private noticeTimer = 0;
   private nearestInteractable: WorldInteractable | null = null;
@@ -619,6 +623,7 @@ export class AmanarEngine {
     this.story = createInitialStoryFlags();
     this.creatures = createInitialCreatures();
     this.damageFlash = 0;
+    this.lowBatteryWarned = false;
     this.trauma = 0;
     this.modalOpen = false;
     this.outcome = 'none';
@@ -1937,12 +1942,18 @@ export class AmanarEngine {
 
     // Pooled dynamic weather precipitation particles (adapts between mountain rain & alpine snow)
     const isRainDominant = this.weather.rainIntensity > this.weather.snowIntensity + 0.1;
+    const weatherScale = computeWeatherParticleScale(
+      this.weather.fogMultiplier,
+      this.weather.snowIntensity,
+      this.weather.rainIntensity
+    );
     const pMat = this.world.ambientParticles.material as THREE.PointsMaterial;
     pMat.color.setHex(isRainDominant ? 0x9ab8d4 : 0xe0ebf6);
-    pMat.size = isRainDominant ? 0.28 : 0.38;
-    pMat.opacity = isRainDominant
+    pMat.size = (isRainDominant ? 0.28 : 0.38) * weatherScale.sizeMult;
+    const baseOpacity = isRainDominant
       ? 0.42 + this.weather.rainIntensity * 0.25
       : 0.34 + this.weather.snowIntensity * 0.32;
+    pMat.opacity = Math.min(0.92, baseOpacity * weatherScale.opacityMult);
 
     const fallSpeed = isRainDominant ? 7.8 : 1.35;
     const windDrift = this.weather.windStrength * (isRainDominant ? 2.4 : 1.15);
@@ -1950,8 +1961,9 @@ export class AmanarEngine {
     const base = this.world.particleBasePositions;
     const activeWeatherCount = Math.min(
       pos.count,
-      Math.max(40, Math.floor(pos.count * this.activePreset.particleRatio))
+      Math.max(32, Math.floor(pos.count * this.activePreset.particleRatio * weatherScale.countMult))
     );
+    this.world.ambientParticles.geometry.setDrawRange(0, activeWeatherCount);
     for (let i = 0; i < activeWeatherCount; i++) {
       const bx = base[i * 3];
       const by = base[i * 3 + 1];
@@ -1971,8 +1983,9 @@ export class AmanarEngine {
     const eBase = this.world.emberBasePositions;
     const activeEmberCount = Math.min(
       ePos.count,
-      Math.max(28, Math.floor(ePos.count * this.activePreset.particleRatio))
+      Math.max(24, Math.floor(ePos.count * this.activePreset.particleRatio * weatherScale.countMult))
     );
+    this.world.emberLeafParticles.geometry.setDrawRange(0, activeEmberCount);
     for (let i = 0; i < activeEmberCount; i++) {
       const bx = eBase[i * 3];
       const by = eBase[i * 3 + 1];
@@ -2361,6 +2374,19 @@ export class AmanarEngine {
       isCrouching: this.crouching,
       nearbyThreatLevel: preThreat,
     });
+    if (
+      !this.lowBatteryWarned &&
+      isLowBatteryWarning(
+        this.survival.battery,
+        this.survival.flashlightOn || this.survival.detectorOn
+      )
+    ) {
+      this.lowBatteryWarned = true;
+      this.sound.playLowBatteryAlert();
+      this.pushNotice('تحذير: طاقة البطارية منخفضة (أقل من 18%) — الجأ إلى موقد آمن أو خلية شحن.');
+    } else if (this.lowBatteryWarned && this.survival.battery >= LOW_BATTERY_RESET_THRESHOLD) {
+      this.lowBatteryWarned = false;
+    }
 
     // 5. Creature AI update
     const aiRes = stepCreatures(
