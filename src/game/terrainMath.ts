@@ -481,12 +481,52 @@ export interface SlopeMovementResult {
  * - Gently slides down sheer natural rock faces (> 44°)
  * - Moderates steep downhill speed so Ayyur descends naturally
  */
+export interface SurfaceTractionProfile {
+  traction: number;
+  accelScale: number;
+  slideThresholdDeg: number;
+  uphillPenaltyMult: number;
+}
+
+/**
+ * Computes surface traction and slope slip parameters from weather wetness and snow accumulation.
+ * Dry ground returns full traction (1.0) and a 44° sheer-slide threshold; icy/muddy storms
+ * lower traction and acceleration damping so mountain slopes feel tactile and treacherous.
+ */
+export function computeSurfaceTraction(
+  wetnessRaw?: number,
+  snowIntensityRaw?: number,
+  slopeAngleDegRaw?: number
+): SurfaceTractionProfile {
+  const wet = Number.isFinite(wetnessRaw) ? Math.max(0, Math.min(1, wetnessRaw as number)) : 0;
+  const snow = Number.isFinite(snowIntensityRaw)
+    ? Math.max(0, Math.min(1, snowIntensityRaw as number))
+    : 0;
+  const slopeDeg = Number.isFinite(slopeAngleDegRaw)
+    ? Math.max(0, Math.min(90, slopeAngleDegRaw as number))
+    : 0;
+
+  const slickness = Math.min(1, snow * 0.72 + wet * 0.48);
+  const slopeFactor = Math.min(1, Math.max(0, (slopeDeg - 10) / 30));
+  const traction = Number(
+    Math.max(0.62, Math.min(1.0, 1.0 - slickness * (0.26 + slopeFactor * 0.12))).toFixed(3)
+  );
+  const accelScale = Number(
+    Math.max(0.58, Math.min(1.0, 1.0 - slickness * 0.42)).toFixed(3)
+  );
+  const slideThresholdDeg = Number(Math.max(37, 44 - slickness * 7).toFixed(2));
+  const uphillPenaltyMult = Number(Math.min(1.18, 1.0 + slickness * 0.18).toFixed(3));
+
+  return { traction, accelScale, slideThresholdDeg, uphillPenaltyMult };
+}
+
 export function computeSlopeMovement(
   rawX: number,
   rawZ: number,
   rawDesiredVx: number,
   rawDesiredVz: number,
-  onManmadeDeck = false
+  onManmadeDeck = false,
+  surfaceWeather?: { wetness?: number; snowIntensity?: number }
 ): SlopeMovementResult {
   const x = Number.isFinite(rawX) ? rawX : 0;
   const z = Number.isFinite(rawZ) ? rawZ : 0;
@@ -506,6 +546,9 @@ export function computeSlopeMovement(
   }
 
   const slope = getTerrainSlope(x, z);
+  const surfaceTraction = surfaceWeather
+    ? computeSurfaceTraction(surfaceWeather.wetness, surfaceWeather.snowIntensity, slope.slopeAngleDeg)
+    : null;
   const speed = Math.hypot(desiredVx, desiredVz);
   let vx = desiredVx;
   let vz = desiredVz;
@@ -522,8 +565,10 @@ export function computeSlopeMovement(
     // Uphill slowdown & realistic climbing effort
     if (uphillGrade > 0.05) {
       const climbEffort = Math.min(1, (uphillGrade - 0.05) / 0.68);
-      speedMult = Math.max(0.32, 1 - climbEffort * 0.66);
-      staminaMult = 1 + Math.min(0.95, uphillGrade * 1.45);
+      const slickDrag = surfaceTraction ? surfaceTraction.traction : 1.0;
+      const slickStamina = surfaceTraction ? surfaceTraction.uphillPenaltyMult : 1.0;
+      speedMult = Math.max(0.28, (1 - climbEffort * 0.66) * (0.75 + 0.25 * slickDrag));
+      staminaMult = (1 + Math.min(0.95, uphillGrade * 1.45)) * slickStamina;
       vx *= speedMult;
       vz *= speedMult;
     } else if (uphillGrade < -0.22) {
@@ -547,11 +592,12 @@ export function computeSlopeMovement(
     }
   }
 
-  // Sheer cliff face (> 44°): gentle downhill traction loss so actor cannot perch on vertical rock
-  if (slope.slopeAngleDeg > 44 && slope.slopeTan > 0.001) {
+  // Sheer cliff face (> 44°, or lower when icy/wet): gentle downhill traction loss
+  const slideThreshold = surfaceTraction ? surfaceTraction.slideThresholdDeg : 44;
+  if (slope.slopeAngleDeg > slideThreshold && slope.slopeTan > 0.001) {
     const downX = -slope.gradX / slope.slopeTan;
     const downZ = -slope.gradZ / slope.slopeTan;
-    const slideSpeed = Math.min(3.8, (slope.slopeAngleDeg - 44) * 0.26 + 0.9);
+    const slideSpeed = Math.min(3.8, (slope.slopeAngleDeg - slideThreshold) * 0.26 + 0.9);
     vx += downX * slideSpeed;
     vz += downZ * slideSpeed;
     slidingDownhill = true;

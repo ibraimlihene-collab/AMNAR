@@ -72,6 +72,7 @@ import {
   clampCameraAgainstWallBoxes,
   ColliderCircle,
   computeSlopeMovement,
+  computeSurfaceTraction,
   findActiveInteriorZone,
   getAltitudeMeters,
   getBiomeAt,
@@ -2146,13 +2147,25 @@ export class AmanarEngine {
 
       // 2. Realistic Middle Atlas slope physics (slower uphill, contour-slide on steep cliffs, gentle slip on sheer rock)
       const onManmadeDeck = this.isOnManmadeDeck(this.playerX, this.playerZ, this.playerY);
+      const slopeWeather = {
+        wetness: this.weather.wetness,
+        snowIntensity: this.weather.snowIntensity,
+      };
       const slopeMove = computeSlopeMovement(
         this.playerX,
         this.playerZ,
         desiredVx,
         desiredVz,
-        onManmadeDeck
+        onManmadeDeck,
+        slopeWeather
       );
+      const surfaceTraction = onManmadeDeck
+        ? null
+        : computeSurfaceTraction(
+            this.weather.wetness,
+            this.weather.snowIntensity,
+            slopeMove.slopeAngleDeg
+          );
       this.currentUphillGrade = THREE.MathUtils.damp(
         this.currentUphillGrade,
         isMoving ? slopeMove.uphillGrade : 0,
@@ -2167,7 +2180,8 @@ export class AmanarEngine {
       }
 
       // Grounded velocity inertia for smooth, weighty acceleration & deceleration
-      const accelRate = !this.isGrounded ? 5.5 : isMoving ? 15.0 : 13.5;
+      const baseAccelRate = !this.isGrounded ? 5.5 : isMoving ? 15.0 : 13.5;
+      const accelRate = this.isGrounded && surfaceTraction ? baseAccelRate * surfaceTraction.accelScale : baseAccelRate;
       this.playerVelX = THREE.MathUtils.damp(this.playerVelX, slopeMove.vx, accelRate, dt);
       this.playerVelZ = THREE.MathUtils.damp(this.playerVelZ, slopeMove.vz, accelRate, dt);
       if (!isMoving && Math.hypot(this.playerVelX, this.playerVelZ) < 0.04) {

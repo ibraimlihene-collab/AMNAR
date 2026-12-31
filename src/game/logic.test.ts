@@ -8,6 +8,7 @@ import { computeFootstepVfxWeatherProfile, FootstepVfxSystem } from './footstepV
 import {
   clampCameraAgainstWallBoxes,
   computeSlopeMovement,
+  computeSurfaceTraction,
   findActiveInteriorZone,
   getBiomeAt,
   getTerrainSlope,
@@ -2118,4 +2119,63 @@ test('Cycle 21: FootstepVfxSystem ignores non-finite coordinates without throwin
     vfx.update(0.016);
     vfx.dispose();
   });
+});
+
+test('Cycle 22: computeSurfaceTraction reduces grip and lowers slip threshold in snowy/wet weather', () => {
+  const dry = computeSurfaceTraction(0, 0, 20);
+  const blizzard = computeSurfaceTraction(0.4, 0.95, 28);
+  assert.equal(dry.traction, 1);
+  assert.equal(dry.accelScale, 1);
+  assert.equal(dry.slideThresholdDeg, 44);
+  assert.ok(blizzard.traction < 0.78 && blizzard.traction >= 0.62);
+  assert.ok(blizzard.accelScale < 0.75 && blizzard.accelScale >= 0.58);
+  assert.ok(blizzard.slideThresholdDeg < 40 && blizzard.slideThresholdDeg >= 37);
+  assert.ok(blizzard.uphillPenaltyMult > 1.1);
+});
+
+test('Cycle 22: computeSurfaceTraction sanitizes NaN, Infinity, and negative weather values', () => {
+  const safe = computeSurfaceTraction(Number.NaN, Number.POSITIVE_INFINITY, -15);
+  assert.equal(safe.traction, 1);
+  assert.equal(safe.accelScale, 1);
+  assert.equal(safe.slideThresholdDeg, 44);
+  assert.equal(safe.uphillPenaltyMult, 1);
+});
+
+test('Cycle 22: computeSlopeMovement increases uphill stamina effort on snowy/wet mountain slopes', () => {
+  // Find a sloped terrain point outside flat plaza
+  let sx = 60;
+  let sz = 60;
+  let slope = getTerrainSlope(sx, sz);
+  for (let r = 40; r <= 120; r += 8) {
+    const s = getTerrainSlope(r, r * 0.6);
+    if (s.slopeTan > slope.slopeTan) {
+      sx = r;
+      sz = r * 0.6;
+      slope = s;
+    }
+  }
+  const len = Math.hypot(slope.gradX, slope.gradZ) || 1;
+  const upVx = (slope.gradX / len) * 6;
+  const upVz = (slope.gradZ / len) * 6;
+  const dryMove = computeSlopeMovement(sx, sz, upVx, upVz, false, { wetness: 0, snowIntensity: 0 });
+  const snowyMove = computeSlopeMovement(sx, sz, upVx, upVz, false, { wetness: 0.5, snowIntensity: 0.95 });
+  assert.ok(snowyMove.staminaMult > dryMove.staminaMult, 'Snowy uphill climb should demand more stamina');
+  assert.ok(snowyMove.speedMult <= dryMove.speedMult, 'Snowy uphill climb should reduce traction speed');
+});
+
+test('Cycle 22: computeSlopeMovement on manmade deck stays stable regardless of storm wetness', () => {
+  const deck = computeSlopeMovement(80, 50, 4.5, -2.0, true, { wetness: 1.0, snowIntensity: 1.0 });
+  assert.equal(deck.speedMult, 1);
+  assert.equal(deck.slidingDownhill, false);
+  assert.equal(deck.vx, 4.5);
+  assert.equal(deck.vz, -2.0);
+});
+
+test('Cycle 22: computeSlopeMovement handles NaN inside surfaceWeather safely', () => {
+  const res = computeSlopeMovement(55, 45, 5, 3, false, {
+    wetness: Number.NaN,
+    snowIntensity: Number.POSITIVE_INFINITY,
+  });
+  assert.ok(Number.isFinite(res.vx) && Number.isFinite(res.vz));
+  assert.ok(Number.isFinite(res.speedMult) && Number.isFinite(res.staminaMult));
 });

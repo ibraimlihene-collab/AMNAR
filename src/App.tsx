@@ -487,6 +487,7 @@ export default function App() {
         <PauseSettingsModal
           mode="paused"
           settings={settings}
+          hud={hud}
           onUpdateSettings={handleUpdateSettings}
           onResume={() => engineRef.current?.setPhase('playing')}
           onSave={() => engineRef.current?.saveGame(false)}

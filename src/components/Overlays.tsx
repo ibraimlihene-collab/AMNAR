@@ -1026,6 +1026,7 @@ export const JournalModal: React.FC<{
 export const PauseSettingsModal: React.FC<{
   mode: 'paused' | 'title_settings';
   settings: GameSettings;
+  hud?: HudSnapshot;
   onUpdateSettings: (next: GameSettings) => void;
   onResume: () => void;
   onSave: () => void;
@@ -1034,6 +1035,7 @@ export const PauseSettingsModal: React.FC<{
 }> = ({
   mode,
   settings,
+  hud,
   onUpdateSettings,
   onResume,
   onSave,
@@ -1054,6 +1056,30 @@ export const PauseSettingsModal: React.FC<{
           {mode === 'paused' ? 'استئناف [Esc]' : 'عودة'}
         </button>
       </div>
+
+      {mode === 'paused' && hud && (
+        <div className="mt-4 bg-[#181d25] border border-[#c9954c]/30 px-3.5 py-2.5 text-[11px] space-y-1.5">
+          <div className="flex items-center justify-between gap-2 text-[#f3ecdf] font-semibold">
+            <span>{hud.biomeTitle}</span>
+            <span className="font-mono-num text-[#e6c48a]">
+              الأختام {hud.sealsSolved}/{hud.sealsTotal}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-2 text-[#b9c6d4] flex-wrap">
+            <span>
+              {hud.weatherLabel} · الرؤية {Math.round(hud.weatherVisibility * 100)}%
+            </span>
+            <div className="flex items-center gap-2">
+              <span className="font-mono-num text-[#d8c9b0]">{hud.temperature.toFixed(1)}°م</span>
+              {hud.amuletEquipped && (
+                <span className="px-1.5 py-0.2 bg-[#342812] border border-[#e5b357]/55 text-[#f7d48b] text-[10px]">
+                  هالة التميمة
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Settings Controls */}
       <div className="mt-5 space-y-4">
