@@ -35,6 +35,7 @@ import {
   createInitialSurvivalState,
   deserializeSavePayload,
   serializeSavePayload,
+  computeAmuletWardBonus,
   computeFrostShiverIntensity,
   computeHeartbeatInterval,
   isLowBatteryWarning,
@@ -80,6 +81,7 @@ import {
   computeExpeditionCompletion,
   findNearestUnsolvedPuzzle,
   getArabicCompassDirection,
+  summarizePuzzleProgress,
   craftRecipe,
   evaluateEnding,
   evaluateQuests,
@@ -1721,4 +1723,97 @@ test('Cycle 16: evaluateDynamicLighting remains completely finite under NaN time
   assert.ok(Number.isFinite(sample.keyIntensity));
   assert.ok(Number.isFinite(sample.exposure));
   assert.equal(sample.clockText, '12:00');
+});
+
+// ======================== CYCLE 17 UNIT TESTS ========================
+
+test('Cycle 17: computeAmuletWardBonus reduces dread buildup and accelerates calm recovery', () => {
+  const withoutAmulet = computeAmuletWardBonus(false);
+  const withAmulet = computeAmuletWardBonus(true);
+  assert.ok(withAmulet.dreadMultiplier < withoutAmulet.dreadMultiplier);
+  assert.ok(withAmulet.dreadDecayBoost > withoutAmulet.dreadDecayBoost);
+  assert.ok(withAmulet.damageMultiplier < withoutAmulet.damageMultiplier);
+
+  const baseCalm = { ...createInitialSurvivalState(), dread: 0.7, amuletEquipped: false, lanternOn: true };
+  const wardCalm = { ...createInitialSurvivalState(), dread: 0.7, amuletEquipped: true, lanternOn: true };
+  const stepA = stepSurvival(baseCalm, {
+    dt: 0.1,
+    biome: 'village',
+    inSafeZone: false,
+    isMoving: false,
+    isSprinting: false,
+    isCrouching: false,
+    nearbyThreatLevel: 0,
+  });
+  const stepB = stepSurvival(wardCalm, {
+    dt: 0.1,
+    biome: 'village',
+    inSafeZone: false,
+    isMoving: false,
+    isSprinting: false,
+    isCrouching: false,
+    nearbyThreatLevel: 0,
+  });
+  assert.ok(stepB.dread < stepA.dread, 'Equipped amulet should calm dread faster');
+});
+
+test('Cycle 17: summarizePuzzleProgress tracks solved, available, and cave-gated puzzles accurately', () => {
+  const puzzles = createInitialPuzzleProgress();
+  const s0 = summarizePuzzleProgress(puzzles);
+  assert.equal(s0.solvedCount, 0);
+  assert.equal(s0.totalCount, 7);
+  const cityItem0 = s0.items.find((i) => i.id === 'city_amanar_seal');
+  assert.equal(cityItem0?.locked, true);
+
+  puzzles.solved.village_hidden_door = true;
+  puzzles.solved.forest_light_mirrors = true;
+  puzzles.caveGateOpen = true;
+  const s1 = summarizePuzzleProgress(puzzles);
+  assert.equal(s1.solvedCount, 2);
+  const cityItem1 = s1.items.find((i) => i.id === 'city_amanar_seal');
+  assert.equal(cityItem1?.locked, false);
+});
+
+test('Cycle 17: evaluateStreamingLod handles NaN/Infinity distances and lodMult safely', () => {
+  const res = evaluateStreamingLod({
+    inFrustum: true,
+    dist: Number.NaN,
+    boundingRadius: Number.POSITIVE_INFINITY,
+    nearDist: Number.NaN,
+    farDist: Number.NaN,
+    interiorDist: Number.NaN,
+    lodMult: Number.NaN,
+    prevLod: 0,
+    isPlayerInside: false,
+  });
+  assert.equal(res.lod, 0);
+  assert.equal(res.showDetail, true);
+});
+
+test('Cycle 17: StreamingLodController.update handles non-finite camera position without breaking visibility', () => {
+  const ctrl = new StreamingLodController();
+  const detail = new THREE.Group();
+  const proxy = new THREE.Group();
+  ctrl.register({
+    id: 'test_node',
+    center: new THREE.Vector3(0, 0, 0),
+    boundingRadius: 4,
+    detailGroup: detail,
+    proxyGroup: proxy,
+    nearDist: 30,
+    farDist: 70,
+    interiorDist: 20,
+  });
+  const cam = new THREE.PerspectiveCamera(60, 1.5, 0.1, 200);
+  cam.position.set(Number.NaN, Number.NaN, Number.NaN);
+  ctrl.update(cam, 1.0, null);
+  assert.equal(ctrl.stats.totalNodes, 1);
+  assert.equal(detail.visible, true);
+});
+
+test('Cycle 17: applyCreatureDamage enforces Amulet mitigation and ignores non-finite damage', () => {
+  const base = { ...createInitialSurvivalState(), inSafeZone: false, health: 100, amuletEquipped: false };
+  const warded = { ...base, amuletEquipped: true };
+  assert.equal(applyCreatureDamage(base, Number.NaN).health, 100);
+  assert.ok(applyCreatureDamage(warded, 20).health > applyCreatureDamage(base, 20).health);
 });

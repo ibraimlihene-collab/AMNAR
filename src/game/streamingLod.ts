@@ -189,13 +189,17 @@ export class StreamingLodController {
     let interiorsStreamed = 0;
 
     const camPos = camera.getWorldPosition(this.cameraWorldPos);
+    const camValid =
+      Number.isFinite(camPos.x) && Number.isFinite(camPos.y) && Number.isFinite(camPos.z);
 
     for (let i = 0; i < this.nodes.length; i++) {
       const node = this.nodes[i];
-      this.scratchSphere.set(node.center, node.boundingRadius);
-      const inFrustum = this.frustum.intersectsSphere(this.scratchSphere);
+      const safeRadius = Number.isFinite(node.boundingRadius) ? Math.max(0, node.boundingRadius) : 0;
+      this.scratchSphere.set(node.center, safeRadius);
+      const inFrustum = camValid ? this.frustum.intersectsSphere(this.scratchSphere) : true;
       node.outOfFrustumFrames = inFrustum ? 0 : node.outOfFrustumFrames + 1;
-      const dist = camPos.distanceTo(node.center);
+      const rawDist = camValid ? camPos.distanceTo(node.center) : 0;
+      const dist = Number.isFinite(rawDist) ? rawDist : 0;
       const isPlayerInside =
         activeInteriorZoneId !== null && node.interiorZoneId === activeInteriorZoneId;
 

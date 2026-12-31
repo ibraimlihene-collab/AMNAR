@@ -745,3 +745,36 @@ export function findNearestUnsolvedPuzzle(
     z: best.z,
   };
 }
+
+export interface PuzzleSummaryItem {
+  id: keyof PuzzleProgress['solved'];
+  title: string;
+  biomeTitle: string;
+  solved: boolean;
+  locked: boolean;
+}
+
+export interface PuzzleProgressSummary {
+  solvedCount: number;
+  totalCount: number;
+  items: PuzzleSummaryItem[];
+}
+
+/**
+ * Summarizes solved, available, and cave-gated puzzles across all 7 regions for the Journal UI.
+ */
+export function summarizePuzzleProgress(puzzles: PuzzleProgress): PuzzleProgressSummary {
+  const items: PuzzleSummaryItem[] = PUZZLE_LOCATIONS.map((loc) => ({
+    id: loc.id,
+    title: loc.title,
+    biomeTitle: loc.biomeTitle,
+    solved: Boolean(puzzles.solved[loc.id]),
+    locked: loc.id === 'city_amanar_seal' && !puzzles.caveGateOpen,
+  }));
+  const solvedCount = items.filter((item) => item.solved).length;
+  return {
+    solvedCount,
+    totalCount: items.length,
+    items,
+  };
+}

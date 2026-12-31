@@ -13,6 +13,7 @@ import {
   CRAFT_RECIPES,
   evaluateQuests,
   findNearestUnsolvedPuzzle,
+  summarizePuzzleProgress,
   SECRET_SHRINES,
   TRAIL_BRAZIERS,
 } from '../game/questSystem';
@@ -548,6 +549,7 @@ export const JournalModal: React.FC<{
   const [tab, setTab] = useState<'map' | 'quests' | 'clues' | 'bestiary'>('map');
   const quests = evaluateQuests(story, puzzles);
   const nearestPuzzle = findNearestUnsolvedPuzzle(hud.playerX, hud.playerZ, puzzles);
+  const puzzleSummary = summarizePuzzleProgress(puzzles);
 
   // Map [-102..102] world X/Z -> SVG [24..376] x [20..300]
   const mapX = (wx: number) => 200 + (wx / 96) * 165;
@@ -831,6 +833,33 @@ export const JournalModal: React.FC<{
         {/* TAB 2: QUEST LOG (MAIN / SIDE / SECRET) */}
         {tab === 'quests' && (
           <div className="mt-4 space-y-5 overflow-y-auto amanar-scroll pl-1">
+            <div className="p-3 bg-[#151a22] border border-[#c9954c]/30">
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-xs font-bold text-[#d6a051]">تقدّم ألغاز الأطلس</h3>
+                <span className="font-mono-num text-xs text-[#f3eadc]">
+                  {puzzleSummary.solvedCount}/{puzzleSummary.totalCount}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5">
+                {puzzleSummary.items.map((item) => (
+                  <div
+                    key={item.id}
+                    className={`px-2.5 py-1.5 border text-[11px] flex items-center justify-between gap-2 ${
+                      item.solved
+                        ? 'bg-[#16221b] border-[#5f9c76]/50 text-[#c9ecd5]'
+                        : item.locked
+                          ? 'bg-[#14171c] border-white/5 text-[#7c756a]'
+                          : 'bg-[#1b2028] border-white/10 text-[#e7dfd1]'
+                    }`}
+                  >
+                    <span className="truncate">{item.title}</span>
+                    <span className="text-[10px] shrink-0">
+                      {item.solved ? 'محلول' : item.locked ? 'مقفل' : 'متاح'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
             {(
               [
                 { cat: 'main', heading: 'المهام الرئيسية — رحلة ختم أمانار' },

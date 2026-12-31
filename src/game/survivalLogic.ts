@@ -187,6 +187,22 @@ export function stepBattery(
   };
 }
 
+export interface AmuletWardBonus {
+  dreadMultiplier: number;
+  dreadDecayBoost: number;
+  damageMultiplier: number;
+}
+
+/**
+ * Single source of truth for the Amanar Amulet protective aura:
+ * dampens psychological dread build-up, speeds calm recovery, and reduces creature damage.
+ */
+export function computeAmuletWardBonus(amuletEquipped: boolean): AmuletWardBonus {
+  return amuletEquipped
+    ? { dreadMultiplier: 0.62, dreadDecayBoost: 0.14, damageMultiplier: 0.65 }
+    : { dreadMultiplier: 1.0, dreadDecayBoost: 0, damageMultiplier: 1.0 };
+}
+
 export function stepSurvival(state: SurvivalState, input: SurvivalStepInput): SurvivalState {
   const dt = Number.isFinite(input.dt) ? Math.min(Math.max(input.dt, 0), 0.1) : 0;
   const next: SurvivalState = { ...state, inSafeZone: input.inSafeZone };
@@ -276,17 +292,17 @@ export function stepSurvival(state: SurvivalState, input: SurvivalStepInput): Su
     input.biome === 'ancient_city' ||
     input.biome === 'snow_mountains';
   const unlitPenalty = !next.lanternOn && !next.flashlightOn ? 0.14 : 0;
-  const amuletCalm = next.amuletEquipped ? 0.62 : 1.0;
+  const ward = computeAmuletWardBonus(next.amuletEquipped);
 
   if (input.inSafeZone) {
-    next.dread = Math.max(0, (next.dread ?? 0) - 0.38 * dt);
+    next.dread = Math.max(0, (next.dread ?? 0) - (0.38 + ward.dreadDecayBoost) * dt);
   } else {
     const targetDread = Math.min(
       1,
-      (threat * 0.78 + (eerieBiome ? 0.18 : 0.02) + unlitPenalty + next.fogExposure * 0.28) * amuletCalm
+      (threat * 0.78 + (eerieBiome ? 0.18 : 0.02) + unlitPenalty + next.fogExposure * 0.28) * ward.dreadMultiplier
     );
     const curDread = next.dread ?? 0;
-    const rateD = targetDread > curDread ? 0.42 : 0.22;
+    const rateD = targetDread > curDread ? 0.42 : 0.22 + ward.dreadDecayBoost;
     next.dread = curDread + (targetDread - curDread) * Math.min(1, rateD * dt * 2.2);
   }
 
@@ -295,7 +311,7 @@ export function stepSurvival(state: SurvivalState, input: SurvivalStepInput): Su
 
 export function applyCreatureDamage(state: SurvivalState, rawDamage: number): SurvivalState {
   if (state.inSafeZone || !Number.isFinite(rawDamage) || rawDamage <= 0) return state;
-  const mitigation = state.amuletEquipped ? 0.65 : 1.0;
+  const mitigation = computeAmuletWardBonus(state.amuletEquipped).damageMultiplier;
   const finalDamage = Math.max(1, Math.round(rawDamage * mitigation));
   return {
     ...state,
