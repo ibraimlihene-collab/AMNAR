@@ -13,6 +13,7 @@ import {
   getWaterDepthAt,
   groundHeightAt,
   hasLineOfSight2D,
+  findNearestSafeHearth,
   isPointInSafeHearth,
   moveWithSubsteppedCollisions,
   resolveWorldCollisions,
@@ -33,6 +34,7 @@ import {
   createInitialSurvivalState,
   deserializeSavePayload,
   serializeSavePayload,
+  computeHeartbeatInterval,
   isLowBatteryWarning,
   LOW_BATTERY_THRESHOLD,
   stepBattery,
@@ -42,6 +44,7 @@ import {
 import {
   applyDefensivePulse,
   computeCreatureSlopeSpeedScale,
+  computeHearthRecoil,
   computeStealthStatus,
   isFlashlightAimedAtCreature,
   isWithinCreatureVisionCone,
@@ -1572,4 +1575,84 @@ test('Cycle 14: moveWithSubsteppedCollisions handles NaN deltas cleanly without 
   assert.ok(Number.isFinite(res.x) && Number.isFinite(res.z));
   assert.equal(res.x, 5);
   assert.equal(res.z, 10);
+});
+
+// ======================== CYCLE 15 UNIT TESTS ========================
+
+test('Cycle 15: findNearestSafeHearth locates closest hearth and sanitizes NaN coordinates', () => {
+  const nearVillage = findNearestSafeHearth(0, 36);
+  assert.equal(nearVillage.hearth.id, 'hearth_village');
+  assert.equal(nearVillage.distanceMeters, 2);
+
+  const nearShelter = findNearestSafeHearth(-38, -40);
+  assert.equal(nearShelter.hearth.id, 'hearth_shelter');
+  assert.equal(nearShelter.distanceMeters, 2);
+
+  const bad = findNearestSafeHearth(Number.NaN, Number.POSITIVE_INFINITY);
+  assert.ok(Number.isFinite(bad.distanceMeters));
+  assert.ok(bad.hearth.id.length > 0);
+});
+
+test('Cycle 15: computeHearthRecoil repels creatures inside safe hearth fire perimeter', () => {
+  // Village hearth is at (0, 34), radius 6.5 -> margin 1.6 => repels within 8.1m
+  const inside = computeHearthRecoil(3, 34);
+  assert.equal(inside.repelled, true);
+  assert.ok(inside.pushX > 0.9);
+  assert.equal(inside.hearthName, 'موقد ساحة القرية');
+
+  const outside = computeHearthRecoil(0, 50);
+  assert.equal(outside.repelled, false);
+  assert.equal(outside.hearthName, null);
+});
+
+test('Cycle 15: chasing creature entering a safe hearth perimeter recoils outward and transitions to return', () => {
+  const base = createInitialCreatures()[0];
+  const chaser = {
+    ...base,
+    x: 4,
+    z: 34, // 4m from village hearth (0, 34), inside radius 6.5 + margin 1.6
+    homeX: 28,
+    homeZ: 34,
+    state: 'chase' as const,
+    hasAttackToken: true,
+    alertLevel: 1,
+  };
+  const res = stepCreatures(
+    [chaser],
+    {
+      x: 15,
+      z: 34,
+      yaw: 0,
+      crouching: false,
+      sprinting: false,
+      lanternOn: true,
+      flashlightOn: false,
+      inSafeZone: false,
+    },
+    0.05
+  );
+  assert.equal(res.creatures[0].state, 'return');
+  assert.equal(res.creatures[0].hasAttackToken, false);
+  assert.ok(res.creatures[0].x > chaser.x, 'Creature should recoil outward away from hearth center');
+  assert.ok(res.creatures[0].hitFlash >= 0.2);
+});
+
+test('Cycle 15: computeHeartbeatInterval stays silent in safe/calm states and accelerates with dread or critical health', () => {
+  assert.equal(computeHeartbeatInterval(0.95, 10, true), null);
+  assert.equal(computeHeartbeatInterval(0.4, 80, false), null);
+
+  const mildDread = computeHeartbeatInterval(0.72, 100, false);
+  const peakDread = computeHeartbeatInterval(1.0, 100, false);
+  const critHealth = computeHeartbeatInterval(0.0, 8, false);
+
+  assert.ok(mildDread !== null && peakDread !== null && critHealth !== null);
+  assert.ok(peakDread! < mildDread!, 'Higher dread should accelerate heartbeat interval');
+  assert.ok(peakDread! >= 0.45 && peakDread! <= 0.55);
+  assert.ok(critHealth! < 0.7);
+});
+
+test('Cycle 15: computeHeartbeatInterval sanitizes NaN/Infinity inputs safely', () => {
+  assert.equal(computeHeartbeatInterval(Number.NaN, Number.NaN, false), null);
+  const safe = computeHeartbeatInterval(Number.POSITIVE_INFINITY, 100, false);
+  assert.equal(safe, null);
 });

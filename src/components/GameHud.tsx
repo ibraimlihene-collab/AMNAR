@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { BIOME_CATALOG, SAFE_HEARTHS } from '../game/terrainMath';
+import { BIOME_CATALOG, findNearestSafeHearth, SAFE_HEARTHS } from '../game/terrainMath';
 import { EQUIPMENT_CATALOG, EquipmentId, HudSnapshot } from '../game/types';
 
 interface GameHudProps {
@@ -163,6 +163,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   const tempCrit = hud.temperature < 32.0;
   const batteryLow = hud.battery < 18;
   const batteryCrit = hud.battery <= 5;
+  const nearestHearth = tempCrit && !hud.inSafeZone ? findNearestSafeHearth(hud.playerX, hud.playerZ) : null;
 
   const isToolActive = (id: EquipmentId): boolean => {
     switch (id) {
@@ -586,6 +587,17 @@ export const GameHud: React.FC<GameHudProps> = ({
                   style={{ width: `${Math.round(hud.dread * 100)}%` }}
                 />
               </div>
+            </div>
+          )}
+
+          {nearestHearth && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="mt-1.5 px-1.5 py-1 bg-[#102230]/90 border border-[#6cc7e6]/45 text-[9.5px] text-[#bfeaff] flex items-center justify-between gap-1 animate-pulse"
+            >
+              <span className="truncate">أقرب موقد: {nearestHearth.hearth.name}</span>
+              <span className="font-mono-num shrink-0 font-semibold">{nearestHearth.distanceMeters}م</span>
             </div>
           )}
 

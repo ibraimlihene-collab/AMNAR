@@ -619,6 +619,31 @@ export class AmanarSoundEngine {
     });
   }
 
+  public playHeartbeatPulse(intensity = 0.6) {
+    if (!this.ctx || !this.sfxGain || this.paused) return;
+    const safeInt = Number.isFinite(intensity) ? Math.max(0.15, Math.min(1, intensity)) : 0.6;
+    const now = this.ctx.currentTime;
+    const beats: Array<{ offset: number; startHz: number; endHz: number; peak: number }> = [
+      { offset: 0, startHz: 58, endHz: 36, peak: 0.17 * safeInt },
+      { offset: 0.165, startHz: 66, endHz: 40, peak: 0.12 * safeInt },
+    ];
+    for (const b of beats) {
+      const t0 = now + b.offset;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(b.startHz, t0);
+      osc.frequency.exponentialRampToValueAtTime(b.endHz, t0 + 0.11);
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.linearRampToValueAtTime(b.peak, t0 + 0.018);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.13);
+      osc.connect(gain);
+      gain.connect(this.sfxGain);
+      osc.start(t0);
+      osc.stop(t0 + 0.14);
+    }
+  }
+
   public playChimeNote(noteIndex: number) {
     if (!this.ctx || !this.sfxGain) return;
     const notes = [293.66, 349.23, 440.0, 523.25];

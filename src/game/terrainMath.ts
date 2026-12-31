@@ -402,6 +402,30 @@ export function isPointInSafeHearth(x: number, z: number): HearthZone | null {
   return null;
 }
 
+/**
+ * Finds the nearest safe hearth fire to (rawX, rawZ) with its distance in meters.
+ */
+export function findNearestSafeHearth(
+  rawX: number,
+  rawZ: number
+): { hearth: HearthZone; distanceMeters: number } {
+  const x = Number.isFinite(rawX) ? rawX : 0;
+  const z = Number.isFinite(rawZ) ? rawZ : 0;
+  let best = SAFE_HEARTHS[0];
+  let bestDist = Infinity;
+  for (const hearth of SAFE_HEARTHS) {
+    const d = Math.hypot(x - hearth.x, z - hearth.z);
+    if (d < bestDist) {
+      bestDist = d;
+      best = hearth;
+    }
+  }
+  return {
+    hearth: best,
+    distanceMeters: Math.max(0, Math.round(bestDist)),
+  };
+}
+
 export function getAltitudeMeters(y: number): number {
   return Math.round(1680 + y * 24);
 }

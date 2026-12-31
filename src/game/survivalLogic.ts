@@ -22,6 +22,25 @@ export function isLowBatteryWarning(
   return battery > 0 && battery < LOW_BATTERY_THRESHOLD;
 }
 
+/**
+ * Computes the rhythmic heartbeat audio interval (seconds) when dread is high (> 0.65)
+ * or health is critical (< 25) outside safe zones. Returns null when calm or safe.
+ */
+export function computeHeartbeatInterval(
+  dread: number,
+  health: number,
+  inSafeZone: boolean
+): number | null {
+  if (inSafeZone) return null;
+  const safeDread = Number.isFinite(dread) ? Math.max(0, Math.min(1, dread)) : 0;
+  const safeHealth = Number.isFinite(health) ? Math.max(0, Math.min(100, health)) : 100;
+  const dreadStress = safeDread > 0.65 ? (safeDread - 0.65) / 0.35 : 0;
+  const healthStress = safeHealth < 25 ? (25 - safeHealth) / 25 : 0;
+  const stress = Math.max(dreadStress, healthStress);
+  if (stress <= 0) return null;
+  return Number((0.95 - stress * 0.47).toFixed(3));
+}
+
 export function createInitialSurvivalState(): SurvivalState {
   return {
     health: 100,

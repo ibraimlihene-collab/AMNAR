@@ -61,6 +61,7 @@ import {
   stepSurvival,
   isLowBatteryWarning,
   LOW_BATTERY_RESET_THRESHOLD,
+  computeHeartbeatInterval,
   useInventoryConsumable,
 } from './survivalLogic';
 import {
@@ -213,6 +214,7 @@ export class AmanarEngine {
   private detectorPingTimer = 0;
   private breathTimer = 0;
   private lowBatteryWarned = false;
+  private heartbeatTimer = 0;
   private noticeText: string | null = null;
   private noticeTimer = 0;
   private nearestInteractable: WorldInteractable | null = null;
@@ -624,6 +626,7 @@ export class AmanarEngine {
     this.creatures = createInitialCreatures();
     this.damageFlash = 0;
     this.lowBatteryWarned = false;
+    this.heartbeatTimer = 0;
     this.trauma = 0;
     this.modalOpen = false;
     this.outcome = 'none';
@@ -2386,6 +2389,20 @@ export class AmanarEngine {
       this.pushNotice('تحذير: طاقة البطارية منخفضة (أقل من 18%) — الجأ إلى موقد آمن أو خلية شحن.');
     } else if (this.lowBatteryWarned && this.survival.battery >= LOW_BATTERY_RESET_THRESHOLD) {
       this.lowBatteryWarned = false;
+    }
+    const hbInterval = computeHeartbeatInterval(this.survival.dread, this.survival.health, inSafeZone);
+    if (hbInterval !== null) {
+      this.heartbeatTimer -= dt;
+      if (this.heartbeatTimer <= 0) {
+        const intensity = Math.max(
+          this.survival.dread > 0.65 ? (this.survival.dread - 0.5) * 1.6 : 0,
+          this.survival.health < 25 ? (25 - this.survival.health) / 25 : 0
+        );
+        this.sound.playHeartbeatPulse(Math.max(0.35, Math.min(1, intensity)));
+        this.heartbeatTimer = hbInterval;
+      }
+    } else {
+      this.heartbeatTimer = 0;
     }
 
     // 5. Creature AI update

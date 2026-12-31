@@ -1,4 +1,4 @@
-import { getTerrainSlope, groundHeightAt, isPointInSafeHearth } from './terrainMath';
+import { getTerrainSlope, groundHeightAt, isPointInSafeHearth, SAFE_HEARTHS } from './terrainMath';
 import { CreatureState, StealthStatus } from './types';
 
 export interface PlayerPerception {
@@ -161,6 +161,35 @@ export function computeCreatureSlopeSpeedScale(
   const excess = Math.min(1, (safeTan - 0.18) / 0.55);
   const maxPenalty = archetype === 'snow_stalker' ? 0.12 : 0.32;
   return Math.max(1 - maxPenalty, 1 - excess * maxPenalty);
+}
+
+/**
+ * Checks whether a creature has encroached on a lit safe hearth fire perimeter.
+ * Returns an outward unit recoil vector so stalkers visibly flinch away from sacred firelight.
+ */
+export function computeHearthRecoil(
+  rawX: number,
+  rawZ: number,
+  margin = 1.6
+): { repelled: boolean; pushX: number; pushZ: number; hearthName: string | null } {
+  const x = Number.isFinite(rawX) ? rawX : 0;
+  const z = Number.isFinite(rawZ) ? rawZ : 0;
+  const safeMargin = Number.isFinite(margin) ? Math.max(0, margin) : 1.6;
+  for (const hearth of SAFE_HEARTHS) {
+    const dx = x - hearth.x;
+    const dz = z - hearth.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist <= hearth.radius + safeMargin) {
+      const len = dist > 0.001 ? dist : 1;
+      return {
+        repelled: true,
+        pushX: dist > 0.001 ? dx / len : 1,
+        pushZ: dist > 0.001 ? dz / len : 0,
+        hearthName: hearth.name,
+      };
+    }
+  }
+  return { repelled: false, pushX: 0, pushZ: 0, hearthName: null };
 }
 
 function moveToward(
@@ -335,6 +364,25 @@ export function stepCreatures(
       if (c.hasAttackToken) {
         c.hasAttackToken = false;
         usedTokens = Math.max(0, usedTokens - 1);
+      }
+    }
+
+    // Sacred hearth fire recoil: pursuing creatures physically flinch back from hearth perimeters
+    if (c.state === 'chase' || c.state === 'investigate' || c.state === 'detect' || c.state === 'telegraph') {
+      const recoil = computeHearthRecoil(c.x, c.z);
+      if (recoil.repelled) {
+        c.x += recoil.pushX * c.speed * 1.45 * dt;
+        c.z += recoil.pushZ * c.speed * 1.45 * dt;
+        c.y = groundHeightAt(c.x, c.z);
+        c.hitFlash = Math.max(c.hitFlash, 0.22);
+        c.telegraphProgress = 0;
+        c.state = 'return';
+        c.stateTimer = 0;
+        if (c.hasAttackToken) {
+          c.hasAttackToken = false;
+          usedTokens = Math.max(0, usedTokens - 1);
+        }
+        return c;
       }
     }
 
