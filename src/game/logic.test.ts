@@ -67,6 +67,7 @@ import {
 } from './graphicsConfig';
 import {
   canCraftRecipe,
+  computeDetectorReading,
   craftRecipe,
   evaluateEnding,
   evaluateQuests,
@@ -1336,4 +1337,88 @@ test('Cycle 11: puzzle solver checks reject NaN and malformed inputs safely', ()
   assert.equal(checkChimesSolved([Number.NaN, 1, 2, 3]), false);
   assert.equal(checkTifinaghSolved([0, 1, Number.NaN, 3]), false);
   assert.equal(checkMirrorsSolved(null as unknown as number[]), false);
+});
+
+test('Cycle 12: computeDetectorReading tracks undiscovered secret shrines, clues, and relative bearing accurately', () => {
+  // Place player just south of the first secret shrine (shrine_cedar_altar) facing north (yaw = Math.PI -> fwdZ = -1)
+  const shrine = SECRET_SHRINES[0];
+  const reading = computeDetectorReading(
+    shrine.x,
+    shrine.z + 12,
+    Math.PI,
+    [],
+    [],
+    []
+  );
+  assert.equal(reading.targetKind, 'shrine');
+  assert.equal(reading.distanceMeters, 12);
+  assert.ok(reading.strength > 0.7 && reading.strength <= 1);
+  assert.ok(reading.relativeAngleRad !== null && Math.abs(reading.relativeAngleRad) < 0.05);
+
+  // Once the shrine is discovered, it is ignored
+  const afterDiscovery = computeDetectorReading(
+    shrine.x,
+    shrine.z + 12,
+    Math.PI,
+    WORLD_CLUES.map((c) => c.id),
+    SECRET_SHRINES.map((s) => s.id),
+    []
+  );
+  assert.equal(afterDiscovery.targetKind, null);
+  assert.equal(afterDiscovery.strength, 0);
+  assert.equal(afterDiscovery.relativeAngleRad, null);
+});
+
+test('Cycle 12: computeDetectorReading computes right/left signed bearing correctly', () => {
+  // Player at (0, 0) facing +Z (yaw = 0 -> fwd=(0,1), right=(1,0)); creature at (10, 0) is directly to the right (+PI/2)
+  const rightReading = computeDetectorReading(
+    0,
+    0,
+    0,
+    WORLD_CLUES.map((c) => c.id),
+    SECRET_SHRINES.map((s) => s.id),
+    [{ x: 10, z: 0, state: 'patrol' }]
+  );
+  assert.equal(rightReading.targetKind, 'creature');
+  assert.equal(rightReading.distanceMeters, 10);
+  assert.ok(rightReading.relativeAngleRad !== null && rightReading.relativeAngleRad > 1.4);
+});
+
+test('Cycle 12: applyDefensivePulse stuns close creatures and alerts outer echo-ring stalkers without disturbing far ones', () => {
+  const base = createInitialCreatures();
+  const closeCreature = { ...base[0], id: 'close', state: 'chase' as const, x: 5, z: 0 };
+  const echoCreature = { ...base[1], id: 'echo', state: 'patrol' as const, x: 20, z: 0, alertLevel: 0 };
+  const farCreature = { ...base[2], id: 'far', state: 'patrol' as const, x: 40, z: 0, alertLevel: 0 };
+
+  const res = applyDefensivePulse([closeCreature, echoCreature, farCreature], 0, 0, 12.5, 26);
+  assert.equal(res.hitCount, 1);
+  assert.equal(res.alertedCount, 1);
+  assert.equal(res.creatures[0].state, 'stunned');
+  assert.equal(res.creatures[1].state, 'investigate');
+  assert.equal(res.creatures[1].investigateX, 0);
+  assert.equal(res.creatures[1].investigateZ, 0);
+  assert.ok(res.creatures[1].alertLevel >= 0.52);
+  assert.equal(res.creatures[2].state, 'patrol');
+  assert.equal(res.creatures[2].alertLevel, 0);
+});
+
+test('Cycle 12: groundHeightAt sanitizes NaN and Infinity coordinates to finite terrain height', () => {
+  const originH = groundHeightAt(0, 0);
+  const nanH = groundHeightAt(Number.NaN, Number.POSITIVE_INFINITY);
+  assert.equal(Number.isFinite(nanH), true);
+  assert.equal(nanH, originH);
+});
+
+test('Cycle 12: computeDetectorReading handles NaN player coordinates and excludes banished creatures', () => {
+  const res = computeDetectorReading(
+    Number.NaN,
+    Number.NaN,
+    Number.NaN,
+    WORLD_CLUES.map((c) => c.id),
+    SECRET_SHRINES.map((s) => s.id),
+    [{ x: 2, z: 2, state: 'banished' }]
+  );
+  assert.equal(res.strength, 0);
+  assert.equal(res.targetKind, null);
+  assert.equal(res.distanceMeters, null);
 });

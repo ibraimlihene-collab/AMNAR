@@ -2821,9 +2821,20 @@ export function buildConnectedWorld(
     waterfallSpraySprites,
     lodObjects,
     landmarks,
-    dispose: () => {
-      landmarks.dispose();
-      ownedMaterials.forEach((m) => m.dispose());
-    },
+    dispose: (() => {
+      let worldDisposed = false;
+      return () => {
+        if (worldDisposed) return;
+        worldDisposed = true;
+        landmarks.dispose();
+        ownedMaterials.forEach((m) => m.dispose());
+        const geometries = new Set<THREE.BufferGeometry>();
+        group.traverse((obj) => {
+          const geom = (obj as THREE.Mesh | THREE.Points | THREE.Line).geometry;
+          if (geom) geometries.add(geom);
+        });
+        geometries.forEach((g) => g.dispose());
+      };
+    })(),
   };
 }

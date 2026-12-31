@@ -655,12 +655,49 @@ export const GameHud: React.FC<GameHudProps> = ({
         </div>
       )}
 
-      {/* Detector Proximity Strip (only when Detector is ON) */}
+      {/* Detector Proximity & Directional Bearing Strip (only when Detector is ON) */}
       {hud.detectorOn && (
-        <div className="fixed bottom-24 left-6 bg-[#11161c]/92 border border-[#5cb6cc]/50 px-3 py-2 text-xs text-[#bfeaf5]">
-          <div className="text-[11px] font-semibold text-[#6cc7e6]">كاشف الآثار</div>
-          <div className="font-mono-num mt-0.5">
-            قوّة الإشارة {Math.round(hud.detectorPingStrength * 100)}%
+        <div
+          dir="rtl"
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-24 left-6 bg-[#11161c]/92 border border-[#5cb6cc]/55 px-3.5 py-2.5 text-xs text-[#bfeaf5] min-w-[188px] shadow-lg"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div className="text-[11px] font-semibold text-[#6cc7e6]">كاشف الآثار</div>
+            {hud.detectorTargetAngle !== null && (
+              <span
+                className="inline-flex items-center justify-center w-6 h-6 rounded-full border border-[#6cc7e6]/60 bg-[#0c212b] text-[#7be0ff] font-bold text-sm"
+                title="اتجاه أقرب إشارة"
+                style={{
+                  transform: `rotate(${Math.round((hud.detectorTargetAngle * 180) / Math.PI)}deg)`,
+                  transition: 'transform 120ms linear',
+                }}
+              >
+                ↑
+              </span>
+            )}
+          </div>
+          <div className="font-mono-num mt-1 flex items-center justify-between gap-2 text-[11px]">
+            <span>قوّة الإشارة {Math.round(hud.detectorPingStrength * 100)}%</span>
+            {hud.detectorTargetDistance != null && (
+              <span className="text-[#8ee7ff]">{hud.detectorTargetDistance}م</span>
+            )}
+          </div>
+          <div className="mt-1 h-1.5 w-full bg-[#1b2934] overflow-hidden rounded-sm">
+            <div
+              className="h-full bg-[#5cb6cc] transition-all duration-150"
+              style={{ width: `${Math.round(hud.detectorPingStrength * 100)}%` }}
+            />
+          </div>
+          <div className="mt-1 text-[10px] text-[#98d3e3]">
+            {hud.detectorTargetKind === 'shrine'
+              ? 'إشارة: مزار سري عتيق'
+              : hud.detectorTargetKind === 'clue'
+                ? 'إشارة: شاهد أثري مخفي'
+                : hud.detectorTargetKind === 'creature'
+                  ? 'تحذير: حركة مخلوق قريب'
+                  : 'لا توجد إشارة ضمن 48م'}
           </div>
         </div>
       )}

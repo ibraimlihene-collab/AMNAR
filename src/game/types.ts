@@ -269,6 +269,8 @@ export interface HudSnapshot {
   cinematicCaption: CinematicCaption | null;
   detectorPingStrength: number; // 0..1
   detectorTargetAngle: number | null;
+  detectorTargetDistance?: number | null;
+  detectorTargetKind?: 'shrine' | 'clue' | 'creature' | null;
   nearbyThreatLevel: number; // 0..1
   nearbyThreatName: string | null;
   stealthStatus?: StealthStatus;

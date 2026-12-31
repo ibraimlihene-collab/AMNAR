@@ -99,6 +99,7 @@ import {
 import {
   ClimbLedge,
   craftRecipe,
+  computeDetectorReading,
   evaluateEnding,
   findNearestClimbLedge,
   SECRET_SHRINES,
@@ -2590,19 +2591,19 @@ export class AmanarEngine {
     this.camera.lookAt(_camLook);
   }
 
+  private computeDetectorReading() {
+    return computeDetectorReading(
+      this.playerX,
+      this.playerZ,
+      this.playerYaw,
+      this.story.foundClues,
+      this.story.discoveredShrines,
+      this.creatures
+    );
+  }
+
   private computeDetectorStrength(): number {
-    let minDist = 48;
-    for (const clue of WORLD_CLUES) {
-      if (this.story.foundClues.includes(clue.id)) continue;
-      const d = Math.hypot(this.playerX - clue.x, this.playerZ - clue.z);
-      if (d < minDist) minDist = d;
-    }
-    for (const cr of this.creatures) {
-      if (cr.state === 'banished') continue;
-      const d = Math.hypot(this.playerX - cr.x, this.playerZ - cr.z);
-      if (d < minDist) minDist = d;
-    }
-    return Math.max(0, Math.min(1, 1 - minDist / 48));
+    return this.computeDetectorReading().strength;
   }
 
   private computeNearbyThreat(): { level: number; name: string | null } {
@@ -2630,6 +2631,9 @@ export class AmanarEngine {
     const bInfo = BIOME_CATALOG[biome];
     const obj = getActiveObjective(this.puzzles, this.story);
     const threat = this.computeNearbyThreat();
+    const detectorReading = this.survival.detectorOn
+      ? this.computeDetectorReading()
+      : { strength: 0, relativeAngleRad: null, distanceMeters: null, targetKind: null };
 
     const hint: InteractableHint | null = this.nearestInteractable
       ? {
@@ -2704,8 +2708,10 @@ export class AmanarEngine {
       climbPrompt:
         this.nearestClimbLedge && !this.activeClimb ? this.nearestClimbLedge.label : null,
       cinematicCaption: this.activeCinematicCaption,
-      detectorPingStrength: this.survival.detectorOn ? this.computeDetectorStrength() : 0,
-      detectorTargetAngle: null,
+      detectorPingStrength: this.survival.detectorOn ? detectorReading.strength : 0,
+      detectorTargetAngle: this.survival.detectorOn ? detectorReading.relativeAngleRad : null,
+      detectorTargetDistance: this.survival.detectorOn ? detectorReading.distanceMeters : null,
+      detectorTargetKind: this.survival.detectorOn ? detectorReading.targetKind : null,
       nearbyThreatLevel: threat.level,
       nearbyThreatName: threat.name,
       stealthStatus: computeStealthStatus(this.creatures),

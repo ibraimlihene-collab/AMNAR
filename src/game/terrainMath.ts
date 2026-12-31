@@ -272,7 +272,9 @@ function distToSegment(px: number, pz: number, ax: number, az: number, bx: numbe
  * - Sunken cave canyon descending north from (0, -14) through (0, -38) into Underground Ancient City (0, -86)
  * - Natural steep mountain rim outside WORLD_PLAY_RADIUS so the world is bounded organically
  */
-export function groundHeightAt(x: number, z: number): number {
+export function groundHeightAt(rawX: number, rawZ: number): number {
+  const x = Number.isFinite(rawX) ? rawX : 0;
+  const z = Number.isFinite(rawZ) ? rawZ : 0;
   // Base organic Atlas mountain undulation
   let h =
     2.1 +

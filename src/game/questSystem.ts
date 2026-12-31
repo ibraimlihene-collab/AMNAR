@@ -527,3 +527,98 @@ export function findNearestClimbLedge(
   }
   return best;
 }
+
+export interface DetectorReading {
+  strength: number;
+  relativeAngleRad: number | null;
+  distanceMeters: number | null;
+  targetKind: 'shrine' | 'clue' | 'creature' | null;
+}
+
+/**
+ * Pure directional Artifact Detector reading across undiscovered clues,
+ * secret shrines, and active creatures within maxRange (default 48m).
+ * Returns signed relativeAngleRad (-PI..PI) where 0 = straight ahead of playerYaw,
+ * positive = clockwise/right, negative = counter-clockwise/left.
+ */
+export function computeDetectorReading(
+  playerX: number,
+  playerZ: number,
+  playerYaw: number,
+  foundClues: readonly string[],
+  discoveredShrines: readonly string[],
+  creatures: readonly { x: number; z: number; state: string }[],
+  maxRange = 48
+): DetectorReading {
+  const px = Number.isFinite(playerX) ? playerX : 0;
+  const pz = Number.isFinite(playerZ) ? playerZ : 0;
+  const yaw = Number.isFinite(playerYaw) ? playerYaw : 0;
+  const range = Number.isFinite(maxRange) && maxRange > 1 ? maxRange : 48;
+
+  const foundClueSet = new Set(foundClues);
+  const foundShrineSet = new Set(discoveredShrines);
+
+  let bestDist = range;
+  let bestX: number | null = null;
+  let bestZ: number | null = null;
+  let bestKind: 'shrine' | 'clue' | 'creature' | null = null;
+
+  for (const shrine of SECRET_SHRINES) {
+    if (foundShrineSet.has(shrine.id)) continue;
+    const d = Math.hypot(shrine.x - px, shrine.z - pz);
+    if (d < bestDist) {
+      bestDist = d;
+      bestX = shrine.x;
+      bestZ = shrine.z;
+      bestKind = 'shrine';
+    }
+  }
+
+  for (const clue of WORLD_CLUES) {
+    if (foundClueSet.has(clue.id)) continue;
+    const d = Math.hypot(clue.x - px, clue.z - pz);
+    if (d < bestDist) {
+      bestDist = d;
+      bestX = clue.x;
+      bestZ = clue.z;
+      bestKind = 'clue';
+    }
+  }
+
+  for (const cr of creatures) {
+    if (cr.state === 'banished') continue;
+    const d = Math.hypot(cr.x - px, cr.z - pz);
+    if (d < bestDist) {
+      bestDist = d;
+      bestX = cr.x;
+      bestZ = cr.z;
+      bestKind = 'creature';
+    }
+  }
+
+  if (bestX === null || bestZ === null || bestKind === null) {
+    return {
+      strength: 0,
+      relativeAngleRad: null,
+      distanceMeters: null,
+      targetKind: null,
+    };
+  }
+
+  const dx = bestX - px;
+  const dz = bestZ - pz;
+  const fwdX = Math.sin(yaw);
+  const fwdZ = Math.cos(yaw);
+  const rightX = Math.cos(yaw);
+  const rightZ = -Math.sin(yaw);
+  const fwdDot = dx * fwdX + dz * fwdZ;
+  const rightDot = dx * rightX + dz * rightZ;
+  const relativeAngleRad = Math.atan2(rightDot, fwdDot);
+
+  return {
+    strength: Math.max(0, Math.min(1, 1 - bestDist / range)),
+    relativeAngleRad,
+    distanceMeters: Math.round(bestDist),
+    targetKind: bestKind,
+  };
+}

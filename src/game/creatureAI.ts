@@ -176,16 +176,23 @@ export function applyDefensivePulse(
   creatures: CreatureState[],
   px: number,
   pz: number,
-  radius = 12.5
-): { creatures: CreatureState[]; hitCount: number } {
+  radius = 12.5,
+  echoRadius = 26
+): { creatures: CreatureState[]; hitCount: number; alertedCount: number } {
+  const safePx = Number.isFinite(px) ? px : 0;
+  const safePz = Number.isFinite(pz) ? pz : 0;
+  const safeRadius = Number.isFinite(radius) && radius > 0 ? radius : 12.5;
+  const safeEchoRadius = Number.isFinite(echoRadius) ? Math.max(safeRadius, echoRadius) : 26;
+
   let hitCount = 0;
+  let alertedCount = 0;
   const updated = creatures.map((c) => {
     if (c.state === 'banished') return c;
-    const dist = Math.hypot(c.x - px, c.z - pz);
-    if (dist <= radius) {
+    const dist = Math.hypot(c.x - safePx, c.z - safePz);
+    if (dist <= safeRadius) {
       hitCount++;
-      const pushDirX = dist > 0.01 ? (c.x - px) / dist : 1;
-      const pushDirZ = dist > 0.01 ? (c.z - pz) / dist : 0;
+      const pushDirX = dist > 0.01 ? (c.x - safePx) / dist : 1;
+      const pushDirZ = dist > 0.01 ? (c.z - safePz) / dist : 0;
       const nx = c.x + pushDirX * 2.2;
       const nz = c.z + pushDirZ * 2.2;
       return {
@@ -201,9 +208,24 @@ export function applyDefensivePulse(
         hp: Math.max(15, c.hp - 25),
       };
     }
+    // Outer acoustic echo ring: nearby un-stunned stalkers hear the shockwave and investigate its origin
+    if (
+      dist <= safeEchoRadius &&
+      (c.state === 'idle' || c.state === 'patrol' || c.state === 'search')
+    ) {
+      alertedCount++;
+      return {
+        ...c,
+        state: 'investigate' as const,
+        stateTimer: 0,
+        alertLevel: Math.max(c.alertLevel, 0.52),
+        investigateX: safePx,
+        investigateZ: safePz,
+      };
+    }
     return c;
   });
-  return { creatures: updated, hitCount };
+  return { creatures: updated, hitCount, alertedCount };
 }
 
 /**
