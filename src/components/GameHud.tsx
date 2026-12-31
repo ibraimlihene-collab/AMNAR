@@ -387,7 +387,16 @@ export const GameHud: React.FC<GameHudProps> = ({
             aria-label="بوصلة جبال الأطلس"
           >
             <svg viewBox="0 0 100 100" className="w-full h-full">
-              <circle cx="50" cy="50" r="46" fill="none" stroke="#c9954c" strokeOpacity="0.2" strokeWidth="0.8" />
+              <circle
+                cx="50"
+                cy="50"
+                r="46"
+                fill="none"
+                stroke={hud.windStrength >= 1.0 ? '#68d8d6' : '#c9954c'}
+                strokeOpacity={hud.windStrength >= 1.0 ? '0.58' : '0.2'}
+                strokeWidth={hud.windStrength >= 1.0 ? '1.3' : '0.8'}
+                strokeDasharray={hud.windStrength >= 1.0 ? '5 3' : undefined}
+              />
               <circle cx="50" cy="50" r="24" fill="none" stroke="#c9954c" strokeOpacity="0.16" strokeWidth="0.7" />
               <line x1="50" y1="6" x2="50" y2="94" stroke="#ffffff" strokeOpacity="0.08" strokeWidth="0.7" />
               <line x1="6" y1="50" x2="94" y2="50" stroke="#ffffff" strokeOpacity="0.08" strokeWidth="0.7" />
@@ -429,6 +438,14 @@ export const GameHud: React.FC<GameHudProps> = ({
                 ش
               </text>
             </svg>
+            {hud.windStrength >= 1.0 && (
+              <div
+                title="الرياح العاتية تحجب صوت خطواتك عن المخلوقات القريبة"
+                className="absolute bottom-0.5 inset-x-0 text-center text-[8px] font-semibold text-[#8ce8df] bg-[#0b1b20]/80 py-0.2"
+              >
+                رياح عاتية
+              </div>
+            )}
           </div>
         )}
 

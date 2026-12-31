@@ -39,6 +39,7 @@ const INITIAL_HUD: HudSnapshot = {
   biomeAmazigh: 'تيزي ن إغرم',
   weatherLabel: 'غسق الأطلس المقمر',
   weatherVisibility: 1.0,
+  windStrength: 0.5,
   altitudeMeters: 1728,
   health: 100,
   maxHealth: 100,

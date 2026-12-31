@@ -225,6 +225,7 @@ export interface HudSnapshot {
   biomeAmazigh: string;
   weatherLabel: string;
   weatherVisibility: number;
+  windStrength: number;
   altitudeMeters: number;
   health: number;
   maxHealth: number;

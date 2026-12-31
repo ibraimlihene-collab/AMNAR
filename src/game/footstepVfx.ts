@@ -29,7 +29,61 @@ const _normVec = new THREE.Vector3();
 const _alignQuat = new THREE.Quaternion();
 const _yawQuat = new THREE.Quaternion();
 
-function createBootPrintTexture(): THREE.CanvasTexture {
+export interface FootstepVfxWeatherProfile {
+  extraPuffs: number;
+  scaleMult: number;
+  opacityMult: number;
+  windDriftX: number;
+  windDriftZ: number;
+  printDurationMult: number;
+}
+
+/**
+ * Computes weather-reactive footstep VFX scaling for snow powder kicks, wet splashes,
+ * wind-blown drift, and snow-covered footprint fade rates.
+ */
+export function computeFootstepVfxWeatherProfile(
+  surface: FootstepSurface,
+  wetnessRaw?: number,
+  snowIntensityRaw?: number,
+  windStrengthRaw?: number
+): FootstepVfxWeatherProfile {
+  const wet = Number.isFinite(wetnessRaw) ? Math.max(0, Math.min(1, wetnessRaw as number)) : 0;
+  const snow = Number.isFinite(snowIntensityRaw)
+    ? Math.max(0, Math.min(1, snowIntensityRaw as number))
+    : 0;
+  const wind = Number.isFinite(windStrengthRaw)
+    ? Math.max(0, Math.min(2.0, windStrengthRaw as number))
+    : 0.5;
+
+  const extraPuffs = wet > 0.55 || snow > 0.55 ? 1 : 0;
+  const scaleMult = Number(
+    Math.max(0.85, Math.min(1.36, 1.0 + snow * 0.22 + wet * 0.16)).toFixed(3)
+  );
+  const opacityMult = Number(
+    Math.max(0.8, Math.min(1.28, 1.0 + snow * 0.18 + wet * 0.14)).toFixed(3)
+  );
+  const windExcess = Math.max(0, wind - 0.5);
+  const windDriftX = Number((windExcess * 0.42).toFixed(3));
+  const windDriftZ = Number((windExcess * 0.26).toFixed(3));
+
+  let printDurationMult = 1.0;
+  if (surface === 'snow') {
+    // Heavy snowfall gradually fills in fresh boot tracks
+    printDurationMult = Math.max(0.65, 1.0 - snow * 0.35);
+  } else if (surface === 'dirt') {
+    // Damp earth holds sharper boot impressions slightly longer
+    printDurationMult = Math.min(1.25, 1.0 + wet * 0.25);
+  }
+  printDurationMult = Number(printDurationMult.toFixed(3));
+
+  return { extraPuffs, scaleMult, opacityMult, windDriftX, windDriftZ, printDurationMult };
+}
+
+function createBootPrintTexture(): THREE.Texture {
+  if (typeof document === 'undefined') {
+    return new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+  }
   const canvas = document.createElement('canvas');
   canvas.width = 64;
   canvas.height = 128;
@@ -64,7 +118,10 @@ function createBootPrintTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-function createDustPuffTexture(): THREE.CanvasTexture {
+function createDustPuffTexture(): THREE.Texture {
+  if (typeof document === 'undefined') {
+    return new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+  }
   const canvas = document.createElement('canvas');
   canvas.width = 64;
   canvas.height = 64;
@@ -90,8 +147,8 @@ function createDustPuffTexture(): THREE.CanvasTexture {
 export class FootstepVfxSystem {
   public readonly group = new THREE.Group();
   private readonly printGeo: THREE.PlaneGeometry;
-  private readonly printTex: THREE.CanvasTexture;
-  private readonly puffTex: THREE.CanvasTexture;
+  private readonly printTex: THREE.Texture;
+  private readonly puffTex: THREE.Texture;
   private readonly prints: PrintSlot[] = [];
   private readonly puffs: PuffSlot[] = [];
   private printCursor = 0;
@@ -164,7 +221,8 @@ export class FootstepVfxSystem {
     surface: FootstepSurface,
     footSide: -1 | 1,
     rawIntensity = 1.0,
-    normal?: { nx: number; ny: number; nz: number }
+    normal?: { nx: number; ny: number; nz: number },
+    weather?: { wetness?: number; snowIntensity?: number; windStrength?: number }
   ) {
     if (
       !Number.isFinite(x) ||
@@ -175,6 +233,12 @@ export class FootstepVfxSystem {
       return;
     }
     const intensity = Number.isFinite(rawIntensity) ? Math.max(0.1, Math.min(2.0, rawIntensity)) : 1.0;
+    const weatherProfile = computeFootstepVfxWeatherProfile(
+      surface,
+      weather?.wetness,
+      weather?.snowIntensity,
+      weather?.windStrength
+    );
 
     // 1. Spawn terrain-aligned boot print on deformable ground (snow, dirt, dusty stone)
     if (this.prints.length > 0 && (surface === 'snow' || surface === 'dirt' || surface === 'stone' || surface === 'cave')) {
@@ -183,7 +247,7 @@ export class FootstepVfxSystem {
 
       slot.active = true;
       slot.age = 0;
-      slot.maxAge = surface === 'snow' ? 11.0 : surface === 'dirt' ? 7.0 : 3.8;
+      slot.maxAge = (surface === 'snow' ? 11.0 : surface === 'dirt' ? 7.0 : 3.8) * weatherProfile.printDurationMult;
       slot.baseOpacity =
         surface === 'snow'
           ? Math.min(0.74, 0.58 * intensity)
@@ -199,7 +263,13 @@ export class FootstepVfxSystem {
       slot.mesh.position.set(x, y + 0.032, z);
       slot.mesh.scale.set(footSide < 0 ? 1.12 : -1.12, 1, 1.12);
 
-      if (normal) {
+      if (
+        normal &&
+        Number.isFinite(normal.nx) &&
+        Number.isFinite(normal.ny) &&
+        Number.isFinite(normal.nz) &&
+        (normal.nx !== 0 || normal.ny !== 0 || normal.nz !== 0)
+      ) {
         _normVec.set(normal.nx, normal.ny, normal.nz).normalize();
         _alignQuat.setFromUnitVectors(_upVec, _normVec);
       } else {
@@ -211,7 +281,7 @@ export class FootstepVfxSystem {
     }
 
     // 2. Spawn subtle dust / snow powder / water spray puffs around boot heel
-    const puffCount = surface === 'water' ? 3 : intensity > 1.0 ? 2 : 2;
+    const puffCount = (surface === 'water' ? 3 : 2) + weatherProfile.extraPuffs;
     const puffColor =
       surface === 'snow'
         ? 0xe8f2fc
@@ -233,17 +303,19 @@ export class FootstepVfxSystem {
       puff.active = true;
       puff.age = 0;
       puff.maxAge = surface === 'water' ? 0.56 : 0.72 + Math.random() * 0.25;
-      puff.vx = Math.sin(angle) * spread;
-      puff.vz = Math.cos(angle) * spread;
+      puff.vx = Math.sin(angle) * spread + weatherProfile.windDriftX;
+      puff.vz = Math.cos(angle) * spread + weatherProfile.windDriftZ;
       puff.vy = surface === 'water' ? 0.95 + Math.random() * 0.5 : 0.45 + Math.random() * 0.35 * intensity;
-      puff.startScale = (0.2 + Math.random() * 0.08) * Math.min(1.3, intensity);
-      puff.endScale = (surface === 'snow' ? 0.84 : 0.74) * Math.min(1.35, intensity);
-      puff.baseOpacity =
-        surface === 'snow'
+      puff.startScale = (0.2 + Math.random() * 0.08) * Math.min(1.3, intensity) * weatherProfile.scaleMult;
+      puff.endScale = (surface === 'snow' ? 0.84 : 0.74) * Math.min(1.35, intensity) * weatherProfile.scaleMult;
+      puff.baseOpacity = Math.min(
+        0.72,
+        (surface === 'snow'
           ? Math.min(0.56, 0.4 * intensity)
           : surface === 'water'
             ? Math.min(0.58, 0.44 * intensity)
-            : Math.min(0.44, 0.32 * intensity);
+            : Math.min(0.44, 0.32 * intensity)) * weatherProfile.opacityMult
+      );
 
       puff.mat.color.setHex(puffColor);
       puff.mat.opacity = puff.baseOpacity;
@@ -263,15 +335,21 @@ export class FootstepVfxSystem {
     z: number,
     yaw: number,
     surface: FootstepSurface,
-    normal?: { nx: number; ny: number; nz: number }
+    normal?: { nx: number; ny: number; nz: number },
+    weather?: { wetness?: number; snowIntensity?: number; windStrength?: number }
   ) {
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z) || !Number.isFinite(yaw)) {
+      return;
+    }
     const rightX = Math.cos(yaw);
     const rightZ = -Math.sin(yaw);
-    this.emitStep(x - rightX * 0.14, y, z - rightZ * 0.14, yaw, surface, -1, 1.35, normal);
-    this.emitStep(x + rightX * 0.14, y, z + rightZ * 0.14, yaw, surface, 1, 1.35, normal);
+    this.emitStep(x - rightX * 0.14, y, z - rightZ * 0.14, yaw, surface, -1, 1.35, normal, weather);
+    this.emitStep(x + rightX * 0.14, y, z + rightZ * 0.14, yaw, surface, 1, 1.35, normal, weather);
   }
 
-  public update(dt: number) {
+  public update(dtRaw: number) {
+    if (!Number.isFinite(dtRaw) || dtRaw <= 0) return;
+    const dt = Math.min(dtRaw, 0.1);
     for (let i = 0; i < this.prints.length; i++) {
       const p = this.prints[i];
       if (!p.active) continue;

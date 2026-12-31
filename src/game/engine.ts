@@ -2268,7 +2268,12 @@ export class AmanarEngine {
             this.playerZ,
             this.playerYaw,
             landSurf,
-            getTerrainSlope(this.playerX, this.playerZ)
+            getTerrainSlope(this.playerX, this.playerZ),
+            {
+              wetness: this.weather.wetness,
+              snowIntensity: this.weather.snowIntensity,
+              windStrength: this.weather.windStrength,
+            }
           );
         }
       } else {
@@ -2339,7 +2344,12 @@ export class AmanarEngine {
         surf,
         footSide,
         intensity,
-        getTerrainSlope(footX, footZ)
+        getTerrainSlope(footX, footZ),
+        {
+          wetness: this.weather.wetness,
+          snowIntensity: this.weather.snowIntensity,
+          windStrength: this.weather.windStrength,
+        }
       );
     };
 
@@ -2743,6 +2753,7 @@ export class AmanarEngine {
       biomeAmazigh: bInfo.amazighName,
       weatherLabel: getWeatherDisplayName(this.weather.condition, biome),
       weatherVisibility: computeWeatherVisibilityFactor(this.weather, biome),
+      windStrength: this.weather.windStrength,
       altitudeMeters: getAltitudeMeters(this.playerY),
       health: this.survival.health,
       maxHealth: this.survival.maxHealth,

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
 import { computeAyyurAnimationWeights, disposeObject3DResources } from './ayyurCharacter';
+import { computeFootstepVfxWeatherProfile, FootstepVfxSystem } from './footstepVfx';
 import {
   clampCameraAgainstWallBoxes,
   computeSlopeMovement,
@@ -2060,5 +2061,61 @@ test('Cycle 20: AmanarSoundEngine handles weather-modulated ambience and footste
   assert.doesNotThrow(() => {
     snd.updateAmbience('snow_mountains', 0.4, 0.016, 0.6, 1.5, 0.3, 0.9);
     snd.playFootstep('snow', 1.1, computeFootstepWeatherModulation(1.5, 0.3, 0.9));
+  });
+});
+
+test('Cycle 21: computeFootstepVfxWeatherProfile boosts snow powder and wet spray puffs', () => {
+  const dry = computeFootstepVfxWeatherProfile('dirt', 0.1, 0, 0.5);
+  const snowStorm = computeFootstepVfxWeatherProfile('snow', 0.2, 0.9, 1.5);
+  const heavyRain = computeFootstepVfxWeatherProfile('dirt', 0.9, 0, 1.2);
+  assert.equal(dry.extraPuffs, 0);
+  assert.equal(snowStorm.extraPuffs, 1);
+  assert.equal(heavyRain.extraPuffs, 1);
+  assert.ok(snowStorm.scaleMult > dry.scaleMult && snowStorm.opacityMult > dry.opacityMult);
+  assert.ok(snowStorm.windDriftX > 0.35 && snowStorm.windDriftZ > 0.2);
+});
+
+test('Cycle 21: computeFootstepVfxWeatherProfile tunes footprint persistence for snow vs damp dirt', () => {
+  const heavySnow = computeFootstepVfxWeatherProfile('snow', 0.1, 0.95, 1.2);
+  const dampDirt = computeFootstepVfxWeatherProfile('dirt', 0.9, 0, 0.5);
+  assert.ok(heavySnow.printDurationMult < 0.75, 'Heavy snowfall should cover boot prints faster');
+  assert.ok(dampDirt.printDurationMult > 1.15, 'Damp mud should retain boot prints longer');
+});
+
+test('Cycle 21: computeFootstepVfxWeatherProfile sanitizes NaN and out-of-range weather inputs', () => {
+  const safe = computeFootstepVfxWeatherProfile('snow', Number.NaN, Number.POSITIVE_INFINITY, -3);
+  assert.ok(Number.isFinite(safe.scaleMult) && safe.scaleMult >= 0.85 && safe.scaleMult <= 1.36);
+  assert.ok(Number.isFinite(safe.opacityMult) && safe.opacityMult >= 0.8 && safe.opacityMult <= 1.28);
+  assert.equal(safe.windDriftX, 0);
+  assert.equal(safe.windDriftZ, 0);
+});
+
+test('Cycle 21: FootstepVfxSystem handles headless instantiation, weather steps, and NaN dt safely', () => {
+  const vfx = new FootstepVfxSystem(6, 8);
+  assert.doesNotThrow(() => {
+    vfx.emitStep(10, 2, 15, 0.5, 'snow', -1, 1.1, { nx: 0, ny: 1, nz: 0 }, {
+      wetness: 0.3,
+      snowIntensity: 0.9,
+      windStrength: 1.5,
+    });
+    vfx.emitLanding(12, 2, 16, 0.5, 'dirt', { nx: Number.NaN, ny: 1, nz: 0 }, {
+      wetness: 0.85,
+      snowIntensity: 0,
+      windStrength: 1.1,
+    });
+    vfx.update(Number.NaN);
+    vfx.update(-0.5);
+    vfx.update(0.05);
+    vfx.dispose();
+  });
+});
+
+test('Cycle 21: FootstepVfxSystem ignores non-finite coordinates without throwing', () => {
+  const vfx = new FootstepVfxSystem(4, 4);
+  assert.doesNotThrow(() => {
+    vfx.emitStep(Number.NaN, 0, 0, 0, 'dirt', 1, 1);
+    vfx.emitLanding(0, Number.POSITIVE_INFINITY, 0, 0, 'snow');
+    vfx.update(0.016);
+    vfx.dispose();
   });
 });
