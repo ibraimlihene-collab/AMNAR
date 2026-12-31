@@ -53,6 +53,8 @@ import {
   isWithinCreatureVisionCone,
   createInitialCreatures,
   stepCreatures,
+  computeCreatureWeatherSightScale,
+  computeWindHearingScale,
 } from './creatureAI';
 import {
   checkChimesSolved,
@@ -1892,4 +1894,126 @@ test('Cycle 18: CinematicDirector.step handles NaN dt and non-finite anchor safe
   assert.ok(frame !== null);
   assert.ok(frame!.camPos.every((v) => Number.isFinite(v)));
   assert.ok(frame!.lookAt.every((v) => Number.isFinite(v)));
+});
+
+test('Cycle 19: computeCreatureWeatherSightScale differentiates archetypes and sanitizes NaN', () => {
+  const forestLow = computeCreatureWeatherSightScale('forest_guardian', 0.4);
+  const fogLow = computeCreatureWeatherSightScale('fog_shadow', 0.4);
+  const snowLow = computeCreatureWeatherSightScale('snow_stalker', 0.4);
+  const mutantLow = computeCreatureWeatherSightScale('ancient_mutant', 0.4);
+  assert.equal(forestLow, 0.4);
+  assert.ok(fogLow > snowLow && snowLow > forestLow, 'fog_shadow should pierce fog best, followed by snow_stalker');
+  assert.ok(mutantLow > forestLow, 'ancient_mutant should retain partial weather resistance');
+  assert.equal(computeCreatureWeatherSightScale('forest_guardian', Number.NaN), 1);
+  assert.equal(computeCreatureWeatherSightScale('forest_guardian', undefined), 1);
+});
+
+test('Cycle 19: computeWindHearingScale masks footsteps in gales and handles invalid inputs', () => {
+  assert.equal(computeWindHearingScale(0.4), 1);
+  assert.equal(computeWindHearingScale(0.6), 1);
+  const storm = computeWindHearingScale(1.45);
+  assert.ok(storm < 0.8 && storm >= 0.68, `Expected storm wind hearing scale in [0.68, 0.8), got ${storm}`);
+  assert.equal(computeWindHearingScale(2.0), 0.68);
+  assert.equal(computeWindHearingScale(Number.NaN), 1);
+});
+
+test('Cycle 19: dense storm visibility conceals unlit player from forest_guardian at mid-range', () => {
+  const base = createInitialCreatures().find((c) => c.archetype === 'forest_guardian')!;
+  const makeCreature = () => ({
+    ...base,
+    x: 95,
+    z: 95,
+    homeX: 95,
+    homeZ: 95,
+    patrolPoints: [{ x: 95, z: 95 }, { x: 95, z: 120 }],
+    yaw: 0,
+    state: 'patrol' as const,
+    alertLevel: 0,
+    sightRange: 18,
+    hearingRange: 8,
+  });
+  const playerBase = {
+    x: 95,
+    z: 106, // 11m ahead along +Z, outside hearingRange (8 * 0.85 = 6.8m)
+    yaw: Math.PI,
+    crouching: false,
+    sprinting: false,
+    lanternOn: false,
+    flashlightOn: false,
+    inSafeZone: false,
+  };
+  let stormC = [makeCreature()];
+  let clearC = [makeCreature()];
+  for (let i = 0; i < 20; i++) {
+    stormC = stepCreatures(stormC, { ...playerBase, weatherVisibility: 0.4 }, 0.05).creatures;
+    clearC = stepCreatures(clearC, { ...playerBase, weatherVisibility: 1.0 }, 0.05).creatures;
+  }
+  assert.equal(stormC[0].alertLevel, 0, 'Dense storm should prevent visual detection at 11m');
+  assert.ok(clearC[0].alertLevel > 0.35 && clearC[0].state !== 'patrol', 'Clear weather should visually detect player at 11m');
+});
+
+test('Cycle 19: howling storm wind masks footsteps behind a creature compared to calm air', () => {
+  const base = createInitialCreatures().find((c) => c.archetype === 'forest_guardian')!;
+  const makeCreature = () => ({
+    ...base,
+    x: 95,
+    z: 95,
+    homeX: 95,
+    homeZ: 95,
+    patrolPoints: [{ x: 95, z: 95 }, { x: 95, z: 120 }],
+    yaw: 0,
+    state: 'patrol' as const,
+    alertLevel: 0,
+    hearingRange: 13,
+  });
+  const playerBehind = {
+    x: 95,
+    z: 85.5, // 9.5m behind creature (-Z, outside vision cone); calm hearing = 13*0.85 = 11.05m, gale = 7.51m
+    yaw: 0,
+    crouching: false,
+    sprinting: false,
+    lanternOn: false,
+    flashlightOn: false,
+    inSafeZone: false,
+  };
+  let galeC = [makeCreature()];
+  let calmC = [makeCreature()];
+  for (let i = 0; i < 20; i++) {
+    galeC = stepCreatures(galeC, { ...playerBehind, windStrength: 1.6 }, 0.05).creatures;
+    calmC = stepCreatures(calmC, { ...playerBehind, windStrength: 0.4 }, 0.05).creatures;
+  }
+  assert.equal(galeC[0].alertLevel, 0, 'Gale wind should mask footsteps at 9.5m behind creature');
+  assert.ok(calmC[0].alertLevel > 0.35, 'Calm air should allow hearing footsteps at 9.5m');
+});
+
+test('Cycle 19: fog_shadow still detects player in heavy fog where forest_guardian fails', () => {
+  const fogBase = createInitialCreatures().find((c) => c.archetype === 'fog_shadow')!;
+  let fogC = [{
+    ...fogBase,
+    x: 95,
+    z: 95,
+    homeX: 95,
+    homeZ: 95,
+    patrolPoints: [{ x: 95, z: 95 }, { x: 95, z: 120 }],
+    yaw: 0,
+    state: 'patrol' as const,
+    alertLevel: 0,
+    sightRange: 18,
+    hearingRange: 8,
+  }];
+  const playerMid = {
+    x: 95,
+    z: 106, // 11m ahead: fog_shadow effectiveSight = 18 * 0.9 * 0.868 = 14.06m > 11m
+    yaw: Math.PI,
+    crouching: false,
+    sprinting: false,
+    lanternOn: false,
+    flashlightOn: false,
+    inSafeZone: false,
+    weatherVisibility: 0.4,
+  };
+  for (let i = 0; i < 20; i++) {
+    fogC = stepCreatures(fogC, playerMid, 0.05).creatures;
+  }
+  assert.ok(fogC[0].alertLevel > 0.35 && fogC[0].state !== 'patrol', 'Fog Shadow should retain mist-piercing vision at 11m');
 });

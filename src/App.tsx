@@ -38,6 +38,7 @@ const INITIAL_HUD: HudSnapshot = {
   biomeTitle: 'القرية الجبلية المهجورة',
   biomeAmazigh: 'تيزي ن إغرم',
   weatherLabel: 'غسق الأطلس المقمر',
+  weatherVisibility: 1.0,
   altitudeMeters: 1728,
   health: 100,
   maxHealth: 100,

@@ -1,5 +1,5 @@
 import { getTerrainSlope, groundHeightAt, isPointInSafeHearth, SAFE_HEARTHS } from './terrainMath';
-import { CreatureState, StealthStatus } from './types';
+import { CreatureArchetype, CreatureState, StealthStatus } from './types';
 
 export interface PlayerPerception {
   x: number;
@@ -10,6 +10,8 @@ export interface PlayerPerception {
   lanternOn: boolean;
   flashlightOn: boolean;
   inSafeZone: boolean;
+  weatherVisibility?: number; // 0.35..1.0 atmospheric visibility factor (default 1.0)
+  windStrength?: number; // 0..2.0 wind intensity that acoustically masks footsteps (default 0.5)
   hasLineOfSight?: (creatureX: number, creatureZ: number, playerX: number, playerZ: number) => boolean;
 }
 
@@ -152,6 +154,48 @@ export function createInitialCreatures(): CreatureState[] {
  * Steep Middle Atlas ridges slow ordinary pursuers (down to 0.68x), while
  * alpine-adapted Snow Stalkers retain high traction (down to 0.88x).
  */
+/**
+ * Scales a creature's visual detection range by active atmospheric visibility.
+ * Fog Shadows and Snow Stalkers retain partial atmospheric adaptation, while
+ * ordinary predators lose significant sight range in dense fog or blizzards.
+ */
+export function computeCreatureWeatherSightScale(
+  archetype: CreatureArchetype,
+  weatherVisibility?: number
+): number {
+  const vis = Number.isFinite(weatherVisibility)
+    ? Math.max(0.35, Math.min(1.0, weatherVisibility as number))
+    : 1.0;
+  let scale: number;
+  switch (archetype) {
+    case 'fog_shadow':
+      scale = 0.78 + 0.22 * vis;
+      break;
+    case 'snow_stalker':
+      scale = 0.45 + 0.55 * vis;
+      break;
+    case 'ancient_mutant':
+      scale = 0.5 + 0.5 * vis;
+      break;
+    default:
+      scale = vis;
+      break;
+  }
+  return Number(Math.max(0.35, Math.min(1.0, scale)).toFixed(3));
+}
+
+/**
+ * Scales creature hearing range when howling mountain winds mask footsteps.
+ * Calm winds (<= 0.6) apply no penalty; gales (>= 1.6) muffle hearing down to 0.68x.
+ */
+export function computeWindHearingScale(windStrength?: number): number {
+  const wind = Number.isFinite(windStrength)
+    ? Math.max(0, Math.min(2.0, windStrength as number))
+    : 0.5;
+  const excess = Math.max(0, wind - 0.6);
+  return Number(Math.max(0.68, 1.0 - excess * 0.32).toFixed(3));
+}
+
 export function computeCreatureSlopeSpeedScale(
   archetype: CreatureArchetype,
   slopeTan: number
@@ -330,8 +374,11 @@ export function stepCreatures(
       : player.lanternOn || player.flashlightOn
         ? 1.18
         : 0.9;
-    const effectiveSight = c.sightRange * stealthMult * lightSightBoost;
-    const effectiveHearing = c.hearingRange * (player.sprinting ? 1.45 : player.crouching ? 0.35 : 0.85);
+    const weatherSightScale = computeCreatureWeatherSightScale(c.archetype, player.weatherVisibility);
+    const windHearingScale = computeWindHearingScale(player.windStrength);
+    const effectiveSight = c.sightRange * stealthMult * lightSightBoost * weatherSightScale;
+    const effectiveHearing =
+      c.hearingRange * (player.sprinting ? 1.45 : player.crouching ? 0.35 : 0.85) * windHearingScale;
 
     // Check if Fog Shadow is hit directly by Signal Flashlight beam -> recoils!
     if (c.archetype === 'fog_shadow' && flashlightHit && distToPlayer < 16) {

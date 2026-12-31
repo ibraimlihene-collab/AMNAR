@@ -257,6 +257,22 @@ export const GameHud: React.FC<GameHudProps> = ({
             <span>{hud.lightingPhaseLabel}</span>
             <span className="font-mono-num text-[#e6c48a]" dir="ltr">{hud.timeOfDayText}</span>
           </div>
+          <div className="flex items-center justify-between gap-1.5 text-[10px] text-[#b9c6d4] mt-0.5">
+            <span className="truncate">{hud.weatherLabel}</span>
+            <div className="flex items-center gap-1 shrink-0">
+              {hud.weatherVisibility <= 0.65 && (
+                <span
+                  title="العاصفة والضباب يقلّصان مدى رؤية المخلوقات العادية"
+                  className="px-1 py-0.2 bg-[#163638]/80 border border-[#4ecdc4]/45 text-[#8ce8df] text-[9px] font-semibold"
+                >
+                  ستار جوي
+                </span>
+              )}
+              <span className="font-mono-num text-[#cbd8e6]">
+                الرؤية {Math.round(hud.weatherVisibility * 100)}%
+              </span>
+            </div>
+          </div>
 
           {objectiveOpen && (
             <div className="mt-1.5 pt-1.5 border-t border-[#c9954c]/25">

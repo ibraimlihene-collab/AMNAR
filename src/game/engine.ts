@@ -28,6 +28,7 @@ import {
   syncCreatureRig,
 } from './entities3d';
 import {
+  computeWeatherVisibilityFactor,
   createInitialWeatherState,
   getWeatherDisplayName,
   GRAPHICS_PRESETS,
@@ -2419,7 +2420,8 @@ export class AmanarEngine {
       this.frostShiverTimer = 0;
     }
 
-    // 5. Creature AI update
+    // 5. Creature AI update (with atmospheric weather visibility & wind acoustic masking)
+    const weatherVisibility = computeWeatherVisibilityFactor(this.weather, biome);
     const aiRes = stepCreatures(
       this.creatures,
       {
@@ -2431,6 +2433,8 @@ export class AmanarEngine {
         lanternOn: this.survival.lanternOn,
         flashlightOn: this.survival.flashlightOn,
         inSafeZone,
+        weatherVisibility,
+        windStrength: this.weather.windStrength,
         hasLineOfSight: (cx, cz, px, pz) =>
           hasLineOfSight2D(cx, cz, px, pz, this.world.collidersBox),
       },
@@ -2729,6 +2733,7 @@ export class AmanarEngine {
       biomeTitle: bInfo.title,
       biomeAmazigh: bInfo.amazighName,
       weatherLabel: getWeatherDisplayName(this.weather.condition, biome),
+      weatherVisibility: computeWeatherVisibilityFactor(this.weather, biome),
       altitudeMeters: getAltitudeMeters(this.playerY),
       health: this.survival.health,
       maxHealth: this.survival.maxHealth,
