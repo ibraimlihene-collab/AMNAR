@@ -105,7 +105,7 @@ import {
   WORLD_CLIMB_LEDGES,
 } from './questSystem';
 import { CinematicDirector } from './cinematicDirector';
-import { AmanarSoundEngine, computeFootstepWeatherModulation, sanitizeAmbienceInputs } from './soundEngine';
+import { AmanarSoundEngine, computeFootstepWeatherModulation, computeSubterraneanAcousticProfile, sanitizeAmbienceInputs } from './soundEngine';
 
 test('terrain heightfield is continuous and classifies all 7 biomes accurately', () => {
   assert.equal(getBiomeAt(0, 34), 'village');
@@ -2639,4 +2639,53 @@ test('Cycle 29: isFlashlightAimedAtCreature handles NaN coordinates safely witho
   assert.equal(isFlashlightAimedAtCreature(Number.NaN, 0, 0, 0, 5), false);
   assert.equal(isFlashlightAimedAtCreature(0, 0, Number.POSITIVE_INFINITY, 0, 5), false);
   assert.equal(isFlashlightAimedAtCreature(0, 0, 0, 0, 5), true);
+});
+
+test('Cycle 30: computeSubterraneanAcousticProfile yields deep 3-tap reverb for ancient_city and underground_caves', () => {
+  const city = computeSubterraneanAcousticProfile('ancient_city', 0);
+  const cave = computeSubterraneanAcousticProfile('underground_caves', 0);
+  assert.equal(city.tapCount, 3);
+  assert.equal(cave.tapCount, 3);
+  assert.equal(city.isSubterranean, true);
+  assert.equal(cave.isSubterranean, true);
+  assert.ok(city.echoGain > cave.echoGain);
+});
+
+test('Cycle 30: computeSubterraneanAcousticProfile gives longer echo delay in ancient_city than tighter underground_caves', () => {
+  const city = computeSubterraneanAcousticProfile('ancient_city', 0);
+  const cave = computeSubterraneanAcousticProfile('underground_caves', 0);
+  assert.ok(city.echoDelaySec > cave.echoDelaySec);
+  assert.ok(city.dampingHz > cave.dampingHz);
+});
+
+test('Cycle 30: computeSubterraneanAcousticProfile adds subtle 1-tap room reflection indoors and 0 taps outdoors', () => {
+  const outdoor = computeSubterraneanAcousticProfile('village', 0);
+  const indoor = computeSubterraneanAcousticProfile('village', 0.9);
+  assert.equal(outdoor.tapCount, 0);
+  assert.equal(outdoor.echoGain, 0);
+  assert.equal(indoor.tapCount, 1);
+  assert.ok(indoor.echoGain > 0.1 && indoor.echoGain < 0.2);
+  assert.equal(indoor.isSubterranean, false);
+});
+
+test('Cycle 30: computeSubterraneanAcousticProfile sanitizes NaN, Infinity, and out-of-range indoorBlend safely', () => {
+  const nanRes = computeSubterraneanAcousticProfile('forest', Number.NaN);
+  assert.equal(nanRes.tapCount, 0);
+  assert.equal(nanRes.echoGain, 0);
+
+  const highRes = computeSubterraneanAcousticProfile('village', 5.0);
+  assert.equal(highRes.tapCount, 1);
+  assert.equal(highRes.echoGain, 0.14);
+
+  const negRes = computeSubterraneanAcousticProfile('village', -2.0);
+  assert.equal(negRes.tapCount, 0);
+});
+
+test('Cycle 30: computeSubterraneanAcousticProfile keeps outdoor snow/fog biomes non-subterranean', () => {
+  const snow = computeSubterraneanAcousticProfile('snow_mountains', 0.2);
+  const fog = computeSubterraneanAcousticProfile('fog_region', 0.35);
+  assert.equal(snow.isSubterranean, false);
+  assert.equal(snow.tapCount, 0);
+  assert.equal(fog.isSubterranean, false);
+  assert.equal(fog.tapCount, 0);
 });

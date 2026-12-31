@@ -53,7 +53,7 @@ import {
   getActiveObjective,
   WORLD_CLUES,
 } from './puzzleLogic';
-import { AmanarSoundEngine, computeFootstepWeatherModulation, FootstepSurface } from './soundEngine';
+import { AmanarSoundEngine, computeFootstepWeatherModulation, computeSubterraneanAcousticProfile, FootstepSurface } from './soundEngine';
 import { FootstepVfxSystem } from './footstepVfx';
 import {
   applyCreatureDamage,
@@ -2315,7 +2315,7 @@ export class AmanarEngine {
           this.playerRig.squashY = 0.8;
           const landBiome = getBiomeAt(this.playerX, this.playerZ);
           const landSurf = this.detectFootstepSurface(landBiome);
-          this.sound.playFootstep(landSurf, 1.38, computeFootstepWeatherModulation(this.weather.windStrength, this.weather.wetness, this.weather.snowIntensity));
+          this.sound.playFootstep(landSurf, 1.38, computeFootstepWeatherModulation(this.weather.windStrength, this.weather.wetness, this.weather.snowIntensity), computeSubterraneanAcousticProfile(landBiome, this.indoorBlend));
           this.footstepVfx.emitLanding(
             this.playerX,
             this.playerY,
@@ -2381,7 +2381,7 @@ export class AmanarEngine {
     const triggerFootstep = (footSide: -1 | 1) => {
       const surf = this.detectFootstepSurface(biome);
       const intensity = this.crouching ? 0.54 : isSprinting ? 1.22 : 0.88;
-      this.sound.playFootstep(surf, intensity, computeFootstepWeatherModulation(this.weather.windStrength, this.weather.wetness, this.weather.snowIntensity));
+      this.sound.playFootstep(surf, intensity, computeFootstepWeatherModulation(this.weather.windStrength, this.weather.wetness, this.weather.snowIntensity), computeSubterraneanAcousticProfile(biome, this.indoorBlend));
       // Offset boot contact left/right along Ayyur's hip width + slight forward stride placement
       const rightX = Math.cos(this.playerYaw);
       const rightZ = -Math.sin(this.playerYaw);

@@ -1127,6 +1127,35 @@ export const PauseSettingsModal: React.FC<{
               )}
             </div>
           </div>
+          <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-white/8 text-[10px] flex-wrap">
+            <span
+              className={
+                hud.inSafeZone
+                  ? 'text-[#9bd8b3]'
+                  : hud.nearbyThreatLevel > 0.55
+                    ? 'text-[#f29b92] font-semibold'
+                    : 'text-[#a59b8b]'
+              }
+            >
+              {hud.inSafeZone
+                ? 'حالة المحيط: موقد آمن'
+                : hud.nearbyThreatLevel > 0.55
+                  ? `تهديد نشط${hud.nearbyThreatName ? ` · ${hud.nearbyThreatName}` : ''}`
+                  : 'حالة المحيط: هادئ'}
+            </span>
+            <div className="flex items-center gap-1.5">
+              {hud.weatherVisibility <= 0.65 && (
+                <span className="px-1.5 py-0.2 bg-[#162634] border border-[#6cb8e6]/45 text-[#9fd7f7]">
+                  ستار ضبابي
+                </span>
+              )}
+              {hud.windStrength >= 1.0 && (
+                <span className="px-1.5 py-0.2 bg-[#132930] border border-[#56c7d9]/45 text-[#9be7f2]">
+                  تمويه الرياح
+                </span>
+              )}
+            </div>
+          </div>
         </div>
       )}
 

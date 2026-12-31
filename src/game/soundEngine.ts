@@ -33,6 +33,63 @@ export function sanitizeAmbienceInputs(
   };
 }
 
+export interface SubterraneanAcousticProfile {
+  echoGain: number;
+  echoDelaySec: number;
+  tapCount: 0 | 1 | 2 | 3;
+  dampingHz: number;
+  isSubterranean: boolean;
+}
+
+/**
+ * Pure, NaN-safe subterranean & indoor masonry acoustic reverb profile.
+ * Produces expansive 3-tap stone reverberation in the Ancient City, tighter 3-tap
+ * cavern slapback in Underground Caves, and subtle 1-tap room warmth inside Kasbah interiors.
+ */
+export function computeSubterraneanAcousticProfile(
+  biome: BiomeId,
+  indoorBlendRaw = 0
+): SubterraneanAcousticProfile {
+  const indoor = Number.isFinite(indoorBlendRaw)
+    ? Math.max(0, Math.min(1, indoorBlendRaw))
+    : 0;
+
+  if (biome === 'ancient_city') {
+    return {
+      echoGain: 0.36,
+      echoDelaySec: 0.145,
+      tapCount: 3,
+      dampingHz: 920,
+      isSubterranean: true,
+    };
+  }
+  if (biome === 'underground_caves') {
+    return {
+      echoGain: 0.3,
+      echoDelaySec: 0.115,
+      tapCount: 3,
+      dampingHz: 780,
+      isSubterranean: true,
+    };
+  }
+  if (indoor > 0.4) {
+    return {
+      echoGain: Number((0.14 * indoor).toFixed(3)),
+      echoDelaySec: 0.068,
+      tapCount: 1,
+      dampingHz: 680,
+      isSubterranean: false,
+    };
+  }
+  return {
+    echoGain: 0,
+    echoDelaySec: 0,
+    tapCount: 0,
+    dampingHz: 1200,
+    isSubterranean: false,
+  };
+}
+
 export interface FootstepWeatherModulation {
   gainScale: number;
   freqScale: number;
@@ -439,7 +496,8 @@ export class AmanarSoundEngine {
   public playFootstep(
     surface: FootstepSurface | boolean,
     isCaveOrIntensity: boolean | number = 1.0,
-    weatherMod?: Partial<FootstepWeatherModulation>
+    weatherMod?: Partial<FootstepWeatherModulation>,
+    acoustic?: SubterraneanAcousticProfile
   ) {
     if (!this.ctx || !this.sfxGain) return;
     const weatherGain = Number.isFinite(weatherMod?.gainScale)
@@ -536,8 +594,20 @@ export class AmanarSoundEngine {
       const toeDelay = surf === 'snow' ? 0.044 : 0.036;
       triggerTextureLayer(toeDelay, surf === 'snow' ? 1.28 : 1.15, 0.58, mainDur * 0.78);
 
-      // Multi-tap stone cavern slapback reverberation in underground caves & ancient city
-      if (surf === 'cave') {
+      // Multi-tap stone cavern & indoor masonry slapback reverberation
+      if (acoustic && acoustic.tapCount > 0 && acoustic.echoGain > 0) {
+        const baseDelay = acoustic.echoDelaySec;
+        const baseGain = acoustic.echoGain;
+        for (let tap = 1; tap <= acoustic.tapCount; tap++) {
+          const decay = Math.pow(0.56, tap - 1);
+          triggerTextureLayer(
+            baseDelay * tap * (1 + (tap - 1) * 0.08),
+            Math.max(0.55, 0.9 - (tap - 1) * 0.13),
+            baseGain * decay,
+            0.072 + tap * 0.014
+          );
+        }
+      } else if (surf === 'cave') {
         triggerTextureLayer(0.115, 0.88, 0.30, 0.075);
         triggerTextureLayer(0.245, 0.74, 0.17, 0.09);
         triggerTextureLayer(0.41, 0.62, 0.09, 0.11);
