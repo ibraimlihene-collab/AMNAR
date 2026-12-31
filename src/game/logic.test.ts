@@ -26,6 +26,7 @@ import {
   formatClockHours,
   evaluateDynamicLighting,
   evaluateLanternFlicker,
+  evaluateLanternFogHalo,
   stepStormLightning,
   computeWeatherParticleScale,
 } from './dynamicLighting';
@@ -95,7 +96,7 @@ import {
   WORLD_CLIMB_LEDGES,
 } from './questSystem';
 import { CinematicDirector } from './cinematicDirector';
-import { sanitizeAmbienceInputs } from './soundEngine';
+import { AmanarSoundEngine, computeFootstepWeatherModulation, sanitizeAmbienceInputs } from './soundEngine';
 
 test('terrain heightfield is continuous and classifies all 7 biomes accurately', () => {
   assert.equal(getBiomeAt(0, 34), 'village');
@@ -2016,4 +2017,48 @@ test('Cycle 19: fog_shadow still detects player in heavy fog where forest_guardi
     fogC = stepCreatures(fogC, playerMid, 0.05).creatures;
   }
   assert.ok(fogC[0].alertLevel > 0.35 && fogC[0].state !== 'patrol', 'Fog Shadow should retain mist-piercing vision at 11m');
+});
+
+test('Cycle 20: computeFootstepWeatherModulation attenuates footsteps in gales and boosts storm wind ambience', () => {
+  const calm = computeFootstepWeatherModulation(0.4, 0, 0);
+  const gale = computeFootstepWeatherModulation(1.6, 0, 0);
+  const blizzard = computeFootstepWeatherModulation(1.5, 0.4, 0.9);
+  assert.equal(calm.gainScale, 1);
+  assert.ok(gale.gainScale < 0.78 && gale.gainScale >= 0.65, `Expected gale gainScale in [0.65, 0.78), got ${gale.gainScale}`);
+  assert.ok(blizzard.windAmbienceGainMult > calm.windAmbienceGainMult * 1.4, 'Blizzard should significantly boost wind ambience gain');
+  assert.ok(blizzard.windAmbienceFreqMult > calm.windAmbienceFreqMult, 'Blizzard should raise wind howl pitch');
+  const nanSafe = computeFootstepWeatherModulation(Number.NaN, Number.POSITIVE_INFINITY, undefined);
+  assert.ok(Number.isFinite(nanSafe.gainScale) && Number.isFinite(nanSafe.freqScale));
+});
+
+test('Cycle 20: computeFootstepWeatherModulation sharpens freqScale on snowy and wet terrain', () => {
+  const dry = computeFootstepWeatherModulation(0.5, 0, 0);
+  const snowyWet = computeFootstepWeatherModulation(0.5, 0.85, 0.9);
+  assert.ok(snowyWet.freqScale > dry.freqScale, 'Snow and wetness should sharpen surface crunch/splash frequency');
+  assert.ok(snowyWet.gainScale >= dry.gainScale, 'Calm snow/wetness should enrich tactile surface presence');
+});
+
+test('Cycle 20: evaluateLanternFogHalo expands volumetric halo in dense fog and rain', () => {
+  const clear = evaluateLanternFogHalo(1.0, 0.95, 0.1, 0);
+  const denseFog = evaluateLanternFogHalo(0.4, 1.38, 0.85, 0);
+  assert.ok(denseFog.haloScaleMult > clear.haloScaleMult * 1.25, 'Dense fog & rain should expand lantern halo');
+  assert.ok(denseFog.haloOpacity > clear.haloOpacity + 0.18, 'Dense fog should visibly lift halo scatter opacity');
+  const extreme = evaluateLanternFogHalo(Number.NaN, Number.POSITIVE_INFINITY, -5, Number.NaN);
+  assert.ok(extreme.haloScaleMult >= 0.88 && extreme.haloScaleMult <= 1.52);
+  assert.ok(extreme.haloOpacity >= 0.38 && extreme.haloOpacity <= 0.88);
+});
+
+test('Cycle 20: evaluateLanternFogHalo tightens scatter warmth subtly under high dread', () => {
+  const calmFog = evaluateLanternFogHalo(0.5, 1.3, 0.5, 0);
+  const dreadFog = evaluateLanternFogHalo(0.5, 1.3, 0.5, 0.95);
+  assert.ok(dreadFog.scatterWarmth < calmFog.scatterWarmth, 'High dread should cool/tighten lantern scatter warmth');
+  assert.ok(dreadFog.haloScaleMult <= calmFog.haloScaleMult, 'High dread should subtly tighten lantern halo');
+});
+
+test('Cycle 20: AmanarSoundEngine handles weather-modulated ambience and footsteps safely without AudioContext', () => {
+  const snd = new AmanarSoundEngine();
+  assert.doesNotThrow(() => {
+    snd.updateAmbience('snow_mountains', 0.4, 0.016, 0.6, 1.5, 0.3, 0.9);
+    snd.playFootstep('snow', 1.1, computeFootstepWeatherModulation(1.5, 0.3, 0.9));
+  });
 });

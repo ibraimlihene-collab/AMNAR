@@ -417,3 +417,40 @@ export function computeWeatherParticleScale(
     sizeMult: Number((0.9 + fogFactor * 0.16 + precip * 0.14).toFixed(3)),
   };
 }
+
+export interface LanternFogHaloSample {
+  haloScaleMult: number;
+  haloOpacity: number;
+  scatterWarmth: number;
+}
+
+/**
+ * Evaluates volumetric oil-lantern halo expansion and atmospheric scatter in fog, rain, and dread.
+ */
+export function evaluateLanternFogHalo(
+  weatherVisibilityRaw: number,
+  fogMultiplierRaw: number,
+  wetnessRaw: number,
+  dreadRaw = 0
+): LanternFogHaloSample {
+  const vis = Number.isFinite(weatherVisibilityRaw)
+    ? Math.max(0.35, Math.min(1.0, weatherVisibilityRaw))
+    : 1.0;
+  const fog = Number.isFinite(fogMultiplierRaw)
+    ? Math.max(0.5, Math.min(2.6, fogMultiplierRaw))
+    : 1.0;
+  const wet = Number.isFinite(wetnessRaw) ? clamp01(wetnessRaw) : 0;
+  const dread = Number.isFinite(dreadRaw) ? clamp01(dreadRaw) : 0;
+
+  const mistDensity = clamp01((1.0 - vis) * 1.15 + Math.max(0, fog - 0.95) * 0.45);
+  const haloScaleMult = Number(
+    Math.max(0.88, Math.min(1.52, 1.0 + mistDensity * 0.42 + wet * 0.14 - dread * 0.08)).toFixed(3)
+  );
+  const haloOpacity = Number(
+    Math.max(0.38, Math.min(0.88, 0.52 + mistDensity * 0.28 + wet * 0.1 - dread * 0.06)).toFixed(3)
+  );
+  const scatterWarmth = Number(
+    clamp01(0.45 + mistDensity * 0.35 + wet * 0.12 - dread * 0.22).toFixed(3)
+  );
+  return { haloScaleMult, haloOpacity, scatterWarmth };
+}

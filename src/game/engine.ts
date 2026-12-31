@@ -11,6 +11,7 @@ import {
   DynamicLightSample,
   evaluateDynamicLighting,
   evaluateLanternFlicker,
+  evaluateLanternFogHalo,
   LIGHTING_MODE_TARGET_HOURS,
   stepStormLightning,
   computeWeatherParticleScale,
@@ -50,7 +51,7 @@ import {
   getActiveObjective,
   WORLD_CLUES,
 } from './puzzleLogic';
-import { AmanarSoundEngine, FootstepSurface } from './soundEngine';
+import { AmanarSoundEngine, computeFootstepWeatherModulation, FootstepSurface } from './soundEngine';
 import { FootstepVfxSystem } from './footstepVfx';
 import {
   applyCreatureDamage,
@@ -1862,9 +1863,17 @@ export class AmanarEngine {
         THREE.MathUtils.clamp(0.64 + lf.warmShift * 0.05 + pulseFlash * 0.16, 0.52, 0.92),
         THREE.MathUtils.clamp(0.24 + lf.warmShift * 0.04 + pulseFlash * 0.22, 0.16, 0.65)
       );
-      this.playerRig.lanternHalo.scale.setScalar(
-        0.84 + (lf.intensityMult - 1) * 0.45 + pulseFlash * 0.85
+      const fogHalo = evaluateLanternFogHalo(
+        computeWeatherVisibilityFactor(this.weather, biome),
+        this.weather.fogMultiplier,
+        this.weather.wetness,
+        this.survival.dread
       );
+      this.playerRig.lanternHalo.scale.setScalar(
+        (0.84 + (lf.intensityMult - 1) * 0.45 + pulseFlash * 0.85) * fogHalo.haloScaleMult
+      );
+      (this.playerRig.lanternHalo.material as THREE.SpriteMaterial).opacity =
+        this.survival.lanternOn ? fogHalo.haloOpacity : 0;
 
       // Aim Signal Flashlight SpotLight & Volumetric Beam smoothly along Ayyur's camera look direction
       if (this.survival.flashlightOn) {
@@ -2252,7 +2261,7 @@ export class AmanarEngine {
           this.playerRig.squashY = 0.8;
           const landBiome = getBiomeAt(this.playerX, this.playerZ);
           const landSurf = this.detectFootstepSurface(landBiome);
-          this.sound.playFootstep(landSurf, 1.38);
+          this.sound.playFootstep(landSurf, 1.38, computeFootstepWeatherModulation(this.weather.windStrength, this.weather.wetness, this.weather.snowIntensity));
           this.footstepVfx.emitLanding(
             this.playerX,
             this.playerY,
@@ -2313,7 +2322,7 @@ export class AmanarEngine {
     const triggerFootstep = (footSide: -1 | 1) => {
       const surf = this.detectFootstepSurface(biome);
       const intensity = this.crouching ? 0.54 : isSprinting ? 1.22 : 0.88;
-      this.sound.playFootstep(surf, intensity);
+      this.sound.playFootstep(surf, intensity, computeFootstepWeatherModulation(this.weather.windStrength, this.weather.wetness, this.weather.snowIntensity));
       // Offset boot contact left/right along Ayyur's hip width + slight forward stride placement
       const rightX = Math.cos(this.playerYaw);
       const rightZ = -Math.sin(this.playerYaw);
@@ -2544,7 +2553,7 @@ export class AmanarEngine {
     this.fog.density = THREE.MathUtils.damp(this.fog.density, targetDensity, 2.2, dt);
 
     const threat = this.computeNearbyThreat().level;
-    this.sound.updateAmbience(biome, threat, dt, this.survival.dread);
+    this.sound.updateAmbience(biome, threat, dt, this.survival.dread, this.weather.windStrength, this.weather.wetness, this.weather.snowIntensity);
 
     // Rhythmic exhaustion breathing when stamina drops critically low
     if (this.survival.stamina < 20 && !inSafeZone) {

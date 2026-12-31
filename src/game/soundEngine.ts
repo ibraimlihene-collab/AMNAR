@@ -33,6 +33,48 @@ export function sanitizeAmbienceInputs(
   };
 }
 
+export interface FootstepWeatherModulation {
+  gainScale: number;
+  freqScale: number;
+  windAmbienceGainMult: number;
+  windAmbienceFreqMult: number;
+}
+
+/**
+ * Computes weather-reactive acoustic modulation for footsteps and ambient mountain wind.
+ * Heavy winds softly attenuate footstep clarity (matching AI wind-hearing masking), while
+ * snow and wetness brighten surface crunch/splash texture and lift ambient storm howl.
+ */
+export function computeFootstepWeatherModulation(
+  windStrengthRaw?: number,
+  wetnessRaw?: number,
+  snowIntensityRaw?: number
+): FootstepWeatherModulation {
+  const wind = Number.isFinite(windStrengthRaw)
+    ? Math.max(0, Math.min(2.0, windStrengthRaw as number))
+    : 0.5;
+  const wet = Number.isFinite(wetnessRaw)
+    ? Math.max(0, Math.min(1.0, wetnessRaw as number))
+    : 0;
+  const snow = Number.isFinite(snowIntensityRaw)
+    ? Math.max(0, Math.min(1.0, snowIntensityRaw as number))
+    : 0;
+
+  const windExcess = Math.max(0, wind - 0.6);
+  const rawGain = 1.0 - windExcess * 0.28 + wet * 0.08 + snow * 0.06;
+  const gainScale = Number(Math.max(0.65, Math.min(1.12, rawGain)).toFixed(3));
+  const rawFreq = 1.0 + snow * 0.14 + wet * 0.1 - Math.max(0, wind - 0.8) * 0.08;
+  const freqScale = Number(Math.max(0.85, Math.min(1.24, rawFreq)).toFixed(3));
+  const windAmbienceGainMult = Number(
+    Math.max(0.7, Math.min(1.85, 0.72 + wind * 0.42 + snow * 0.18 + wet * 0.1)).toFixed(3)
+  );
+  const windAmbienceFreqMult = Number(
+    Math.max(0.8, Math.min(1.55, 0.84 + wind * 0.28 + snow * 0.14)).toFixed(3)
+  );
+
+  return { gainScale, freqScale, windAmbienceGainMult, windAmbienceFreqMult };
+}
+
 export class AmanarSoundEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
@@ -176,8 +218,21 @@ export class AmanarSoundEngine {
     this.masterGain.gain.setTargetAtTime(target, now, 0.08);
   }
 
-  public updateAmbience(biome: BiomeId, threatLevelRaw: number, dtRaw: number, dreadLevelRaw = 0) {
+  public updateAmbience(
+    biome: BiomeId,
+    threatLevelRaw: number,
+    dtRaw: number,
+    dreadLevelRaw = 0,
+    windStrengthRaw = 0.5,
+    wetnessRaw = 0,
+    snowIntensityRaw = 0
+  ) {
     if (!this.ctx || !this.windFilter || !this.windGain || !this.droneOsc || !this.droneGain) return;
+    const weatherAudio = computeFootstepWeatherModulation(
+      windStrengthRaw,
+      wetnessRaw,
+      snowIntensityRaw
+    );
     const { dt, threatLevel, dreadLevel } = sanitizeAmbienceInputs(
       dtRaw,
       threatLevelRaw,
@@ -215,8 +270,10 @@ export class AmanarSoundEngine {
       droneFreq *= 1 + tension * 0.06;
     }
 
-    this.windFilter.frequency.setTargetAtTime(windFreq, now, 0.4);
-    this.windGain.gain.setTargetAtTime(windVol, now, 0.4);
+    const modWindFreq = Math.min(1850, windFreq * weatherAudio.windAmbienceFreqMult);
+    const modWindVol = Math.min(0.28, windVol * weatherAudio.windAmbienceGainMult);
+    this.windFilter.frequency.setTargetAtTime(modWindFreq, now, 0.4);
+    this.windGain.gain.setTargetAtTime(modWindVol, now, 0.4);
     this.droneOsc.frequency.setTargetAtTime(droneFreq, now, 0.5);
     this.droneGain.gain.setTargetAtTime(droneVol, now, 0.35);
 
@@ -379,8 +436,18 @@ export class AmanarSoundEngine {
     pulse(0.18, 0.65);
   }
 
-  public playFootstep(surface: FootstepSurface | boolean, isCaveOrIntensity: boolean | number = 1.0) {
+  public playFootstep(
+    surface: FootstepSurface | boolean,
+    isCaveOrIntensity: boolean | number = 1.0,
+    weatherMod?: Partial<FootstepWeatherModulation>
+  ) {
     if (!this.ctx || !this.sfxGain) return;
+    const weatherGain = Number.isFinite(weatherMod?.gainScale)
+      ? Math.max(0.5, Math.min(1.25, weatherMod!.gainScale as number))
+      : 1.0;
+    const weatherFreq = Number.isFinite(weatherMod?.freqScale)
+      ? Math.max(0.75, Math.min(1.35, weatherMod!.freqScale as number))
+      : 1.0;
     const isCaveLegacy = typeof isCaveOrIntensity === 'boolean' ? isCaveOrIntensity : false;
     const intensity =
       typeof isCaveOrIntensity === 'number'
@@ -415,7 +482,7 @@ export class AmanarSoundEngine {
     osc.type = surf === 'wood' ? 'triangle' : 'sine';
     osc.frequency.setValueAtTime(basePitch * jitter, now);
     osc.frequency.exponentialRampToValueAtTime(34, now + 0.088);
-    const heelGain = (surf === 'snow' ? 0.052 : surf === 'wood' ? 0.095 : 0.082) * intensity;
+    const heelGain = (surf === 'snow' ? 0.052 : surf === 'wood' ? 0.095 : 0.082) * intensity * weatherGain;
     g.gain.setValueAtTime(heelGain, now);
     g.gain.exponentialRampToValueAtTime(0.0008, now + 0.105);
     osc.connect(g);
@@ -443,13 +510,15 @@ export class AmanarSoundEngine {
                   ? 520
                   : 720) *
           jitter *
-          freqMult;
+          freqMult *
+          weatherFreq;
         bp.Q.value = surf === 'snow' ? 1.25 : surf === 'water' ? 0.82 : surf === 'wood' ? 2.6 : 1.9;
         const ng = this.ctx.createGain();
         const peak =
           (surf === 'snow' ? 0.068 : surf === 'water' ? 0.072 : surf === 'dirt' ? 0.044 : 0.036) *
           intensity *
-          gainMult;
+          gainMult *
+          weatherGain;
         ng.gain.setValueAtTime(0.001, t);
         ng.gain.linearRampToValueAtTime(peak, t + 0.012);
         ng.gain.exponentialRampToValueAtTime(0.0008, t + dur);
