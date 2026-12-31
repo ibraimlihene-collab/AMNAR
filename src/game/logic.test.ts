@@ -57,6 +57,7 @@ import {
   computeCreatureSlopeSpeedScale,
   computeHearthRecoil,
   computeStealthStatus,
+  computeFlashlightDazzleFactor,
   isFlashlightAimedAtCreature,
   isWithinCreatureVisionCone,
   createInitialCreatures,
@@ -2573,4 +2574,69 @@ test('Cycle 28: StreamingLodController.update stays safe when passed NaN lodMult
   ctrl.update(cam, Number.NaN, null, Number.NaN);
   assert.equal(ctrl.stats.lod0Detail, 1);
   assert.equal(detail.visible, true);
+});
+
+test('Cycle 29: computeFlashlightDazzleFactor returns neutral values when beam is not hitting or out of range', () => {
+  const miss = computeFlashlightDazzleFactor('cave_dweller', false, 6);
+  assert.equal(miss.speedScale, 1);
+  assert.equal(miss.telegraphSlowScale, 1);
+  assert.equal(miss.dazzled, false);
+
+  const far = computeFlashlightDazzleFactor('cave_dweller', true, 24);
+  assert.equal(far.speedScale, 1);
+  assert.equal(far.dazzled, false);
+});
+
+test('Cycle 29: computeFlashlightDazzleFactor slows cave_dweller and fog_shadow much more than ancient_mutant', () => {
+  const cave = computeFlashlightDazzleFactor('cave_dweller', true, 5);
+  const fog = computeFlashlightDazzleFactor('fog_shadow', true, 5);
+  const mutant = computeFlashlightDazzleFactor('ancient_mutant', true, 5);
+  assert.equal(cave.dazzled, true);
+  assert.ok(fog.speedScale < cave.speedScale && cave.speedScale < mutant.speedScale);
+  assert.ok(cave.speedScale < 0.72 && mutant.speedScale > 0.88);
+});
+
+test('Cycle 29: computeFlashlightDazzleFactor intensifies closer to the player and sanitizes NaN/negative distances', () => {
+  const near = computeFlashlightDazzleFactor('forest_stalker', true, 3);
+  const mid = computeFlashlightDazzleFactor('forest_stalker', true, 15);
+  assert.ok(near.speedScale < mid.speedScale);
+
+  const nanSafe = computeFlashlightDazzleFactor('cave_dweller', true, Number.NaN);
+  assert.equal(nanSafe.speedScale, 1);
+  assert.equal(nanSafe.dazzled, false);
+
+  const negSafe = computeFlashlightDazzleFactor('cave_dweller', true, -5);
+  assert.equal(negSafe.speedScale, 1);
+  assert.equal(negSafe.dazzled, false);
+});
+
+test('Cycle 29: stepCreatures applies flashlight dazzle slowdown to chasing cave_dweller when aimed directly', () => {
+  const base = createInitialCreatures().find((c) => c.archetype === 'cave_dweller')!;
+  const cNoLight = { ...base, x: 0, z: -40, homeX: 0, homeZ: -40, state: 'chase' as const, alertLevel: 1 };
+  const cLit = { ...base, x: 0, z: -40, homeX: 0, homeZ: -40, state: 'chase' as const, alertLevel: 1 };
+
+  const playerCommon = {
+    x: 0,
+    z: -48,
+    yaw: 0, // facing +Z directly toward (0, -40)
+    crouching: false,
+    sprinting: false,
+    lanternOn: false,
+    inSafeZone: false,
+    hasLineOfSight: () => true,
+    weatherVisibility: 1,
+    windStrength: 0.2,
+  };
+
+  const resNoLight = stepCreatures([cNoLight], { ...playerCommon, flashlightOn: false }, 0.25);
+  const resLit = stepCreatures([cLit], { ...playerCommon, flashlightOn: true }, 0.25);
+  const movedNoLight = Math.abs(resNoLight.creatures[0].z - -40);
+  const movedLit = Math.abs(resLit.creatures[0].z - -40);
+  assert.ok(movedLit < movedNoLight * 0.8, `Expected dazzled cave_dweller (${movedLit}) to move slower than dark (${movedNoLight})`);
+});
+
+test('Cycle 29: isFlashlightAimedAtCreature handles NaN coordinates safely without throwing', () => {
+  assert.equal(isFlashlightAimedAtCreature(Number.NaN, 0, 0, 0, 5), false);
+  assert.equal(isFlashlightAimedAtCreature(0, 0, Number.POSITIVE_INFINITY, 0, 5), false);
+  assert.equal(isFlashlightAimedAtCreature(0, 0, 0, 0, 5), true);
 });

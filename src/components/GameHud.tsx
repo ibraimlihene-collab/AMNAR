@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { BIOME_CATALOG, findNearestSafeHearth, SAFE_HEARTHS } from '../game/terrainMath';
+import { computePhysicalExhaustionState } from '../game/survivalLogic';
 import { EQUIPMENT_CATALOG, EquipmentId, HudSnapshot } from '../game/types';
 
 interface GameHudProps {
@@ -164,6 +165,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   const batteryLow = hud.battery < 18;
   const batteryCrit = hud.battery <= 5;
   const coldBatteryDrain = !hud.inSafeZone && hud.temperature < 33 && (hud.flashlightOn || hud.detectorOn);
+  const exhaustion = computePhysicalExhaustionState(hud.health, hud.stamina, hud.inSafeZone);
   const nearestHearth = tempCrit && !hud.inSafeZone ? findNearestSafeHearth(hud.playerX, hud.playerZ) : null;
 
   const isToolActive = (id: EquipmentId): boolean => {
@@ -575,7 +577,14 @@ export const GameHud: React.FC<GameHudProps> = ({
       {!hudHidden && (
         <div className="fixed bottom-3 right-3 w-48 bg-[#0d1117]/78 backdrop-blur-sm border border-[#c9954c]/28 px-2.5 py-2">
           <div className="flex items-baseline justify-between mb-1">
-            <span className="text-[11px] font-medium text-[#b8ae9e]">الصحة</span>
+            <span className="text-[11px] font-medium text-[#b8ae9e] flex items-center gap-1">
+              <span>الصحة</span>
+              {exhaustion.healthCritical > 0 && !hud.inSafeZone && (
+                <span className="px-1 py-0.2 bg-[#3a1212] border border-[#e0584a]/65 text-[8.5px] text-[#ffb0a8] animate-pulse">
+                  جروح حرجة
+                </span>
+              )}
+            </span>
             <span className="font-mono-num text-xs font-semibold text-[#f2ece0]" dir="ltr">
               {Math.round(hud.health)}
               <span className="text-[10px] text-[#8f877b]">/{hud.maxHealth}</span>
@@ -593,8 +602,13 @@ export const GameHud: React.FC<GameHudProps> = ({
           </div>
 
           <div className="flex items-baseline justify-between mt-1.5 mb-0.5">
-            <span className="text-[10px] font-medium text-[#b8ae9e]">
-              التحمّل {hud.isClimbing ? '· تسلّق' : hud.crouching ? '· تسلّل' : ''}
+            <span className="text-[10px] font-medium text-[#b8ae9e] flex items-center gap-1">
+              <span>التحمّل {hud.isClimbing ? '· تسلّق' : hud.crouching ? '· تسلّل' : ''}</span>
+              {exhaustion.staminaExhaustion > 0 && !hud.inSafeZone && (
+                <span className="px-1 py-0.2 bg-[#2d2010] border border-[#e3a857]/60 text-[8.5px] text-[#f3ca7d]">
+                  إرهاق
+                </span>
+              )}
             </span>
             <span className="font-mono-num text-[10px] text-[#d6cec0]">
               {Math.round(hud.stamina)}

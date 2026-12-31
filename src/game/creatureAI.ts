@@ -542,7 +542,11 @@ export function stepCreatures(
         // When line-of-sight is broken behind walls, stalk the player's last-known position
         let targetX = canSee ? player.x : c.investigateX;
         let targetZ = canSee ? player.z : c.investigateZ;
-        let moveSpeed = c.speed * slopeScale;
+        const dazzle = computeFlashlightDazzleFactor(c.archetype, flashlightHit, distToPlayer);
+        let moveSpeed = c.speed * slopeScale * dazzle.speedScale;
+        if (dazzle.dazzled && distToPlayer < 12) {
+          c.hitFlash = Math.max(c.hitFlash, 0.08);
+        }
 
         if (c.archetype === 'fog_shadow' && canSee) {
           // Flanker/Orbiter: spirals laterally around the player before striking
@@ -739,11 +743,58 @@ export function isFlashlightAimedAtCreature(
   creatureZ: number,
   cosThreshold = 0.78
 ): boolean {
+  if (
+    !Number.isFinite(playerX) ||
+    !Number.isFinite(playerZ) ||
+    !Number.isFinite(playerYaw) ||
+    !Number.isFinite(creatureX) ||
+    !Number.isFinite(creatureZ)
+  ) {
+    return false;
+  }
+  const thresh = Number.isFinite(cosThreshold) ? cosThreshold : 0.78;
   const dx = creatureX - playerX;
   const dz = creatureZ - playerZ;
   const dist = Math.hypot(dx, dz);
   if (dist < 0.001) return true;
   const fwdX = Math.sin(playerYaw);
   const fwdZ = Math.cos(playerYaw);
-  return (dx * fwdX + dz * fwdZ) / dist > cosThreshold;
+  return (dx * fwdX + dz * fwdZ) / dist > thresh;
+}
+
+export interface FlashlightDazzleEffect {
+  speedScale: number;
+  telegraphSlowScale: number;
+  dazzled: boolean;
+}
+
+/**
+ * Pure, NaN-safe tactical Signal Flashlight dazzle calculator per creature archetype.
+ * Subterranean & spectral creatures lose speed and attack telegraph pace when blinded up close,
+ * while the ancient stone guardian resists most light glare.
+ */
+export function computeFlashlightDazzleFactor(
+  archetype: CreatureState['archetype'],
+  flashlightHit: boolean,
+  distanceRaw: number
+): FlashlightDazzleEffect {
+  if (!flashlightHit || !Number.isFinite(distanceRaw) || distanceRaw < 0 || distanceRaw > 18) {
+    return { speedScale: 1, telegraphSlowScale: 1, dazzled: false };
+  }
+  const prox = Math.max(0, Math.min(1, 1 - distanceRaw / 18));
+  let maxSpeedDrop = 0.24;
+  let maxTeleDrop = 0.2;
+  if (archetype === 'fog_shadow') {
+    maxSpeedDrop = 0.48;
+    maxTeleDrop = 0.45;
+  } else if (archetype === 'cave_dweller') {
+    maxSpeedDrop = 0.42;
+    maxTeleDrop = 0.38;
+  } else if (archetype === 'ancient_mutant') {
+    maxSpeedDrop = 0.1;
+    maxTeleDrop = 0.08;
+  }
+  const speedScale = Number(Math.max(0.5, 1 - maxSpeedDrop * (0.35 + prox * 0.65)).toFixed(3));
+  const telegraphSlowScale = Number(Math.max(0.52, 1 - maxTeleDrop * (0.35 + prox * 0.65)).toFixed(3));
+  return { speedScale, telegraphSlowScale, dazzled: true };
 }
