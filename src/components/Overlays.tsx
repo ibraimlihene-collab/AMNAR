@@ -5,6 +5,7 @@ import {
   MIRROR_SOLUTION,
   SLUICE_SOLUTION,
   TIFINAGH_GLYPHS,
+  getPuzzleClueHint,
   WORLD_CLUES,
 } from '../game/puzzleLogic';
 import {
@@ -844,6 +845,7 @@ export const JournalModal: React.FC<{
                 {puzzleSummary.items.map((item) => (
                   <div
                     key={item.id}
+                    title={item.solved ? 'تم حل هذا اللغز' : getPuzzleClueHint(item.id)}
                     className={`px-2.5 py-1.5 border text-[11px] flex items-center justify-between gap-2 ${
                       item.solved
                         ? 'bg-[#16221b] border-[#5f9c76]/50 text-[#c9ecd5]'

@@ -413,3 +413,23 @@
 - [ ] تحصين `computeAyyurAnimationWeights` في `ayyurCharacter.ts` ضد السرعات أو قيم الميل غير المنتهية (`NaN`) وإضافة اختبارات وحدة لها.
 - [ ] تحسين `evaluateWeather` / نظام الطقس في `weatherSystem.ts` (أو `questSystem.ts`) بضمان انتقالات طقس ناعمة محصّنة ضد `NaN` وتغطيتها باختبارات وحدة.
 - [ ] إضافة اختبارات وحدة جديدة لتغطية تغييرات الدورة 18.
+
+---
+
+## الدورة 18 — 2026-12-31 (07:38 UTC)
+
+### القفزة التطويرية الطموحة المُنفّذة (5 ملفات كود واختبارات + سجل التطوير)
+- **إصلاح تعافي الطقس وحساب الرؤية الجوية (`src/game/graphicsConfig.ts`):**
+  - إصلاح خلل تعافي `duration` عند التفاف مؤقت الطقس في `stepWeatherState` (اعتماد `duration` المنقّاة بدل `prev.duration`) وتنقية جميع قنوات الطقس الخمس (`wetness`، `windStrength`، `fogMultiplier`، `snowIntensity`، `rainIntensity`) ضد قيم `NaN`/`Infinity`.
+  - إضافة وتصدير دالة `computeWeatherVisibilityFactor(weather, biome)` لحساب معامل الرؤية الجوية (`0.35..1.0`) حسب الإقليم وكثافة الضباب والتساقط.
+- **شارة «هالة التميمة» الحية على شريط الرهبة (`src/components/GameHud.tsx`):**
+  - عرض شارة ذهبية واضحة «هالة التميمة» بجوار عدّاد «التوتّر والرهبة» عند ارتداء تميمة أمانار أثناء ارتفاع الرهبة (`dread > 0.25`) لتوضيح أثر الحماية للاعب فورياً.
+- **تلميحات الألغاز العربية الموحّدة (`src/game/puzzleLogic.ts` + `src/components/Overlays.tsx`):**
+  - تصدير دالة `getPuzzleClueHint(puzzleId)` التي تقدّم تلميحاً عربياً دقيقاً ومتوافقاً مع القصة لكل لغز من الألغاز السبعة، وربطها ببطاقات «تقدّم ألغاز الأطلس» داخل `JournalModal`.
+- **اختبارات الوحدة (`src/game/logic.test.ts`):**
+  - إضافة 5 اختبارات حتمية جديدة (إجمالي **87/87 اختباراً ناجحاً**) تغطي تعافي `stepWeatherState` من `NaN`، و`computeWeatherVisibilityFactor`، وتلميحات `getPuzzleClueHint`، وتحصين `computeAyyurAnimationWeights` و`CinematicDirector.step`.
+
+### أولويات الدورة 19 (الساعة القادمة)
+- [ ] ربط `computeWeatherVisibilityFactor` بمدى رؤية المخلوقات في `creatureAI.ts` و`engine.ts` بحيث تُقلّص العواصف الثلجية والضباب الكثيف مدى الرصد البصري للمخلوقات العادية وتعمّق التسلّل الجوي.
+- [ ] عرض حالة الطقس ونسبة الرؤية الجوية باختصار في بطاقة الإقليم أعلى اليمين داخل `GameHud.tsx`.
+- [ ] إضافة اختبارات وحدة جديدة تغطي تأثير الطقس والرؤية على مدى رصد المخلوقات في `src/game/logic.test.ts`.

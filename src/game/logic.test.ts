@@ -62,6 +62,7 @@ import {
   CHIME_SOLUTION,
   createInitialPuzzleProgress,
   getOuterSealCount,
+  getPuzzleClueHint,
   createInitialStoryFlags,
   getActiveObjective,
   MIRROR_SOLUTION,
@@ -70,6 +71,7 @@ import {
   WORLD_CLUES,
 } from './puzzleLogic';
 import {
+  computeWeatherVisibilityFactor,
   createInitialWeatherState,
   getWeatherDisplayName,
   GRAPHICS_PRESETS,
@@ -1816,4 +1818,78 @@ test('Cycle 17: applyCreatureDamage enforces Amulet mitigation and ignores non-f
   const warded = { ...base, amuletEquipped: true };
   assert.equal(applyCreatureDamage(base, Number.NaN).health, 100);
   assert.ok(applyCreatureDamage(warded, 20).health > applyCreatureDamage(base, 20).health);
+});
+
+// ======================== CYCLE 18 UNIT TESTS ========================
+
+test('Cycle 18: stepWeatherState heals NaN duration on rollover and sanitizes NaN intensities', () => {
+  const corrupted = {
+    ...createInitialWeatherState(),
+    timer: 99,
+    duration: Number.NaN,
+    wetness: Number.NaN,
+    windStrength: Number.POSITIVE_INFINITY,
+    fogMultiplier: Number.NaN,
+    snowIntensity: Number.NaN,
+    rainIntensity: Number.NaN,
+  };
+  const next = stepWeatherState(corrupted, 'snow_mountains', 0.5);
+  assert.ok(Number.isFinite(next.duration) && next.duration >= 48);
+  assert.ok(Number.isFinite(next.wetness));
+  assert.ok(Number.isFinite(next.windStrength));
+  assert.ok(Number.isFinite(next.fogMultiplier));
+  assert.ok(Number.isFinite(next.snowIntensity));
+  assert.ok(Number.isFinite(next.rainIntensity));
+});
+
+test('Cycle 18: computeWeatherVisibilityFactor lowers visibility in fog/blizzards and stays finite under NaN', () => {
+  const clear = computeWeatherVisibilityFactor(createInitialWeatherState(), 'village');
+  const foggy = computeWeatherVisibilityFactor(
+    { ...createInitialWeatherState(), fogMultiplier: 1.5, snowIntensity: 0.9 },
+    'fog_region'
+  );
+  const bad = computeWeatherVisibilityFactor(
+    { ...createInitialWeatherState(), fogMultiplier: Number.NaN, snowIntensity: Number.NaN },
+    'village'
+  );
+  assert.ok(clear > foggy, 'Foggy storm should have lower visibility than clear village dusk');
+  assert.ok(foggy >= 0.35 && clear <= 1.0);
+  assert.ok(Number.isFinite(bad));
+});
+
+test('Cycle 18: getPuzzleClueHint returns non-empty Arabic hints for all 7 puzzles', () => {
+  const ids: Array<keyof ReturnType<typeof createInitialPuzzleProgress>['solved']> = [
+    'village_hidden_door',
+    'forest_light_mirrors',
+    'valley_water_sluices',
+    'snow_sound_chimes',
+    'fog_beacon_runes',
+    'cave_tifinagh_lock',
+    'city_amanar_seal',
+  ];
+  for (const id of ids) {
+    const hint = getPuzzleClueHint(id);
+    assert.ok(hint.length > 15, `Hint for ${id} should be descriptive`);
+  }
+});
+
+test('Cycle 18: computeAyyurAnimationWeights sanitizes NaN/Infinity speed and timers safely', () => {
+  const w = computeAyyurAnimationWeights({
+    horizontalSpeed: Number.NaN,
+    isGrounded: true,
+    isCrouching: false,
+    interactTimer: Number.POSITIVE_INFINITY,
+    pulseCastTimer: Number.NaN,
+  });
+  assert.ok(Number.isFinite(w.Idle) && Number.isFinite(w.Walk) && Number.isFinite(w.Run));
+  assert.equal(w.Idle, 1);
+});
+
+test('Cycle 18: CinematicDirector.step handles NaN dt and non-finite anchor safely', () => {
+  const dir = new CinematicDirector();
+  dir.start('shrine_discovery', { x: Number.NaN, y: Number.POSITIVE_INFINITY, z: Number.NaN });
+  const frame = dir.step(Number.NaN);
+  assert.ok(frame !== null);
+  assert.ok(frame!.camPos.every((v) => Number.isFinite(v)));
+  assert.ok(frame!.lookAt.every((v) => Number.isFinite(v)));
 });

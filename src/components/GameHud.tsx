@@ -576,7 +576,14 @@ export const GameHud: React.FC<GameHudProps> = ({
           {hud.dread > 0.25 && (
             <div className="mt-1.5">
               <div className="flex items-baseline justify-between mb-0.5">
-                <span className="text-[10px] font-medium text-[#b7a7d6]">التوتّر والرهبة</span>
+                <span className="text-[10px] font-medium text-[#b7a7d6] flex items-center gap-1">
+                  <span>التوتّر والرهبة</span>
+                  {hud.amuletEquipped && (
+                    <span className="px-1 py-0.2 bg-[#2a2214] border border-[#e3a857]/55 text-[8.5px] text-[#f3ca7d]">
+                      هالة التميمة
+                    </span>
+                  )}
+                </span>
                 <span className="font-mono-num text-[10px] text-[#cbbce8]">
                   {Math.round(hud.dread * 100)}%
                 </span>

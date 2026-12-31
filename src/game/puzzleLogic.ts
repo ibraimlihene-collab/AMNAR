@@ -429,3 +429,17 @@ export function getOuterSealCount(puzzles: PuzzleProgress): number {
     puzzles.solved.fog_beacon_runes,
   ].filter(Boolean).length;
 }
+
+const PUZZLE_HINTS: Record<keyof PuzzleProgress['solved'], string> = {
+  village_hidden_door: 'تفقّد آلية القفل خلف بيوت القصبة للوصول إلى إمدادات القرية المخفية.',
+  forest_light_mirrors: 'أدِر المرايا الثلاث لتعكس شعاع الفانوس نحو حجر ختم الأرز.',
+  valley_water_sluices: 'وازن ارتفاع بوابات الساقية الثلاث حتى ينساب الماء بتناغم نحو الختم.',
+  snow_sound_chimes: 'اقرع أجراس الرياح بالترتيب الصوتي المسجّل في مخطوطة الملجأ الثلجي.',
+  fog_beacon_runes: 'أشعل منارات الضباب الثلاث المتناثرة لتبديد الأبواغ وكشف الختم.',
+  cave_tifinagh_lock: 'رتّب حروف تيفيناغ الأربعة من رسالة العائلة: ⴰ · ⵎ · ⵏ · ⵔ.',
+  city_amanar_seal: 'نشّط القنوات الثلاث حول الإسطرلاب لإحكام ختم أمانار الأعظم.',
+};
+
+export function getPuzzleClueHint(puzzleId: keyof PuzzleProgress['solved']): string {
+  return PUZZLE_HINTS[puzzleId] ?? 'تفقّد الشواهد المحيطة في هذا الإقليم لحل اللغز.';
+}

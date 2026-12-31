@@ -164,9 +164,9 @@ export function stepWeatherState(
 
   if (timer >= duration) {
     timer = 0;
-    duration = 48 + ((Math.floor(prev.duration * 17) + 13) % 30);
+    duration = 48 + ((Math.floor(duration * 17) + 13) % 30);
     const idx = WEATHER_ORDER.indexOf(condition);
-    condition = WEATHER_ORDER[(idx + 1) % WEATHER_ORDER.length];
+    condition = WEATHER_ORDER[(idx >= 0 ? idx + 1 : 0) % WEATHER_ORDER.length];
   }
 
   // Biome bias blends natural regional climate with the global weather cycle
@@ -214,14 +214,37 @@ export function stepWeatherState(
           : 0.95;
 
   const alpha = 1 - Math.exp(-0.45 * safeDt);
+  const safeWet = Number.isFinite(prev.wetness) ? prev.wetness : targetWetness;
+  const safeWind = Number.isFinite(prev.windStrength) ? prev.windStrength : targetWind;
+  const safeFog = Number.isFinite(prev.fogMultiplier) ? prev.fogMultiplier : targetFogMult;
+  const safeSnow = Number.isFinite(prev.snowIntensity) ? prev.snowIntensity : targetSnow;
+  const safeRain = Number.isFinite(prev.rainIntensity) ? prev.rainIntensity : targetRain;
+
   return {
     condition,
     timer,
     duration,
-    wetness: prev.wetness + (targetWetness - prev.wetness) * alpha,
-    windStrength: prev.windStrength + (targetWind - prev.windStrength) * alpha,
-    fogMultiplier: prev.fogMultiplier + (targetFogMult - prev.fogMultiplier) * alpha,
-    snowIntensity: prev.snowIntensity + (targetSnow - prev.snowIntensity) * alpha,
-    rainIntensity: prev.rainIntensity + (targetRain - prev.rainIntensity) * alpha,
+    wetness: safeWet + (targetWetness - safeWet) * alpha,
+    windStrength: safeWind + (targetWind - safeWind) * alpha,
+    fogMultiplier: safeFog + (targetFogMult - safeFog) * alpha,
+    snowIntensity: safeSnow + (targetSnow - safeSnow) * alpha,
+    rainIntensity: safeRain + (targetRain - safeRain) * alpha,
   };
+}
+
+/**
+ * Computes a normalized atmospheric visibility factor (0.35..1.0) from active weather & biome.
+ */
+export function computeWeatherVisibilityFactor(
+  weather: WeatherState,
+  biome: BiomeId
+): number {
+  const fog = Number.isFinite(weather.fogMultiplier) ? Math.max(0.5, weather.fogMultiplier) : 1.0;
+  const snow = Number.isFinite(weather.snowIntensity) ? Math.max(0, Math.min(1, weather.snowIntensity)) : 0;
+  const rain = Number.isFinite(weather.rainIntensity) ? Math.max(0, Math.min(1, weather.rainIntensity)) : 0;
+  const biomePenalty =
+    biome === 'fog_region' ? 0.25 : biome === 'underground_caves' ? 0.18 : biome === 'snow_mountains' ? 0.1 : 0;
+  const fogPenalty = Math.max(0, fog - 0.95) * 0.35;
+  const precipPenalty = snow * 0.18 + rain * 0.12;
+  return Number(Math.max(0.35, Math.min(1.0, 1.0 - biomePenalty - fogPenalty - precipPenalty)).toFixed(3));
 }
