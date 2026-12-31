@@ -51,6 +51,7 @@ import {
   createInitialPuzzleProgress,
   createInitialStoryFlags,
   getActiveObjective,
+  computeClueBeaconShimmer,
   WORLD_CLUES,
 } from './puzzleLogic';
 import { AmanarSoundEngine, computeFootstepWeatherModulation, computeSubterraneanAcousticProfile, FootstepSurface } from './soundEngine';
@@ -1609,7 +1610,10 @@ export class AmanarEngine {
     } else if (this.phase === 'playing') {
       if (this.cinematics.isActive()) {
         const prevText = this.activeCinematicCaption?.text ?? null;
-        const cine = this.cinematics.step(dt);
+        const cine = this.cinematics.step(dt, {
+          windStrength: this.weather.windStrength,
+          threatLevel: this.computeNearbyThreat().level,
+        });
         if (cine) {
           this.activeCinematicCaption = cine.finished ? null : cine.caption;
           this.camera.position.set(cine.camPos[0], cine.camPos[1], cine.camPos[2]);
@@ -2059,6 +2063,17 @@ export class AmanarEngine {
     ePos.needsUpdate = true;
 
     // Exposure is already smoothly adapted above from dynamic celestial lightSample.exposure!
+
+    // Subtle fog- & proximity-adaptive shimmer on undiscovered story clues
+    const clueVis = computeWeatherVisibilityFactor(this.weather, biome);
+    for (let i = 0; i < this.world.interactables.length; i++) {
+      const it = this.world.interactables[i];
+      if (it.kind === 'clue' && !it.collected && it.mesh) {
+        const dClue = Math.hypot(this.playerX - it.x, this.playerZ - it.z);
+        const shimmer = computeClueBeaconShimmer(dClue, clueVis, t + i * 0.7);
+        it.mesh.scale.setScalar(shimmer.scalePulse);
+      }
+    }
 
     // Update GPU post-processing dynamic uniforms (sprint/pulse motion blur, threat tension, hearth warmth)
     if (this.postProcessing) {

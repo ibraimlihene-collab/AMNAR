@@ -79,6 +79,7 @@ import {
   MIRROR_SOLUTION,
   SLUICE_SOLUTION,
   TIFINAGH_SOLUTION,
+  computeClueBeaconShimmer,
   WORLD_CLUES,
 } from './puzzleLogic';
 import {
@@ -104,7 +105,7 @@ import {
   TRAIL_BRAZIERS,
   WORLD_CLIMB_LEDGES,
 } from './questSystem';
-import { CinematicDirector } from './cinematicDirector';
+import { CinematicDirector, computeCinematicCameraDrift } from './cinematicDirector';
 import { AmanarSoundEngine, computeFootstepWeatherModulation, computeSubterraneanAcousticProfile, sanitizeAmbienceInputs } from './soundEngine';
 
 test('terrain heightfield is continuous and classifies all 7 biomes accurately', () => {
@@ -2688,4 +2689,50 @@ test('Cycle 30: computeSubterraneanAcousticProfile keeps outdoor snow/fog biomes
   assert.equal(snow.tapCount, 0);
   assert.equal(fog.isSubterranean, false);
   assert.equal(fog.tapCount, 0);
+});
+
+test('Cycle 31: computeCinematicCameraDrift produces subtle bounded sway that intensifies with wind and threat', () => {
+  let maxCalm = 0;
+  let maxTense = 0;
+  for (let i = 0; i < 40; i++) {
+    const t = i * 0.17;
+    const calm = computeCinematicCameraDrift(t, 0.1, 0);
+    const tense = computeCinematicCameraDrift(t, 2.0, 0.9);
+    maxCalm = Math.max(maxCalm, Math.abs(calm.dx), Math.abs(calm.dy), Math.abs(calm.dz));
+    maxTense = Math.max(maxTense, Math.abs(tense.dx), Math.abs(tense.dy), Math.abs(tense.dz));
+  }
+  assert.ok(maxCalm > 0 && maxCalm < 0.04);
+  assert.ok(maxTense > maxCalm * 3 && maxTense <= 0.18);
+});
+
+test('Cycle 31: computeCinematicCameraDrift sanitizes NaN and Infinity inputs safely', () => {
+  const res = computeCinematicCameraDrift(Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY);
+  assert.ok(Number.isFinite(res.dx) && Math.abs(res.dx) <= 0.18);
+  assert.ok(Number.isFinite(res.dy) && Math.abs(res.dy) <= 0.18);
+  assert.ok(Number.isFinite(res.dz) && Math.abs(res.dz) <= 0.18);
+});
+
+test('Cycle 31: CinematicDirector.step applies environmental drift while staying finite on NaN dt/env', () => {
+  const dir = new CinematicDirector();
+  dir.start('shrine_discovery', { x: 10, y: 2, z: -12 });
+  const f1 = dir.step(0.05, { windStrength: 1.8, threatLevel: 0.7 });
+  const f2 = dir.step(Number.NaN, { windStrength: Number.NaN, threatLevel: Number.POSITIVE_INFINITY });
+  assert.ok(f1 !== null && f2 !== null);
+  assert.ok(f1!.camPos.every((v) => Number.isFinite(v)));
+  assert.ok(f2!.camPos.every((v) => Number.isFinite(v)));
+});
+
+test('Cycle 31: computeClueBeaconShimmer boosts clue shimmer in dense fog and close proximity', () => {
+  const farClear = computeClueBeaconShimmer(40, 1.0, 1.0);
+  const nearFog = computeClueBeaconShimmer(4, 0.3, 1.0);
+  assert.equal(farClear.visibilityBoost, 0);
+  assert.ok(nearFog.visibilityBoost > 0.85 && nearFog.visibilityBoost <= 1);
+  assert.ok(nearFog.scalePulse >= 0.95 && nearFog.scalePulse <= 1.2);
+});
+
+test('Cycle 31: computeClueBeaconShimmer sanitizes NaN, Infinity, and negative inputs safely', () => {
+  const res = computeClueBeaconShimmer(Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY);
+  assert.equal(res.visibilityBoost, 0);
+  assert.ok(Number.isFinite(res.scalePulse) && res.scalePulse >= 0.95 && res.scalePulse <= 1.2);
+  assert.ok(Number.isFinite(res.floatOffsetY) && Math.abs(res.floatOffsetY) <= 0.08);
 });

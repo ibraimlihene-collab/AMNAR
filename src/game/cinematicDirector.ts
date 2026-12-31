@@ -125,6 +125,40 @@ export function buildCinematicSequence(
   };
 }
 
+export interface CinematicCameraDrift {
+  dx: number;
+  dy: number;
+  dz: number;
+}
+
+/**
+ * Pure, NaN-safe handheld cinematic camera drift modulated by mountain wind and threat tension.
+ * Keeps cutscenes organically grounded in live Atlas weather without jarring motion.
+ */
+export function computeCinematicCameraDrift(
+  elapsedRaw: number,
+  windStrengthRaw = 0.25,
+  threatLevelRaw = 0
+): CinematicCameraDrift {
+  const elapsed = Number.isFinite(elapsedRaw) ? elapsedRaw : 0;
+  const wind = Number.isFinite(windStrengthRaw)
+    ? Math.max(0, Math.min(2.5, windStrengthRaw))
+    : 0.25;
+  const threat = Number.isFinite(threatLevelRaw)
+    ? Math.max(0, Math.min(1, threatLevelRaw))
+    : 0;
+
+  const amp = Math.min(0.16, 0.018 + wind * 0.032 + threat * 0.075);
+  const freq = 1.45 + threat * 2.1 + wind * 0.45;
+  const clamp = (v: number) => Number(Math.max(-0.18, Math.min(0.18, v)).toFixed(4));
+
+  return {
+    dx: clamp(Math.sin(elapsed * freq) * amp),
+    dy: clamp(Math.cos(elapsed * (freq * 1.31) + 0.7) * amp * 0.72),
+    dz: clamp(Math.sin(elapsed * (freq * 0.83) + 1.4) * amp * 0.55),
+  };
+}
+
 export class CinematicDirector {
   private active: ActiveCinematicState | null = null;
   private onComplete: (() => void) | null = null;
@@ -170,7 +204,10 @@ export class CinematicDirector {
     cb?.();
   }
 
-  public step(dt: number): {
+  public step(
+    dt: number,
+    env?: { windStrength?: number; threatLevel?: number }
+  ): {
     camPos: [number, number, number];
     lookAt: [number, number, number];
     caption: CinematicCaption;
@@ -214,15 +251,19 @@ export class CinematicDirector {
 
     const curr = this.active.keyframes[kfIdx];
     const next = this.active.keyframes[Math.min(kfIdx + 1, this.active.keyframes.length - 1)];
-    const localT = Math.max(0, Math.min(1, (this.active.elapsed - acc) / curr.duration));
+    const safeDur = Number.isFinite(curr.duration) && curr.duration > 0.001 ? curr.duration : 1;
+    const localT = Math.max(0, Math.min(1, (this.active.elapsed - acc) / safeDur));
     // Smoothstep easing for cinematic dolly
     const ease = localT * localT * (3 - 2 * localT);
     const blend = kfIdx < this.active.keyframes.length - 1 ? ease * 0.65 : ease * 0.25;
+    const drift = env
+      ? computeCinematicCameraDrift(this.active.elapsed, env.windStrength ?? 0.25, env.threatLevel ?? 0)
+      : { dx: 0, dy: 0, dz: 0 };
 
     const camPos: [number, number, number] = [
-      curr.camPos[0] + (next.camPos[0] - curr.camPos[0]) * blend,
-      curr.camPos[1] + (next.camPos[1] - curr.camPos[1]) * blend + Math.sin(localT * Math.PI) * 0.35,
-      curr.camPos[2] + (next.camPos[2] - curr.camPos[2]) * blend,
+      curr.camPos[0] + (next.camPos[0] - curr.camPos[0]) * blend + drift.dx,
+      curr.camPos[1] + (next.camPos[1] - curr.camPos[1]) * blend + Math.sin(localT * Math.PI) * 0.35 + drift.dy,
+      curr.camPos[2] + (next.camPos[2] - curr.camPos[2]) * blend + drift.dz,
     ];
     const lookAt: [number, number, number] = [
       curr.lookAt[0] + (next.lookAt[0] - curr.lookAt[0]) * blend,

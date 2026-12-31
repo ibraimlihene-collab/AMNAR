@@ -443,3 +443,39 @@ const PUZZLE_HINTS: Record<keyof PuzzleProgress['solved'], string> = {
 export function getPuzzleClueHint(puzzleId: keyof PuzzleProgress['solved']): string {
   return PUZZLE_HINTS[puzzleId] ?? 'تفقّد الشواهد المحيطة في هذا الإقليم لحل اللغز.';
 }
+
+export interface ClueBeaconShimmer {
+  scalePulse: number;
+  floatOffsetY: number;
+  visibilityBoost: number;
+}
+
+/**
+ * Pure, NaN-safe proximity & fog-adaptive shimmer for undiscovered story clues.
+ * Enhances subtle golden pulse when Ayyur approaches (<22m) or searches through dense mist.
+ */
+export function computeClueBeaconShimmer(
+  distanceRaw: number,
+  weatherVisibilityRaw: number,
+  elapsedRaw: number
+): ClueBeaconShimmer {
+  const dist = Number.isFinite(distanceRaw) && distanceRaw >= 0 ? distanceRaw : 30;
+  const vis = Number.isFinite(weatherVisibilityRaw)
+    ? Math.max(0.25, Math.min(1, weatherVisibilityRaw))
+    : 1;
+  const elapsed = Number.isFinite(elapsedRaw) ? elapsedRaw : 0;
+
+  const prox = dist < 22 ? Math.max(0, Math.min(1, 1 - dist / 22)) : 0;
+  const fogNeed = Math.max(0, Math.min(1, (1 - vis) / 0.75));
+  const visibilityBoost = Number(Math.max(0, Math.min(1, prox * 0.65 + fogNeed * 0.45)).toFixed(3));
+  const wave = Math.sin(elapsed * (2.2 + visibilityBoost * 1.4));
+
+  const scalePulse = Number(
+    Math.max(0.95, Math.min(1.2, 1.0 + visibilityBoost * 0.1 + wave * (0.025 + visibilityBoost * 0.045))).toFixed(4)
+  );
+  const floatOffsetY = Number(
+    Math.max(-0.08, Math.min(0.08, Math.cos(elapsed * 2.0) * (0.02 + visibilityBoost * 0.045))).toFixed(4)
+  );
+
+  return { scalePulse, floatOffsetY, visibilityBoost };
+}
