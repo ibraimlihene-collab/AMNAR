@@ -644,6 +644,42 @@ export class AmanarSoundEngine {
     }
   }
 
+  public playFrostShiver(intensity = 0.5) {
+    if (!this.ctx || !this.sfxGain || !this.noiseBuffer || this.paused) return;
+    const safeInt = Number.isFinite(intensity) ? Math.max(0.15, Math.min(1, intensity)) : 0.5;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1150, now);
+    filter.Q.setValueAtTime(3.6, now);
+
+    const env = this.ctx.createGain();
+    env.gain.setValueAtTime(0.0001, now);
+    env.gain.linearRampToValueAtTime(0.075 * safeInt, now + 0.08);
+    env.gain.exponentialRampToValueAtTime(0.0001, now + 0.62);
+
+    // Subtle 13Hz shiver tremor modulation
+    const lfo = this.ctx.createOscillator();
+    const lfoGain = this.ctx.createGain();
+    lfo.type = 'sine';
+    lfo.frequency.setValueAtTime(13, now);
+    lfoGain.gain.setValueAtTime(0.032 * safeInt, now);
+    lfo.connect(lfoGain);
+    lfoGain.connect(env.gain);
+
+    src.connect(filter);
+    filter.connect(env);
+    env.connect(this.sfxGain);
+
+    src.start(now);
+    lfo.start(now);
+    src.stop(now + 0.66);
+    lfo.stop(now + 0.66);
+  }
+
   public playChimeNote(noteIndex: number) {
     if (!this.ctx || !this.sfxGain) return;
     const notes = [293.66, 349.23, 440.0, 523.25];

@@ -23,6 +23,7 @@ import {
 import { evaluateStreamingLod, StreamingLodController } from './streamingLod';
 import {
   advanceTimeOfDay,
+  formatClockHours,
   evaluateDynamicLighting,
   evaluateLanternFlicker,
   stepStormLightning,
@@ -34,6 +35,7 @@ import {
   createInitialSurvivalState,
   deserializeSavePayload,
   serializeSavePayload,
+  computeFrostShiverIntensity,
   computeHeartbeatInterval,
   isLowBatteryWarning,
   LOW_BATTERY_THRESHOLD,
@@ -76,6 +78,8 @@ import {
   canCraftRecipe,
   computeDetectorReading,
   computeExpeditionCompletion,
+  findNearestUnsolvedPuzzle,
+  getArabicCompassDirection,
   craftRecipe,
   evaluateEnding,
   evaluateQuests,
@@ -1655,4 +1659,66 @@ test('Cycle 15: computeHeartbeatInterval sanitizes NaN/Infinity inputs safely', 
   assert.equal(computeHeartbeatInterval(Number.NaN, Number.NaN, false), null);
   const safe = computeHeartbeatInterval(Number.POSITIVE_INFINITY, 100, false);
   assert.equal(safe, null);
+});
+
+// ======================== CYCLE 16 UNIT TESTS ========================
+
+test('Cycle 16: computeFrostShiverIntensity activates below 32°C outside safe zones and sanitizes NaN', () => {
+  assert.equal(computeFrostShiverIntensity(35.0, false), 0);
+  assert.equal(computeFrostShiverIntensity(30.0, true), 0);
+  assert.equal(computeFrostShiverIntensity(Number.NaN, false), 0);
+
+  const mild = computeFrostShiverIntensity(31.2, false);
+  const severe = computeFrostShiverIntensity(29.0, false);
+  assert.ok(mild > 0 && severe > mild && severe <= 1);
+});
+
+test('Cycle 16: getArabicCompassDirection maps 8 cardinal/intercardinal directions cleanly', () => {
+  assert.equal(getArabicCompassDirection(0, -10), 'شمال');
+  assert.equal(getArabicCompassDirection(10, 0), 'شرق');
+  assert.equal(getArabicCompassDirection(0, 10), 'جنوب');
+  assert.equal(getArabicCompassDirection(-10, 0), 'غرب');
+  assert.equal(getArabicCompassDirection(10, -10), 'شمال شرق');
+  assert.equal(getArabicCompassDirection(0, 0), 'في موقعك');
+});
+
+test('Cycle 16: findNearestUnsolvedPuzzle picks closest unsolved puzzle and gates ancient city behind caveGateOpen', () => {
+  const puzzles = createInitialPuzzleProgress();
+  const nearVillage = findNearestUnsolvedPuzzle(0, 34, puzzles);
+  assert.ok(nearVillage !== null);
+  assert.equal(nearVillage!.id, 'village_hidden_door');
+
+  // Solve village door -> next nearest from (-40, 4) should be forest_light_mirrors
+  puzzles.solved.village_hidden_door = true;
+  const nearForest = findNearestUnsolvedPuzzle(-40, 4, puzzles);
+  assert.equal(nearForest!.id, 'forest_light_mirrors');
+
+  // Even near ancient city (0, -82), city_amanar_seal stays gated until caveGateOpen is true
+  const gated = findNearestUnsolvedPuzzle(0, -82, puzzles);
+  assert.equal(gated!.id, 'cave_tifinagh_lock');
+  puzzles.caveGateOpen = true;
+  const unlocked = findNearestUnsolvedPuzzle(0, -82, puzzles);
+  assert.equal(unlocked!.id, 'city_amanar_seal');
+});
+
+test('Cycle 16: advanceTimeOfDay and formatClockHours sanitize NaN/Infinity inputs safely', () => {
+  const h1 = advanceTimeOfDay(Number.NaN, 'dynamic', Number.POSITIVE_INFINITY);
+  assert.ok(Number.isFinite(h1) && h1 >= 0 && h1 < 24);
+  const h2 = advanceTimeOfDay(18, 'night', Number.NaN);
+  assert.ok(Number.isFinite(h2) && h2 >= 0 && h2 < 24);
+  assert.equal(formatClockHours(Number.NaN), '12:00');
+});
+
+test('Cycle 16: evaluateDynamicLighting remains completely finite under NaN timeOfDay and flashes', () => {
+  const sample = evaluateDynamicLighting({
+    timeOfDay: Number.NaN,
+    biome: 'snow_mountains',
+    weatherCondition: 'snow',
+    indoorBlend: Number.NaN,
+    lightningFlash: Number.POSITIVE_INFINITY,
+    pulseFlash: Number.NEGATIVE_INFINITY,
+  });
+  assert.ok(Number.isFinite(sample.keyIntensity));
+  assert.ok(Number.isFinite(sample.exposure));
+  assert.equal(sample.clockText, '12:00');
 });

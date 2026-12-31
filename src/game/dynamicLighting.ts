@@ -88,7 +88,8 @@ export const LIGHTING_MODE_TARGET_HOURS: Record<Exclude<LightingCycleMode, 'dyna
 };
 
 export function formatClockHours(hours: number): string {
-  const wrapped = ((hours % 24) + 24) % 24;
+  const safeHours = Number.isFinite(hours) ? hours : 12;
+  const wrapped = ((safeHours % 24) + 24) % 24;
   const h = Math.floor(wrapped);
   const m = Math.floor((wrapped - h) * 60);
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
@@ -98,7 +99,8 @@ export function getLightingPhaseLabel(hours: number, biome: BiomeId): string {
   if (biome === 'underground_caves' || biome === 'ancient_city') {
     return 'ظلام الأعماق';
   }
-  const h = ((hours % 24) + 24) % 24;
+  const safeHours = Number.isFinite(hours) ? hours : 12;
+  const h = ((safeHours % 24) + 24) % 24;
   if (h >= 5.2 && h < 7.8) return 'فجر الأطلس';
   if (h >= 7.8 && h < 16.6) return 'ضوء النهار';
   if (h >= 16.6 && h < 19.6) return 'شفق الغروب';
@@ -114,16 +116,19 @@ export function advanceTimeOfDay(
   dt: number,
   hoursPerSecond = 0.085
 ): number {
-  const cur = ((currentHours % 24) + 24) % 24;
+  const safeCurrent = Number.isFinite(currentHours) ? currentHours : 12;
+  const safeDt = Number.isFinite(dt) ? Math.max(0, dt) : 0;
+  const safeRate = Number.isFinite(hoursPerSecond) ? hoursPerSecond : 0.085;
+  const cur = ((safeCurrent % 24) + 24) % 24;
   if (mode === 'dynamic') {
-    return (cur + dt * hoursPerSecond) % 24;
+    return (((cur + safeDt * safeRate) % 24) + 24) % 24;
   }
   const target = LIGHTING_MODE_TARGET_HOURS[mode];
   let diff = target - cur;
   if (diff > 12) diff -= 24;
   if (diff < -12) diff += 24;
   if (Math.abs(diff) < 0.02) return target;
-  const step = diff * (1 - Math.exp(-3.2 * dt));
+  const step = diff * (1 - Math.exp(-3.2 * safeDt));
   return (((cur + step) % 24) + 24) % 24;
 }
 

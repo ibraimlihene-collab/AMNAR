@@ -670,3 +670,78 @@ export function computeExpeditionCompletion(stats: {
 
   return { percent, rankTitle };
 }
+
+export interface PuzzleLocationEntry {
+  id: keyof PuzzleProgress['solved'];
+  title: string;
+  biomeTitle: string;
+  x: number;
+  z: number;
+}
+
+export const PUZZLE_LOCATIONS: PuzzleLocationEntry[] = [
+  { id: 'village_hidden_door', title: 'باب المخزن السري', biomeTitle: 'القرية الجبلية المهجورة', x: 8.2, z: 26.8 },
+  { id: 'forest_light_mirrors', title: 'مرايا الضوء في الأرز', biomeTitle: 'غابة الأرز العتيقة', x: -46, z: 4 },
+  { id: 'valley_water_sluices', title: 'بوابات قناة المياه', biomeTitle: 'الوادي والشلالات', x: 54, z: 15 },
+  { id: 'snow_sound_chimes', title: 'أجراس الرياح الجبلية', biomeTitle: 'جبال الثلوج العالية', x: -34, z: -52 },
+  { id: 'fog_beacon_runes', title: 'منارات الضباب الثلاث', biomeTitle: 'إقليم الضباب الكثيف', x: 46, z: -42 },
+  { id: 'cave_tifinagh_lock', title: 'بوابة تيفيناغ الصخرية', biomeTitle: 'الكهوف الجوفية المظلمة', x: 0, z: -53.2 },
+  { id: 'city_amanar_seal', title: 'ختم أمانار الأعظم', biomeTitle: 'المدينة الجوفية العتيقة', x: 0, z: -84 },
+];
+
+export interface NearestPuzzleHint {
+  id: keyof PuzzleProgress['solved'];
+  title: string;
+  biomeTitle: string;
+  distanceMeters: number;
+  directionLabel: string;
+  x: number;
+  z: number;
+}
+
+/**
+ * Converts a 2D world offset (dx, dz) where -Z is North and +X is East into an 8-point Arabic compass label.
+ */
+export function getArabicCompassDirection(dx: number, dz: number): string {
+  if (!Number.isFinite(dx) || !Number.isFinite(dz) || Math.hypot(dx, dz) < 0.01) {
+    return 'في موقعك';
+  }
+  // Angle in degrees where 0° = North (-Z), 90° = East (+X), 180° = South (+Z), 270° = West (-X)
+  const deg = ((Math.atan2(dx, -dz) * 180) / Math.PI + 360) % 360;
+  const labels = ['شمال', 'شمال شرق', 'شرق', 'جنوب شرق', 'جنوب', 'جنوب غرب', 'غرب', 'شمال غرب'];
+  return labels[Math.round(deg / 45) % 8];
+}
+
+/**
+ * Finds the nearest unsolved accessible puzzle from (rawX, rawZ) with distance and Arabic compass direction.
+ */
+export function findNearestUnsolvedPuzzle(
+  rawX: number,
+  rawZ: number,
+  puzzles: PuzzleProgress
+): NearestPuzzleHint | null {
+  const x = Number.isFinite(rawX) ? rawX : 0;
+  const z = Number.isFinite(rawZ) ? rawZ : 0;
+  let best: PuzzleLocationEntry | null = null;
+  let bestDist = Infinity;
+
+  for (const loc of PUZZLE_LOCATIONS) {
+    if (puzzles.solved[loc.id]) continue;
+    if (loc.id === 'city_amanar_seal' && !puzzles.caveGateOpen) continue;
+    const d = Math.hypot(loc.x - x, loc.z - z);
+    if (d < bestDist) {
+      bestDist = d;
+      best = loc;
+    }
+  }
+  if (!best) return null;
+  return {
+    id: best.id,
+    title: best.title,
+    biomeTitle: best.biomeTitle,
+    distanceMeters: Math.max(0, Math.round(bestDist)),
+    directionLabel: getArabicCompassDirection(best.x - x, best.z - z),
+    x: best.x,
+    z: best.z,
+  };
+}

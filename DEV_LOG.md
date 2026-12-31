@@ -370,3 +370,25 @@
 - [ ] ترقية `worldLandmarks.ts` أو `questSystem.ts` بإضافة دالة حساب المسافة والاتجاه لأقرب لغز غير محلول لتوجيه اللاعب عند فتح الدفتر (`Overlays.tsx`).
 - [ ] تحصين `evaluateDynamicLighting` و`advanceTimeOfDay` في `dynamicLighting.ts` ضد مدخلات `dt` أو `timeOfDay` غير المنتهية (`NaN`/`Infinity`).
 - [ ] إضافة اختبارات وحدة جديدة لتغطية تغييرات الدورة 16.
+
+---
+
+## الدورة 16 — 2026-12-31 (05:58 UTC)
+
+### القفزة التطويرية الطموحة المُنفّذة (7 ملفات كود واختبارات + سجل التطوير)
+- **ارتجاف الصقيع الصوتي والاهتزاز الخفيف عند البرد القارس (`src/game/survivalLogic.ts` + `src/game/soundEngine.ts` + `src/game/engine.ts`):**
+  - بناء وتصدير `computeFrostShiverIntensity(temperature, inSafeZone)` لحساب شدة الصقيع (`0..1`) تحت `32°م` خارج المواقد الآمنة.
+  - إضافة مؤثر صوتي توليدي `playFrostShiver(intensity)` بمعدّل ارتجاف `13Hz` في `soundEngine.ts`، وربطه في `engine.ts` مع هزّة كاميرا دقيقة (`trauma`) تتسارع كلما اشتد البرد.
+- **توجيه أقرب لغز غير محلول بالاتجاه العربي والمسافة (`src/game/questSystem.ts` + `src/components/Overlays.tsx`):**
+  - تصدير `PUZZLE_LOCATIONS` و`getArabicCompassDirection(dx, dz)` (الاتجاهات الثمانية العربية) ودالة `findNearestUnsolvedPuzzle(x, z, puzzles)` مع احترام قفل بوابة المدينة العتيقة (`caveGateOpen`).
+  - عرض بطاقة «أقرب لغز غير محلول» داخل مذكرة الاستكشاف (`JournalModal`) بالاتجاه والمسافة بالأمتار واسم الإقليم.
+- **تحصين ساعة السماء والإضاءة الديناميكية ضد `NaN` (`src/game/dynamicLighting.ts`):**
+  - تنقية المدخلات غير المنتهية (`NaN`/`Infinity`) في `advanceTimeOfDay` و`formatClockHours` و`getLightingPhaseLabel` لضمان استقرار دورة الليل والنهار دائماً.
+- **اختبارات الوحدة (`src/game/logic.test.ts`):**
+  - إضافة 5 اختبارات حتمية جديدة (إجمالي **77/77 اختباراً ناجحاً**) تغطي شدة الصقيع، والبوصلة العربية الثمانية، وإيجاد أقرب لغز غير محلول، وتحصين `advanceTimeOfDay` و`evaluateDynamicLighting`.
+
+### أولويات الدورة 17 (الساعة القادمة)
+- [ ] إضافة نظام «نبضة التميمة الواقية» أو تخفيف تراكم الرهبة (`dread`) تلقائياً عند ارتداء تميمة أمانار (`amuletEquipped`) مع اختبار توازن واضح في `survivalLogic.ts`.
+- [ ] إضافة ملخّص تقدم الألغاز السريعة (عدد الألغاز المحلولة/الإجمالي + قائمة حالة كل لغز) داخل تبويب المهام في `Overlays.tsx`.
+- [ ] تحصين `evaluateStreamingLod` و`StreamingLodController` في `streamingLod.ts` ضد مسافات أو إحداثيات كاميرا غير منتهية (`NaN`).
+- [ ] إضافة اختبارات وحدة جديدة لتغطية تغييرات الدورة 17.

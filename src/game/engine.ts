@@ -62,6 +62,7 @@ import {
   isLowBatteryWarning,
   LOW_BATTERY_RESET_THRESHOLD,
   computeHeartbeatInterval,
+  computeFrostShiverIntensity,
   useInventoryConsumable,
 } from './survivalLogic';
 import {
@@ -215,6 +216,7 @@ export class AmanarEngine {
   private breathTimer = 0;
   private lowBatteryWarned = false;
   private heartbeatTimer = 0;
+  private frostShiverTimer = 0;
   private noticeText: string | null = null;
   private noticeTimer = 0;
   private nearestInteractable: WorldInteractable | null = null;
@@ -627,6 +629,7 @@ export class AmanarEngine {
     this.damageFlash = 0;
     this.lowBatteryWarned = false;
     this.heartbeatTimer = 0;
+    this.frostShiverTimer = 0;
     this.trauma = 0;
     this.modalOpen = false;
     this.outcome = 'none';
@@ -2403,6 +2406,17 @@ export class AmanarEngine {
       }
     } else {
       this.heartbeatTimer = 0;
+    }
+    const frostInt = computeFrostShiverIntensity(this.survival.temperature, inSafeZone);
+    if (frostInt > 0) {
+      this.frostShiverTimer -= dt;
+      if (this.frostShiverTimer <= 0) {
+        this.sound.playFrostShiver(frostInt);
+        this.trauma = Math.max(this.trauma, 0.06 * frostInt);
+        this.frostShiverTimer = 3.4 - frostInt * 1.3;
+      }
+    } else {
+      this.frostShiverTimer = 0;
     }
 
     // 5. Creature AI update

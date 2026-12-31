@@ -12,6 +12,7 @@ import {
   computeExpeditionCompletion,
   CRAFT_RECIPES,
   evaluateQuests,
+  findNearestUnsolvedPuzzle,
   SECRET_SHRINES,
   TRAIL_BRAZIERS,
 } from '../game/questSystem';
@@ -546,6 +547,7 @@ export const JournalModal: React.FC<{
 }> = ({ story, puzzles, hud, onFastTravelHearth, onClose }) => {
   const [tab, setTab] = useState<'map' | 'quests' | 'clues' | 'bestiary'>('map');
   const quests = evaluateQuests(story, puzzles);
+  const nearestPuzzle = findNearestUnsolvedPuzzle(hud.playerX, hud.playerZ, puzzles);
 
   // Map [-102..102] world X/Z -> SVG [24..376] x [20..300]
   const mapX = (wx: number) => 200 + (wx / 96) * 165;
@@ -753,8 +755,22 @@ export const JournalModal: React.FC<{
               </div>
             </div>
 
-            {/* Right Column: Fast Travel & Region Discovery */}
+            {/* Right Column: Nearest Puzzle Guidance, Fast Travel & Region Discovery */}
             <div className="lg:col-span-5 flex flex-col gap-4">
+              {nearestPuzzle && (
+                <div className="p-3 bg-[#151c26] border border-[#c9954c]/45 text-right">
+                  <div className="text-[10px] font-semibold text-[#d6a051] mb-1">
+                    أقرب لغز غير محلول
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-xs text-[#f3eadc] font-semibold">
+                    <span>{nearestPuzzle.title}</span>
+                    <span className="font-mono-num text-[#8ee7ff] shrink-0">
+                      {nearestPuzzle.directionLabel} · {nearestPuzzle.distanceMeters}م
+                    </span>
+                  </div>
+                  <div className="text-[10px] text-[#afa596] mt-0.5">{nearestPuzzle.biomeTitle}</div>
+                </div>
+              )}
               <div>
                 <h3 className="text-xs font-bold text-[#d6a051] mb-2">
                   الانتقال السريع إلى المواقد الآمنة

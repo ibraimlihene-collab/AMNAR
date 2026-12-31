@@ -41,6 +41,18 @@ export function computeHeartbeatInterval(
   return Number((0.95 - stress * 0.47).toFixed(3));
 }
 
+/**
+ * Returns frost shiver intensity (0..1) when body temperature drops below 32.0°C outside safe zones.
+ */
+export function computeFrostShiverIntensity(
+  temperature: number,
+  inSafeZone: boolean
+): number {
+  if (inSafeZone) return 0;
+  if (!Number.isFinite(temperature) || temperature >= 32.0) return 0;
+  return Number(Math.max(0, Math.min(1, (32.0 - temperature) / 3.5)).toFixed(3));
+}
+
 export function createInitialSurvivalState(): SurvivalState {
   return {
     health: 100,
