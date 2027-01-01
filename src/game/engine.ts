@@ -2699,7 +2699,7 @@ export class AmanarEngine {
     this.fog.density = THREE.MathUtils.damp(this.fog.density, targetDensity, 2.2, dt);
 
     const threat = this.computeNearbyThreat().level;
-    this.sound.updateAmbience(biome, threat, dt, this.survival.dread, this.weather.windStrength, this.weather.wetness, this.weather.snowIntensity, getAltitudeMeters(this.playerY));
+    this.sound.updateAmbience(biome, threat, dt, this.survival.dread, this.weather.windStrength, this.weather.wetness, this.weather.snowIntensity, getAltitudeMeters(this.playerY), this.survival.inSafeZone);
 
     // Rhythmic exhaustion & critical-wound breathing driven by computePhysicalExhaustionState
     const physExhaustion = computePhysicalExhaustionState(
@@ -2964,6 +2964,7 @@ export class AmanarEngine {
       lightingPhaseLabel: this.latestLightSample.phaseLabel,
       worldEventLabel: this.worldEventLabel,
       avgFrameMs: Number(this.avgFrameMs.toFixed(1)),
+      slopeStaminaMult: Number(this.lastSlopeStaminaMult.toFixed(2)),
     });
   }
 

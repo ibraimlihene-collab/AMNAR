@@ -283,6 +283,7 @@ export interface HudSnapshot {
   lightingPhaseLabel: string;
   worldEventLabel: string | null;
   avgFrameMs?: number;
+  slopeStaminaMult?: number;
 }
 
 export const EQUIPMENT_CATALOG: EquipmentMeta[] = [

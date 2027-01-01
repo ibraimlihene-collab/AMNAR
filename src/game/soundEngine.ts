@@ -161,6 +161,42 @@ export function computeWindAltitudePitch(
   return { freqMult, gainMult };
 }
 
+export interface ThreatHeartbeatProfile {
+  active: boolean;
+  bpm: number;
+  intervalSec: number;
+  volume: number;
+}
+
+/**
+ * Pure, NaN-safe psychological horror heartbeat cadence evaluator.
+ * - Silences heartbeat inside safe hearth sanctuaries.
+ * - Escalates BPM (74..146) and volume (0.03..0.20) smoothly as creature threat or dread rises above 0.34.
+ */
+export function computeThreatHeartbeatProfile(
+  threatLevelRaw: number,
+  dreadLevelRaw: number,
+  inSafeZone = false
+): ThreatHeartbeatProfile {
+  if (inSafeZone) {
+    return { active: false, bpm: 64, intervalSec: 0.938, volume: 0 };
+  }
+  const threat = Number.isFinite(threatLevelRaw) ? Math.max(0, Math.min(1, threatLevelRaw)) : 0;
+  const rawDread = Number.isFinite(dreadLevelRaw) ? Math.max(0, dreadLevelRaw) : 0;
+  const dreadNorm = Math.min(1, rawDread > 1 ? rawDread / 100 : rawDread);
+  const tension = Math.max(threat, dreadNorm * 0.92);
+
+  if (tension <= 0.34) {
+    return { active: false, bpm: 66, intervalSec: 0.909, volume: 0 };
+  }
+
+  const norm = Math.min(1, (tension - 0.34) / 0.66);
+  const bpm = Math.round(74 + norm * 72);
+  const intervalSec = Number(Math.max(0.41, 60 / bpm).toFixed(3));
+  const volume = Number(Math.min(0.2, 0.03 + norm * 0.17).toFixed(3));
+  return { active: true, bpm, intervalSec, volume };
+}
+
 export class AmanarSoundEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
@@ -312,7 +348,8 @@ export class AmanarSoundEngine {
     windStrengthRaw = 0.5,
     wetnessRaw = 0,
     snowIntensityRaw = 0,
-    altitudeMetersRaw = 1650
+    altitudeMetersRaw = 1650,
+    inSafeZone = false
   ) {
     if (!this.ctx || !this.windFilter || !this.windGain || !this.droneOsc || !this.droneGain) return;
     const weatherAudio = computeFootstepWeatherModulation(
@@ -414,14 +451,13 @@ export class AmanarSoundEngine {
       }
     }
 
-    // 4. Psychological Dread Heartbeat when tension or dread is elevated
-    if (tension > 0.38 && this.sfxGain) {
+    // 4. Psychological Dread Heartbeat when tension or dread is elevated (silenced in safe hearths)
+    const hb = computeThreatHeartbeatProfile(threatLevel, dreadLevel, inSafeZone);
+    if (hb.active && this.sfxGain) {
       this.heartbeatTimer -= dt;
       if (this.heartbeatTimer <= 0) {
-        const interval = Math.max(0.42, 1.15 - tension * 0.68);
-        this.heartbeatTimer = interval;
-        const vol = Math.min(0.18, (tension - 0.32) * 0.26);
-        this.playHeartbeat(vol);
+        this.heartbeatTimer = hb.intervalSec;
+        this.playHeartbeat(hb.volume);
       }
     }
   }

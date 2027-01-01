@@ -112,7 +112,7 @@ import {
   WORLD_CLIMB_LEDGES,
 } from './questSystem';
 import { CinematicDirector, computeCinematicCameraDrift } from './cinematicDirector';
-import { AmanarSoundEngine, computeFootstepWeatherModulation, computeSubterraneanAcousticProfile, computeWindAltitudePitch, sanitizeAmbienceInputs } from './soundEngine';
+import { AmanarSoundEngine, computeFootstepWeatherModulation, computeSubterraneanAcousticProfile, computeThreatHeartbeatProfile, computeWindAltitudePitch, sanitizeAmbienceInputs } from './soundEngine';
 
 test('terrain heightfield is continuous and classifies all 7 biomes accurately', () => {
   assert.equal(getBiomeAt(0, 34), 'village');
@@ -3316,4 +3316,50 @@ test('Cycle 39: computeSprintLodBias sanitizes NaN, Infinity, and negative input
   const negRes = computeSprintLodBias(-10, true, -5);
   assert.equal(negRes.distanceMult, 1.0);
   assert.equal(negRes.graceFrames, 4);
+});
+
+// --- Cycle 40: Psychological threat heartbeat cadence & safe-zone calming ---
+test('Cycle 40: computeThreatHeartbeatProfile stays inactive at calm baseline and escalates with creature threat', () => {
+  const calm = computeThreatHeartbeatProfile(0.15, 0.1, false);
+  assert.equal(calm.active, false);
+  assert.equal(calm.volume, 0);
+
+  const tense = computeThreatHeartbeatProfile(0.55, 0.2, false);
+  const panic = computeThreatHeartbeatProfile(0.95, 0.85, false);
+  assert.equal(tense.active, true);
+  assert.equal(panic.active, true);
+  assert.ok(panic.bpm > tense.bpm && panic.bpm <= 146);
+  assert.ok(panic.intervalSec < tense.intervalSec && panic.intervalSec >= 0.41);
+  assert.ok(panic.volume > tense.volume && panic.volume <= 0.2);
+});
+
+test('Cycle 40: computeThreatHeartbeatProfile calms completely inside safe hearth sanctuaries', () => {
+  const inside = computeThreatHeartbeatProfile(0.95, 95, true);
+  assert.equal(inside.active, false);
+  assert.equal(inside.bpm, 64);
+  assert.equal(inside.volume, 0);
+});
+
+test('Cycle 40: computeThreatHeartbeatProfile accepts both 0..1 and 0..100 dread scales consistently', () => {
+  const unitScale = computeThreatHeartbeatProfile(0, 0.8, false);
+  const pctScale = computeThreatHeartbeatProfile(0, 80, false);
+  assert.equal(unitScale.active, true);
+  assert.deepEqual(unitScale, pctScale);
+});
+
+test('Cycle 40: computeThreatHeartbeatProfile sanitizes NaN, Infinity, and negative inputs safely', () => {
+  const nanRes = computeThreatHeartbeatProfile(Number.NaN, Number.POSITIVE_INFINITY, false);
+  assert.equal(nanRes.active, false);
+  assert.equal(nanRes.volume, 0);
+
+  const negRes = computeThreatHeartbeatProfile(-2, -50, false);
+  assert.equal(negRes.active, false);
+  assert.equal(negRes.volume, 0);
+});
+
+test('Cycle 40: computeThreatHeartbeatProfile keeps intervalSec mathematically aligned with 60/bpm', () => {
+  const mid = computeThreatHeartbeatProfile(0.7, 0.4, false);
+  assert.equal(mid.active, true);
+  const expectedInterval = Number((60 / mid.bpm).toFixed(3));
+  assert.equal(mid.intervalSec, expectedInterval);
 });

@@ -609,6 +609,11 @@ export const GameHud: React.FC<GameHudProps> = ({
                   إرهاق
                 </span>
               )}
+              {(hud.slopeStaminaMult ?? 1) >= 1.15 && !hud.inSafeZone && (
+                <span className="px-1 py-0.2 bg-[#241d15] border border-[#d6954a]/55 text-[8.5px] text-[#f1c47f]">
+                  صعود شاق
+                </span>
+              )}
             </span>
             <span className="font-mono-num text-[10px] text-[#d6cec0]">
               {Math.round(hud.stamina)}
