@@ -260,6 +260,51 @@ export function computeFootstepDustTint(
   return { colorHex, opacityScale };
 }
 
+
+export interface StreamSplashProfile {
+  dropletCount: number;
+  upwardVelocity: number;
+  rippleRadius: number;
+  foamOpacity: number;
+}
+
+/**
+ * Pure, NaN-safe shallow-stream & waterfall wading splash evaluator.
+ * Scales droplet spray count, upward velocity, ripple expansion, and foam opacity with water depth and sprint momentum.
+ */
+export function computeStreamSplashProfile(
+  waterDepthRaw: number,
+  stepIntensityRaw: number,
+  isSprinting: boolean,
+  wetnessRaw = 0
+): StreamSplashProfile {
+  const depth = Number.isFinite(waterDepthRaw) ? Math.max(0, Math.min(1.5, waterDepthRaw)) : 0;
+  if (depth <= 0.01) {
+    return { dropletCount: 0, upwardVelocity: 0, rippleRadius: 0, foamOpacity: 0 };
+  }
+  const intensity = Number.isFinite(stepIntensityRaw)
+    ? Math.max(0.2, Math.min(2.0, stepIntensityRaw))
+    : 1.0;
+  const wet = Number.isFinite(wetnessRaw) ? Math.max(0, Math.min(1, wetnessRaw)) : 0;
+  const depthNorm = Math.min(1, depth / 0.85);
+  const sprintMult = isSprinting ? 1.32 : 1.0;
+
+  const dropletCount = Math.max(
+    2,
+    Math.min(7, Math.round(2 + depthNorm * 2.6 + (isSprinting ? 1.5 : 0) + (intensity >= 1.2 ? 1 : 0)))
+  );
+  const upwardVelocity = Number(
+    Math.max(0.65, Math.min(2.1, (0.72 + depthNorm * 0.78) * intensity * sprintMult)).toFixed(3)
+  );
+  const rippleRadius = Number(
+    Math.max(0.38, Math.min(1.35, (0.46 + depthNorm * 0.48) * sprintMult + wet * 0.08)).toFixed(3)
+  );
+  const foamOpacity = Number(
+    Math.max(0.22, Math.min(0.78, 0.28 + depthNorm * 0.32 + (isSprinting ? 0.1 : 0) + wet * 0.06)).toFixed(3)
+  );
+  return { dropletCount, upwardVelocity, rippleRadius, foamOpacity };
+}
+
 export class FootstepVfxSystem {
   public readonly group = new THREE.Group();
   private readonly printGeo: THREE.PlaneGeometry;
@@ -404,7 +449,13 @@ export class FootstepVfxSystem {
       weather?.wetness,
       isSprinting
     );
-    const puffCount = Math.min(6, kineticProfile.densityCount + weatherProfile.extraPuffs);
+    const streamSplash =
+      surface === 'water'
+        ? computeStreamSplashProfile(0.32, intensity, isSprinting, weather?.wetness ?? 0)
+        : null;
+    const puffCount = streamSplash
+      ? Math.min(7, streamSplash.dropletCount)
+      : Math.min(6, kineticProfile.densityCount + weatherProfile.extraPuffs);
     const dustTint = computeFootstepDustTint(surface, weather?.wetness, weather?.nightFactor);
     const puffColor = dustTint.colorHex;
 
@@ -420,11 +471,13 @@ export class FootstepVfxSystem {
       puff.maxAge = surface === 'water' ? 0.56 : 0.72 + Math.random() * 0.25;
       puff.vx = Math.sin(angle) * spread + weatherProfile.windDriftX;
       puff.vz = Math.cos(angle) * spread + weatherProfile.windDriftZ;
-      puff.vy =
-        (surface === 'water' ? 0.95 + Math.random() * 0.5 : 0.45 + Math.random() * 0.35 * intensity) *
-        kineticProfile.loftBoost;
+      puff.vy = streamSplash
+        ? streamSplash.upwardVelocity * (0.82 + Math.random() * 0.36)
+        : (0.45 + Math.random() * 0.35 * intensity) * kineticProfile.loftBoost;
       puff.startScale = (0.2 + Math.random() * 0.08) * Math.min(1.3, intensity) * weatherProfile.scaleMult;
-      puff.endScale = (surface === 'snow' ? 0.84 : 0.74) * Math.min(1.35, intensity) * weatherProfile.scaleMult;
+      puff.endScale = streamSplash
+        ? streamSplash.rippleRadius * weatherProfile.scaleMult
+        : (surface === 'snow' ? 0.84 : 0.74) * Math.min(1.35, intensity) * weatherProfile.scaleMult;
       puff.baseOpacity = Math.min(0.72, kineticProfile.opacity * weatherProfile.opacityMult);
 
       puff.mat.color.setHex(puffColor);

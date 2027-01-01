@@ -4,14 +4,14 @@ import { computeRegionalCompletionBadge } from './questSystem';
 import { computeEchoReverbWetness } from './soundEngine';
 import { computePackAlertPropagation } from './creatureAI';
 import { computeAuroraNightIntensity } from './worldLandmarks';
-import { computeWetSurfaceRoughness } from './materials';
+import { computeMossCoverageBlend, computeWetSurfaceRoughness } from './materials';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
 import { computeAyyurAnimationWeights, computeAyyurSlopeLeanAngle, computeAyyurVitalPosture, computeWindCloakSway, disposeObject3DResources } from './ayyurCharacter';
-import { computeFootstepDustTint, computeFootstepKineticProfile, computeFootstepVfxWeatherProfile, FootstepVfxSystem } from './footstepVfx';
+import { computeFootstepDustTint, computeFootstepKineticProfile, computeFootstepVfxWeatherProfile, computeStreamSplashProfile, FootstepVfxSystem } from './footstepVfx';
 import { computePulseChromaticAberration, computeThermalVignetteTint, sanitizeBloomStrength, sanitizePostDynamicParams } from './postProcessing';
 import { computeBrazierFlameDynamics, computeLandmarkBeaconGlow, computeShrineResonancePulse, computeWindBannerFlutter } from './worldLandmarks';
 import {
@@ -3991,4 +3991,46 @@ test('computeNearestSanctuaryBearing sanitizes NaN player coordinates and malfor
   ]);
   assert.ok(safe.name.length > 0);
   assert.ok(Number.isFinite(safe.distanceMeters) && Number.isFinite(safe.bearingDeg));
+});
+
+test('computeStreamSplashProfile returns zero on dry ground and scales spray with depth and sprint', () => {
+  const dry = computeStreamSplashProfile(0, 1.0, false, 0.2);
+  const walkShallow = computeStreamSplashProfile(0.25, 0.9, false, 0.3);
+  const sprintDeep = computeStreamSplashProfile(0.75, 1.3, true, 0.8);
+  assert.equal(dry.dropletCount, 0);
+  assert.equal(dry.upwardVelocity, 0);
+  assert.ok(sprintDeep.dropletCount > walkShallow.dropletCount);
+  assert.ok(sprintDeep.upwardVelocity > walkShallow.upwardVelocity);
+  assert.ok(sprintDeep.rippleRadius > walkShallow.rippleRadius);
+});
+
+test('computeStreamSplashProfile sanitizes NaN and negative water depths safely', () => {
+  const neg = computeStreamSplashProfile(-0.5, Number.NaN, true, Number.POSITIVE_INFINITY);
+  assert.equal(neg.dropletCount, 0);
+  const safe = computeStreamSplashProfile(0.4, Number.NaN, false, Number.NaN);
+  assert.ok(safe.dropletCount >= 2 && Number.isFinite(safe.foamOpacity));
+});
+
+test('computeMossCoverageBlend gives lush moss in waterfall/cedar biomes and zero on snow peaks', () => {
+  const waterfall = computeMossCoverageBlend('valley_waterfall', 0.9, 2);
+  const cedar = computeMossCoverageBlend('cedar_forest', 0.7, 3);
+  const snow = computeMossCoverageBlend('snow_mountains', 0.9, 2);
+  assert.ok(waterfall.mossFactor > cedar.mossFactor);
+  assert.equal(waterfall.tintHex, 0x3f5e39);
+  assert.equal(snow.mossFactor, 0);
+  assert.equal(snow.roughnessDelta, 0);
+});
+
+test('computeMossCoverageBlend reduces moss at high elevations and vanishes above treeline', () => {
+  const low = computeMossCoverageBlend('cedar_forest', 0.8, 2);
+  const mid = computeMossCoverageBlend('cedar_forest', 0.8, 9);
+  const peak = computeMossCoverageBlend('cedar_forest', 0.8, 16);
+  assert.ok(low.mossFactor > mid.mossFactor);
+  assert.equal(peak.mossFactor, 0);
+});
+
+test('computeMossCoverageBlend sanitizes NaN moisture and elevation safely', () => {
+  const safe = computeMossCoverageBlend('valley_waterfall', Number.NaN, Number.POSITIVE_INFINITY);
+  assert.ok(Number.isFinite(safe.mossFactor) && Number.isFinite(safe.roughnessDelta));
+  assert.ok(safe.mossFactor >= 0 && safe.mossFactor <= 0.85);
 });

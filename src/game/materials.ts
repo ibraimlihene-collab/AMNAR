@@ -1708,3 +1708,47 @@ export function computeWetSurfaceRoughness(
   const next = Math.max(minFloor, base * (1 - wet * dropMult));
   return Number(next.toFixed(3));
 }
+
+
+export interface MossCoverageBlend {
+  mossFactor: number;
+  tintHex: number;
+  roughnessDelta: number;
+}
+
+/**
+ * Pure, NaN-safe procedural moss coverage evaluator for ancient Atlas masonry and boulders.
+ * Lush damp moss thrives in the waterfall valley and cedar forest at lower elevations,
+ * moderates in foggy/cave zones, and vanishes on frozen high snow peaks.
+ */
+export function computeMossCoverageBlend(
+  biome: string,
+  moistureRaw: number,
+  elevationYRaw: number
+): MossCoverageBlend {
+  const moisture = Number.isFinite(moistureRaw) ? Math.max(0, Math.min(1, moistureRaw)) : 0.4;
+  const elev = Number.isFinite(elevationYRaw) ? elevationYRaw : 4;
+
+  if (biome === 'snow_mountains' || elev > 14) {
+    return { mossFactor: 0, tintHex: 0x8a857b, roughnessDelta: 0 };
+  }
+
+  const biomeBase =
+    biome === 'valley_waterfall'
+      ? 0.78
+      : biome === 'cedar_forest'
+        ? 0.66
+        : biome === 'fog_region'
+          ? 0.46
+          : biome === 'underground_caves'
+            ? 0.38
+            : 0.22;
+
+  const elevFactor = Math.max(0, Math.min(1, 1 - Math.max(0, elev - 2) / 12));
+  const rawMoss = biomeBase * (0.45 + moisture * 0.55) * elevFactor;
+  const mossFactor = Number(Math.max(0, Math.min(0.85, rawMoss)).toFixed(3));
+  const tintHex = mossFactor >= 0.45 ? 0x3f5e39 : mossFactor >= 0.2 ? 0x5c6b4d : 0x7b7a69;
+  const roughnessDelta = Number((mossFactor * 0.14).toFixed(3));
+
+  return { mossFactor, tintHex, roughnessDelta };
+}
