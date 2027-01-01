@@ -30,6 +30,7 @@ import {
   formatClockHours,
   evaluateDynamicLighting,
   evaluateLanternFlicker,
+  computeHearthWarmthGlow,
   evaluateFlashlightStress,
   evaluateLanternFogHalo,
   stepStormLightning,
@@ -59,6 +60,7 @@ import {
   computeHearthRecoil,
   computeStealthStatus,
   computeFlashlightDazzleFactor,
+  computeSanctuaryRepelFactor,
   isFlashlightAimedAtCreature,
   isWithinCreatureVisionCone,
   createInitialCreatures,
@@ -2944,4 +2946,96 @@ test('Cycle 34: stepSurvival remains backward-compatible when optional litBrazie
   assert.ok(res.health > 60 && Number.isFinite(res.health));
   assert.ok(res.stamina > 40 && Number.isFinite(res.stamina));
   assert.ok(res.dread < 0.5 && Number.isFinite(res.dread));
+});
+
+// --- Cycle 35: Hearth warmth glow & creature fire-sanctuary repulsion ---
+test('Cycle 35: computeHearthWarmthGlow stays neutral outside safe zones and warms up closer to fire inside safe zones', () => {
+  const outside = computeHearthWarmthGlow(false, 1.0, 6.0, 2.0);
+  assert.equal(outside.ambientWarmthBoost, 0);
+  assert.equal(outside.lanternFillBoost, 0);
+  assert.equal(outside.emberPulse, 1.0);
+  assert.equal(outside.warmTintBlend, 0);
+
+  const edge = computeHearthWarmthGlow(true, 5.4, 6.0, 1.0);
+  const close = computeHearthWarmthGlow(true, 0.5, 6.0, 1.0);
+  assert.ok(close.ambientWarmthBoost > edge.ambientWarmthBoost);
+  assert.ok(close.lanternFillBoost > edge.lanternFillBoost);
+  assert.ok(close.warmTintBlend > edge.warmTintBlend);
+  assert.ok(close.emberPulse >= 0.92 && close.emberPulse <= 1.08);
+});
+
+test('Cycle 35: computeHearthWarmthGlow sanitizes NaN, Infinity, and negative values safely', () => {
+  const res = computeHearthWarmthGlow(true, Number.NaN, Number.POSITIVE_INFINITY, Number.NaN);
+  assert.ok(Number.isFinite(res.ambientWarmthBoost) && res.ambientWarmthBoost >= 0 && res.ambientWarmthBoost <= 0.45);
+  assert.ok(Number.isFinite(res.lanternFillBoost) && res.lanternFillBoost >= 0 && res.lanternFillBoost <= 1.4);
+  assert.ok(Number.isFinite(res.emberPulse) && res.emberPulse >= 0.92 && res.emberPulse <= 1.08);
+  assert.ok(Number.isFinite(res.warmTintBlend) && res.warmTintBlend >= 0 && res.warmTintBlend <= 0.38);
+});
+
+test('Cycle 35: computeSanctuaryRepelFactor repels fog_shadow more strongly than ancient_mutant and is neutral far away', () => {
+  const far = computeSanctuaryRepelFactor(25, 6.0, 'fog_shadow');
+  assert.equal(far.sightScale, 1.0);
+  assert.equal(far.approachScale, 1.0);
+  assert.equal(far.repelStrength, 0);
+
+  const fogNear = computeSanctuaryRepelFactor(3.0, 6.0, 'fog_shadow');
+  const mutantNear = computeSanctuaryRepelFactor(3.0, 6.0, 'ancient_mutant');
+  assert.ok(fogNear.repelStrength > mutantNear.repelStrength);
+  assert.ok(fogNear.sightScale < mutantNear.sightScale);
+  assert.ok(fogNear.approachScale < mutantNear.approachScale);
+});
+
+test('Cycle 35: computeSanctuaryRepelFactor sanitizes undefined, NaN, and negative distances cleanly', () => {
+  const undef = computeSanctuaryRepelFactor(undefined, 6.0, 'snow_stalker');
+  assert.equal(undef.sightScale, 1.0);
+  assert.equal(undef.repelStrength, 0);
+
+  const nan = computeSanctuaryRepelFactor(Number.NaN, Number.NEGATIVE_INFINITY, 'forest_guardian');
+  assert.equal(nan.sightScale, 1.0);
+
+  const neg = computeSanctuaryRepelFactor(-4, 6.0, 'fog_shadow');
+  assert.ok(neg.sightScale >= 0.45 && neg.sightScale < 0.6);
+  assert.ok(neg.approachScale >= 0.55 && neg.approachScale < 0.65);
+});
+
+test('Cycle 35: stepCreatures reduces detection near lit fire sanctuaries and remains backward-compatible when omitted', () => {
+  const fogBase = createInitialCreatures().find((c) => c.archetype === 'fog_shadow')!;
+  const positioned = { ...fogBase, x: 0, z: 0, state: 'patrol' as const, alertLevel: 0 };
+
+  // At 12m with lantern off and crouching, fog_shadow outside fire vs right next to fire outer halo
+  const noFire = stepCreatures(
+    [positioned],
+    {
+      x: 11,
+      z: 0,
+      yaw: 0,
+      crouching: false,
+      sprinting: false,
+      lanternOn: false,
+      flashlightOn: false,
+      inSafeZone: false,
+      hasLineOfSight: () => true,
+    },
+    0.05
+  );
+  const nearFire = stepCreatures(
+    [positioned],
+    {
+      x: 11,
+      z: 0,
+      yaw: 0,
+      crouching: false,
+      sprinting: false,
+      lanternOn: false,
+      flashlightOn: false,
+      inSafeZone: false,
+      distanceToFire: 1.5,
+      warmthRadiusMeters: 6.5,
+      hasLineOfSight: () => true,
+    },
+    0.05
+  );
+
+  assert.ok(nearFire.creatures[0].alertLevel <= noFire.creatures[0].alertLevel);
+  assert.ok(Number.isFinite(nearFire.creatures[0].x) && Number.isFinite(nearFire.creatures[0].z));
 });

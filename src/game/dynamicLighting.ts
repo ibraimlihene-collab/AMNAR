@@ -500,3 +500,48 @@ export function evaluateFlashlightStress(
 
   return { tremorYaw, tremorPitch, intensityMult, beamOpacityMult };
 }
+
+export interface HearthWarmthGlow {
+  ambientWarmthBoost: number;
+  lanternFillBoost: number;
+  emberPulse: number;
+  warmTintBlend: number;
+}
+
+/**
+ * Pure, NaN-safe sanctuary firelight glow evaluator.
+ * Enhances warm ambient fill and organic ember flicker when Ayyur shelters near a lit hearth or trail brazier.
+ */
+export function computeHearthWarmthGlow(
+  inSafeZone: boolean,
+  distanceToFireRaw?: number,
+  warmthRadiusRaw?: number,
+  elapsedRaw = 0
+): HearthWarmthGlow {
+  if (!inSafeZone) {
+    return {
+      ambientWarmthBoost: 0,
+      lanternFillBoost: 0,
+      emberPulse: 1.0,
+      warmTintBlend: 0,
+    };
+  }
+
+  const radius =
+    Number.isFinite(warmthRadiusRaw) && (warmthRadiusRaw as number) > 0
+      ? Math.max(3.0, Math.min(12.0, warmthRadiusRaw as number))
+      : 5.8;
+  const dist = Number.isFinite(distanceToFireRaw)
+    ? Math.max(0, Math.min(20, distanceToFireRaw as number))
+    : radius * 0.5;
+  const elapsed = Number.isFinite(elapsedRaw) ? elapsedRaw : 0;
+
+  const proximity = Math.max(0.2, Math.min(1.0, 1 - dist / radius));
+  const rawPulse = 1.0 + Math.sin(elapsed * 5.2) * 0.045 + Math.cos(elapsed * 11.7) * 0.025;
+  const emberPulse = Number(Math.max(0.92, Math.min(1.08, rawPulse)).toFixed(3));
+  const ambientWarmthBoost = Number(Math.max(0, Math.min(0.45, proximity * 0.38 * emberPulse)).toFixed(3));
+  const lanternFillBoost = Number(Math.max(0, Math.min(1.4, proximity * 1.2 * emberPulse)).toFixed(3));
+  const warmTintBlend = Number(Math.max(0, Math.min(0.38, proximity * 0.34)).toFixed(3));
+
+  return { ambientWarmthBoost, lanternFillBoost, emberPulse, warmTintBlend };
+}

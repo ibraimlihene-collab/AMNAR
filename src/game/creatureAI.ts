@@ -12,6 +12,8 @@ export interface PlayerPerception {
   inSafeZone: boolean;
   weatherVisibility?: number; // 0.35..1.0 atmospheric visibility factor (default 1.0)
   windStrength?: number; // 0..2.0 wind intensity that acoustically masks footsteps (default 0.5)
+  distanceToFire?: number; // meters to nearest lit hearth or brazier (optional)
+  warmthRadiusMeters?: number; // active fire sanctuary radius (default 5.8)
   hasLineOfSight?: (creatureX: number, creatureZ: number, playerX: number, playerZ: number) => boolean;
 }
 
@@ -322,6 +324,53 @@ export function applyDefensivePulse(
  * Implements distinct movement/detection behaviors, visible attack telegraphs,
  * and a shared attack token pool so encounters stay tense yet fair.
  */
+export interface SanctuaryRepelProfile {
+  sightScale: number;
+  approachScale: number;
+  repelStrength: number;
+}
+
+/**
+ * Pure, NaN-safe fire sanctuary deterrent evaluator for Atlas creatures.
+ * Creatures approaching the outer halo of a lit hearth or brazier suffer reduced sight
+ * and cautious approach speed, with fog_shadow and snow_stalker most averse to fire.
+ */
+export function computeSanctuaryRepelFactor(
+  distanceToFireRaw: number | undefined,
+  warmthRadiusRaw: number | undefined,
+  archetype: CreatureArchetype
+): SanctuaryRepelProfile {
+  if (!Number.isFinite(distanceToFireRaw)) {
+    return { sightScale: 1.0, approachScale: 1.0, repelStrength: 0 };
+  }
+  const radius =
+    Number.isFinite(warmthRadiusRaw) && (warmthRadiusRaw as number) > 0
+      ? Math.max(3.0, Math.min(12.0, warmthRadiusRaw as number))
+      : 5.8;
+  const dist = Math.max(0, distanceToFireRaw as number);
+  const outerRadius = radius * 2.1;
+  if (dist >= outerRadius) {
+    return { sightScale: 1.0, approachScale: 1.0, repelStrength: 0 };
+  }
+
+  const aversion =
+    archetype === 'fog_shadow'
+      ? 1.0
+      : archetype === 'snow_stalker'
+        ? 0.85
+        : archetype === 'forest_guardian'
+          ? 0.72
+          : archetype === 'cave_dweller'
+            ? 0.65
+            : 0.42;
+  const proximity = Math.max(0, Math.min(1, 1 - dist / outerRadius));
+  const repelStrength = Number((proximity * aversion).toFixed(3));
+  const sightScale = Number(Math.max(0.45, 1 - repelStrength * 0.52).toFixed(3));
+  const approachScale = Number(Math.max(0.55, 1 - repelStrength * 0.42).toFixed(3));
+
+  return { sightScale, approachScale, repelStrength };
+}
+
 export function stepCreatures(
   creatures: CreatureState[],
   player: PlayerPerception,
@@ -376,7 +425,13 @@ export function stepCreatures(
         : 0.9;
     const weatherSightScale = computeCreatureWeatherSightScale(c.archetype, player.weatherVisibility);
     const windHearingScale = computeWindHearingScale(player.windStrength);
-    const effectiveSight = c.sightRange * stealthMult * lightSightBoost * weatherSightScale;
+    const sanctuaryRepel = computeSanctuaryRepelFactor(
+      player.distanceToFire,
+      player.warmthRadiusMeters,
+      c.archetype
+    );
+    const effectiveSight =
+      c.sightRange * stealthMult * lightSightBoost * weatherSightScale * sanctuaryRepel.sightScale;
     const effectiveHearing =
       c.hearingRange * (player.sprinting ? 1.45 : player.crouching ? 0.35 : 0.85) * windHearingScale;
 

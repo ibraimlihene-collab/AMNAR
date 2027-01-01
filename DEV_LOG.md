@@ -722,3 +722,20 @@
 - [ ] تطوير `dynamicLighting.ts` بدالة محصّنة (`computeHearthWarmthGlow`) تعزّز دفء الضوء المحيطي وهالة النار الدافئة عند دخول ملاذ الموقد المشتعل، وربطها بحلقة الإضاءة في `engine.ts`.
 - [ ] تحسين `creatureAI.ts` بدالة محصّنة (`computeSanctuaryRepelFactor`) تُبطئ تقدّم المخلوقات وتُضعف رصدها قرب المواقد المشتعلة لتعزيز الإحساس بالأمان التكتيكي حول النار.
 - [ ] إضافة 5 اختبارات وحدة حتمية جديدة في `src/game/logic.test.ts` (هدف **172/172 اختبار ناجح**).
+
+---
+
+## الدورة 35 — 2027-01-01 (00:22 UTC)
+
+### القفزة التطويرية الطموحة المُنفّذة (4 ملفات كود واختبارات + سجل التطوير)
+- **وهج دفء المواقد الديناميكي (`src/game/dynamicLighting.ts` + `src/game/engine.ts`):**
+  - تصدير دالة `computeHearthWarmthGlow(inSafeZone, distanceToFire, warmthRadius, elapsed)` المحصّنة ضد `NaN` لحساب دفء الإضاءة المحيطية وهالة الجمر النابضة (`emberPulse` ضمن `0.92–1.08`) وتعزيز إضاءة الفانوس الدافئة عند الاحتماء قرب الموقد أو مواقد الدرب المشتعلة، وربطها بحلقة الإضاءة في `engine.ts`.
+- **ردع المخلوقات حول هالة النار (`src/game/creatureAI.ts` + `src/game/engine.ts`):**
+  - تصدير دالة `computeSanctuaryRepelFactor(distanceToFire, warmthRadius, archetype)` المحصّنة ضد `NaN` لتقليص مدى رصد المخلوقات وتبطيء تقدّمها في المحيط الخارجي للمواقد المشتعلة (`2.1x` من نصف قطر الدفء)، مع نفور أشدّ لدى `fog_shadow` و`snow_stalker` مقارنةً بـ `ancient_mutant`، وربطها في `stepCreatures` و`engine.ts`.
+- **اختبارات الوحدة (`src/game/logic.test.ts`):**
+  - إضافة 5 اختبارات حتمية جديدة (إجمالي **172/172 اختباراً ناجحاً**) تغطي `computeHearthWarmthGlow`، و`computeSanctuaryRepelFactor`، وتنقية `NaN`/`Infinity`، والتكامل مع `stepCreatures`.
+
+### أولويات الدورة 36 (الساعة القادمة)
+- [ ] تطوير `postProcessing.ts` بدالة محصّنة (`computeThermalVignetteTint`) تمزج هالة دافئة ناعمة عند دخول ملاذ الموقد مقابل زرقة الصقيع في العراء البارد، وربطها في `engine.ts`.
+- [ ] إضافة ملخّص شبكة المواقد المشتعلة ونصف قطر الدفء الحالي في `JournalModal` (`src/components/Overlays.tsx`) ليرى اللاعب أثر إشعال مواقد الدرب على أمانه.
+- [ ] إضافة 5 اختبارات وحدة حتمية جديدة في `src/game/logic.test.ts` (هدف **177/177 اختبار ناجح**).

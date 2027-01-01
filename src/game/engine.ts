@@ -11,6 +11,7 @@ import {
   DynamicLightSample,
   evaluateDynamicLighting,
   evaluateLanternFlicker,
+  computeHearthWarmthGlow,
   evaluateFlashlightStress,
   evaluateLanternFogHalo,
   LIGHTING_MODE_TARGET_HOURS,
@@ -255,6 +256,8 @@ export class AmanarEngine {
   private disposed = false;
   private lastFrameTime = performance.now();
   private avgFrameMs = 16.6;
+  private lastNearestFireDist = Number.POSITIVE_INFINITY;
+  private lastSanctuaryRadius = 5.8;
   private hudEmitAccum = 0;
   private resizeObserver: ResizeObserver | null = null;
 
@@ -1865,14 +1868,21 @@ export class AmanarEngine {
     // Physical Ayyur oil-lantern flame flicker + wind sway + Defensive Pulse golden burst
     if (this.playerRig) {
       const lf = evaluateLanternFlicker(t, this.weather.windStrength, this.survival.dread);
+      const hearthGlow = computeHearthWarmthGlow(
+        this.survival.inSafeZone,
+        this.lastNearestFireDist,
+        this.lastSanctuaryRadius,
+        t
+      );
       const lanternBase = this.survival.lanternOn ? (5.4 + lightSample.lampGlowFactor * 2.2) : 0;
       const pulseBoost = pulseFlash * 11.5;
-      this.playerRig.lanternLight.intensity = lanternBase * lf.intensityMult + pulseBoost;
+      this.playerRig.lanternLight.intensity =
+        lanternBase * lf.intensityMult + pulseBoost + hearthGlow.lanternFillBoost;
       this.playerRig.lanternLight.position.set(-0.42 + lf.offsetX, 1.32 + lf.offsetY, 0.48);
       this.playerRig.lanternLight.color.setRGB(
         1.0,
-        THREE.MathUtils.clamp(0.64 + lf.warmShift * 0.05 + pulseFlash * 0.16, 0.52, 0.92),
-        THREE.MathUtils.clamp(0.24 + lf.warmShift * 0.04 + pulseFlash * 0.22, 0.16, 0.65)
+        THREE.MathUtils.clamp(0.64 + lf.warmShift * 0.05 + pulseFlash * 0.16 + hearthGlow.warmTintBlend * 0.12, 0.52, 0.94),
+        THREE.MathUtils.clamp(0.24 + lf.warmShift * 0.04 + pulseFlash * 0.22 - hearthGlow.warmTintBlend * 0.06, 0.14, 0.65)
       );
       const fogHalo = evaluateLanternFogHalo(
         computeWeatherVisibilityFactor(this.weather, biome),
@@ -2471,6 +2481,8 @@ export class AmanarEngine {
       const hd = Math.hypot(this.playerX - safeHearth.x, this.playerZ - safeHearth.z);
       if (hd < nearestFireDist) nearestFireDist = hd;
     }
+    this.lastNearestFireDist = nearestFireDist;
+    this.lastSanctuaryRadius = brazierRadius;
     const nearLitBrazier = nearestFireDist <= brazierRadius;
     const inSafeZone = safeHearth !== null || nearLitBrazier;
     const preThreat = this.computeNearbyThreat().level;
@@ -2539,6 +2551,8 @@ export class AmanarEngine {
         inSafeZone,
         weatherVisibility,
         windStrength: this.weather.windStrength,
+        distanceToFire: Number.isFinite(nearestFireDist) ? nearestFireDist : undefined,
+        warmthRadiusMeters: brazierRadius,
         hasLineOfSight: (cx, cz, px, pz) =>
           hasLineOfSight2D(cx, cz, px, pz, this.world.collidersBox),
       },
