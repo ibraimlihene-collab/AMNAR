@@ -2473,6 +2473,7 @@ export class AmanarEngine {
           wetness: this.weather.wetness,
           snowIntensity: this.weather.snowIntensity,
           windStrength: this.weather.windStrength,
+          nightFactor: Math.max(0, Math.min(1, this.latestLightSample.lampGlowFactor * 1.15 - 0.15)),
         },
         isSprinting
       );

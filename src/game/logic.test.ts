@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
 import { computeAyyurAnimationWeights, computeAyyurSlopeLeanAngle, computeAyyurVitalPosture, disposeObject3DResources } from './ayyurCharacter';
-import { computeFootstepKineticProfile, computeFootstepVfxWeatherProfile, FootstepVfxSystem } from './footstepVfx';
+import { computeFootstepDustTint, computeFootstepKineticProfile, computeFootstepVfxWeatherProfile, FootstepVfxSystem } from './footstepVfx';
 import { computeThermalVignetteTint, sanitizeBloomStrength, sanitizePostDynamicParams } from './postProcessing';
 import { computeBrazierFlameDynamics, computeLandmarkBeaconGlow, computeShrineResonancePulse, computeWindBannerFlutter } from './worldLandmarks';
 import {
@@ -87,6 +87,7 @@ import {
   TIFINAGH_SOLUTION,
   computeClueBeaconShimmer,
   WORLD_CLUES,
+  computePuzzleProgressPercent,
 } from './puzzleLogic';
 import {
   computeWeatherVisibilityFactor,
@@ -3475,4 +3476,72 @@ test('Cycle 42: computeMoonbeamMistGlint sanitizes NaN and Infinity inputs safel
   const nanExtras = computeMoonbeamMistGlint(23.0, Number.POSITIVE_INFINITY, Number.NaN, Number.NaN);
   assert.equal(nanExtras.active, true);
   assert.ok(Number.isFinite(nanExtras.mistOpacityBoost) && nanExtras.mistOpacityBoost <= 0.14);
+});
+
+// --- Cycle 43: Atmospheric footstep dust tint & puzzle progress overview ---
+test('Cycle 43: computeFootstepDustTint darkens wet dirt and dims particles at night', () => {
+  const dryDay = computeFootstepDustTint('dirt', 0, 0);
+  const wetDay = computeFootstepDustTint('dirt', 1, 0);
+  const dryNight = computeFootstepDustTint('dirt', 0, 1);
+
+  assert.equal(dryDay.colorHex, 0xc2ab88);
+  assert.ok((wetDay.colorHex >> 16) < (dryDay.colorHex >> 16));
+  assert.ok((dryNight.colorHex >> 16) < (dryDay.colorHex >> 16));
+  assert.ok(dryNight.opacityScale < dryDay.opacityScale);
+});
+
+test('Cycle 43: computeFootstepDustTint preserves snow/water contrast and sanitizes NaN/Infinity', () => {
+  const snow = computeFootstepDustTint('snow', 0, 0);
+  const water = computeFootstepDustTint('water', 0, 0);
+  assert.equal(snow.colorHex, 0xe8f2fc);
+  assert.equal(water.colorHex, 0x9ce3ea);
+
+  const nanRes = computeFootstepDustTint('dirt', Number.NaN, Number.POSITIVE_INFINITY);
+  assert.equal(nanRes.colorHex, 0xc2ab88);
+  assert.equal(nanRes.opacityScale, 1.0);
+});
+
+test('Cycle 43: computePuzzleProgressPercent reports 0% at start and updates status as seals are solved', () => {
+  const initial = createInitialPuzzleProgress();
+  const startOverview = computePuzzleProgressPercent(initial);
+  assert.equal(startOverview.solvedCount, 0);
+  assert.equal(startOverview.percent, 0);
+  assert.equal(startOverview.caveGateOpen, false);
+  assert.equal(startOverview.statusLabel, 'بداية البحث عن ألغاز الأطلس');
+
+  const partial = {
+    ...initial,
+    solved: { ...initial.solved, village_hidden_door: true, forest_chimes: true },
+  };
+  const midOverview = computePuzzleProgressPercent(partial);
+  assert.equal(midOverview.solvedCount, 2);
+  assert.ok(midOverview.percent > 0 && midOverview.percent < 100);
+  assert.equal(midOverview.statusLabel, 'ابحث عن الأختام لفتح بوابة الكهف');
+});
+
+test('Cycle 43: computePuzzleProgressPercent reflects caveGateOpen readiness before final seal', () => {
+  const initial = createInitialPuzzleProgress();
+  const gateOpen = {
+    ...initial,
+    caveGateOpen: true,
+    solved: { ...initial.solved, village_hidden_door: true },
+  };
+  const overview = computePuzzleProgressPercent(gateOpen);
+  assert.equal(overview.caveGateOpen, true);
+  assert.equal(overview.statusLabel, 'بوابة الكهف مفتوحة · نحو ختم أمانار');
+});
+
+test('Cycle 43: computePuzzleProgressPercent reaches 100% when all puzzles are solved', () => {
+  const initial = createInitialPuzzleProgress();
+  const allSolved = {
+    ...initial,
+    caveGateOpen: true,
+    solved: Object.fromEntries(
+      Object.keys(initial.solved).map((k) => [k, true])
+    ) as typeof initial.solved,
+  };
+  const done = computePuzzleProgressPercent(allSolved);
+  assert.equal(done.percent, 100);
+  assert.equal(done.solvedCount, done.totalCount);
+  assert.equal(done.statusLabel, 'اكتملت جميع الأختام والألغاز');
 });

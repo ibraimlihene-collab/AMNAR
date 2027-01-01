@@ -479,3 +479,34 @@ export function computeClueBeaconShimmer(
 
   return { scalePulse, floatOffsetY, visibilityBoost };
 }
+
+export interface PuzzleProgressOverview {
+  solvedCount: number;
+  totalCount: number;
+  percent: number;
+  caveGateOpen: boolean;
+  statusLabel: string;
+}
+
+/**
+ * Pure, NaN-safe puzzle progression summary across all Atlas seals & locks
+ * with Arabic status messaging for the Journal UI.
+ */
+export function computePuzzleProgressPercent(puzzles: PuzzleProgress): PuzzleProgressOverview {
+  const entries = Object.values(puzzles.solved);
+  const totalCount = Math.max(1, entries.length);
+  const solvedCount = entries.filter(Boolean).length;
+  const percent = Math.max(0, Math.min(100, Math.round((solvedCount / totalCount) * 100)));
+  const caveGateOpen = Boolean(puzzles.caveGateOpen);
+
+  let statusLabel = 'بداية البحث عن ألغاز الأطلس';
+  if (percent >= 100) {
+    statusLabel = 'اكتملت جميع الأختام والألغاز';
+  } else if (caveGateOpen) {
+    statusLabel = 'بوابة الكهف مفتوحة · نحو ختم أمانار';
+  } else if (solvedCount > 0) {
+    statusLabel = 'ابحث عن الأختام لفتح بوابة الكهف';
+  }
+
+  return { solvedCount, totalCount, percent, caveGateOpen, statusLabel };
+}

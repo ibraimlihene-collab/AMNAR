@@ -6,6 +6,7 @@ import {
   MIRROR_SOLUTION,
   SLUICE_SOLUTION,
   TIFINAGH_GLYPHS,
+  computePuzzleProgressPercent,
   getPuzzleClueHint,
   WORLD_CLUES,
 } from '../game/puzzleLogic';
@@ -555,6 +556,7 @@ export const JournalModal: React.FC<{
   const nearestPuzzle = findNearestUnsolvedPuzzle(hud.playerX, hud.playerZ, puzzles);
   const nextMilestone = computeNextExpeditionMilestone(hud.playerX, hud.playerZ, story, puzzles);
   const puzzleSummary = summarizePuzzleProgress(puzzles);
+  const puzzleOverview = computePuzzleProgressPercent(puzzles);
   const sanctuaryNetwork = computeSanctuaryRecoveryBonus(true, hud.braziersLit, 0);
   const expeditionCompletion = computeExpeditionCompletion({
     sealsSolved: hud.sealsSolved,
@@ -884,10 +886,12 @@ export const JournalModal: React.FC<{
             </div>
 
             <div className="p-3 bg-[#151a22] border border-[#c9954c]/30">
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="text-xs font-bold text-[#d6a051]">تقدّم ألغاز الأطلس</h3>
-                <span className="font-mono-num text-xs text-[#f3eadc]">
-                  {puzzleSummary.solvedCount}/{puzzleSummary.totalCount}
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <h3 className="text-xs font-bold text-[#d6a051]">
+                  تقدّم ألغاز الأطلس · <span className="font-normal text-[#c5baaa]">{puzzleOverview.statusLabel}</span>
+                </h3>
+                <span className="font-mono-num text-xs text-[#f3eadc]" dir="ltr">
+                  {puzzleSummary.solvedCount}/{puzzleSummary.totalCount} ({puzzleOverview.percent}%)
                 </span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5">

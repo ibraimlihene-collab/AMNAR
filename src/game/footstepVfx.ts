@@ -214,6 +214,52 @@ function createDustPuffTexture(): THREE.Texture {
  * - Spawns terrain-aligned mountain-boot footprints on snow, dirt, and damp earth
  * - Emits subtle surface-matched dust puffs, snow powder kicks, and water splashes under each heel strike
  */
+export interface FootstepDustTint {
+  colorHex: number;
+  opacityScale: number;
+}
+
+/**
+ * Pure, NaN-safe atmospheric color & opacity tint evaluator for footstep dust, snow powder, and splashes.
+ * Darkens earthy dust into rain-soaked mud when wet and cools snow/water highlights at night.
+ */
+export function computeFootstepDustTint(
+  surface: FootstepSurface,
+  wetnessRaw = 0,
+  nightFactorRaw = 0
+): FootstepDustTint {
+  const wet = Number.isFinite(wetnessRaw) ? Math.max(0, Math.min(1, wetnessRaw)) : 0;
+  const night = Number.isFinite(nightFactorRaw) ? Math.max(0, Math.min(1, nightFactorRaw)) : 0;
+
+  let r = 0xc2;
+  let g = 0xab;
+  let b = 0x88;
+  if (surface === 'snow') {
+    r = 0xe8; g = 0xf2; b = 0xfc;
+  } else if (surface === 'water') {
+    r = 0x9c; g = 0xe3; b = 0xea;
+  } else if (surface === 'cave') {
+    r = 0x70; g = 0x78; b = 0x84;
+  } else if (surface === 'wood') {
+    r = 0xa3; g = 0x8b; b = 0x6d;
+  }
+
+  // Wet rain darkens earthy surfaces; nocturnal moonlight shifts dust slightly cooler/dimmer
+  const wetDarken = surface === 'dirt' || surface === 'stone' || surface === 'wood' ? 1 - wet * 0.28 : 1;
+  const nightDim = 1 - night * 0.22;
+  const nightBlueLift = surface === 'snow' || surface === 'water' ? 1 + night * 0.06 : 1;
+
+  const fr = Math.max(0, Math.min(255, Math.round(r * wetDarken * nightDim)));
+  const fg = Math.max(0, Math.min(255, Math.round(g * wetDarken * nightDim)));
+  const fb = Math.max(0, Math.min(255, Math.round(b * wetDarken * nightDim * nightBlueLift)));
+  const colorHex = (fr << 16) | (fg << 8) | fb;
+
+  const opacityScale = Number(
+    Math.max(0.72, Math.min(1.12, 1.0 + wet * 0.1 - night * 0.14)).toFixed(3)
+  );
+  return { colorHex, opacityScale };
+}
+
 export class FootstepVfxSystem {
   public readonly group = new THREE.Group();
   private readonly printGeo: THREE.PlaneGeometry;
@@ -292,7 +338,7 @@ export class FootstepVfxSystem {
     footSide: -1 | 1,
     rawIntensity = 1.0,
     normal?: { nx: number; ny: number; nz: number },
-    weather?: { wetness?: number; snowIntensity?: number; windStrength?: number },
+    weather?: { wetness?: number; snowIntensity?: number; windStrength?: number; nightFactor?: number },
     isSprinting = false
   ) {
     if (
@@ -359,16 +405,8 @@ export class FootstepVfxSystem {
       isSprinting
     );
     const puffCount = Math.min(6, kineticProfile.densityCount + weatherProfile.extraPuffs);
-    const puffColor =
-      surface === 'snow'
-        ? 0xe8f2fc
-        : surface === 'water'
-          ? 0x9ce3ea
-          : surface === 'cave'
-            ? 0x707884
-            : surface === 'wood'
-              ? 0xa38b6d
-              : 0xc2ab88;
+    const dustTint = computeFootstepDustTint(surface, weather?.wetness, weather?.nightFactor);
+    const puffColor = dustTint.colorHex;
 
     if (this.puffs.length === 0) return;
     for (let i = 0; i < puffCount; i++) {
