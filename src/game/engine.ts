@@ -40,7 +40,7 @@ import {
   WeatherState,
 } from './graphicsConfig';
 import { createWorldMaterials, WorldMaterialLibrary } from './materials';
-import { createPostProcessingPipeline, PostProcessingPipeline } from './postProcessing';
+import { computeThermalVignetteTint, createPostProcessingPipeline, PostProcessingPipeline } from './postProcessing';
 import { computeBrazierFlameDynamics, computeLandmarkBeaconGlow, computeWindBannerFlutter } from './worldLandmarks';
 import {
   checkChimesSolved,
@@ -2107,8 +2107,19 @@ export class AmanarEngine {
             )
           : null;
       const combinedThreat = Math.min(1, Math.max(threatLevel, exhaustion ? exhaustion.vignetteBoost : 0));
-      const warmthBoost = this.survival.inSafeZone || this.survival.lanternOn ? 0.14 : 0.04;
-      this.postProcessing.updateDynamic(motionBlur, combinedThreat, warmthBoost);
+      const hearthGlowPost = computeHearthWarmthGlow(
+        this.survival.inSafeZone,
+        this.lastNearestFireDist,
+        this.lastSanctuaryRadius,
+        t
+      );
+      const thermalTint = computeThermalVignetteTint(
+        this.survival.temperature,
+        this.survival.inSafeZone,
+        this.survival.lanternOn,
+        hearthGlowPost.warmTintBlend
+      );
+      this.postProcessing.updateDynamic(motionBlur, combinedThreat, thermalTint.warmthBoost);
     }
 
     // Pulse shockwave ring expansion

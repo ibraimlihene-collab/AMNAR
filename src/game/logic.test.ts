@@ -5,7 +5,7 @@ import path from 'node:path';
 import * as THREE from 'three';
 import { computeAyyurAnimationWeights, computeAyyurVitalPosture, disposeObject3DResources } from './ayyurCharacter';
 import { computeFootstepKineticProfile, computeFootstepVfxWeatherProfile, FootstepVfxSystem } from './footstepVfx';
-import { sanitizeBloomStrength, sanitizePostDynamicParams } from './postProcessing';
+import { computeThermalVignetteTint, sanitizeBloomStrength, sanitizePostDynamicParams } from './postProcessing';
 import { computeBrazierFlameDynamics, computeLandmarkBeaconGlow, computeWindBannerFlutter } from './worldLandmarks';
 import {
   clampCameraAgainstWallBoxes,
@@ -3038,4 +3038,50 @@ test('Cycle 35: stepCreatures reduces detection near lit fire sanctuaries and re
 
   assert.ok(nearFire.creatures[0].alertLevel <= noFire.creatures[0].alertLevel);
   assert.ok(Number.isFinite(nearFire.creatures[0].x) && Number.isFinite(nearFire.creatures[0].z));
+});
+
+// --- Cycle 36: Thermal post-processing vignette tint & sanctuary network telemetry ---
+test('Cycle 36: computeThermalVignetteTint emits warm hearth glow with zero frost inside safe zones', () => {
+  const hearth = computeThermalVignetteTint(36.2, true, true, 0.34);
+  assert.equal(hearth.frostEdgeTint, 0);
+  assert.ok(hearth.hearthGlowTint > 0.2 && hearth.hearthGlowTint <= 0.28);
+  assert.ok(hearth.warmthBoost > 0.35 && hearth.warmthBoost <= 0.55);
+});
+
+test('Cycle 36: computeThermalVignetteTint cools warmthBoost and raises frostEdgeTint below 34°C outdoors', () => {
+  const mild = computeThermalVignetteTint(36.5, false, false, 0);
+  const freezing = computeThermalVignetteTint(29.0, false, false, 0);
+
+  assert.equal(mild.frostEdgeTint, 0);
+  assert.ok(freezing.frostEdgeTint >= 0.3 && freezing.frostEdgeTint <= 0.35);
+  assert.ok(freezing.warmthBoost < mild.warmthBoost);
+  assert.ok(freezing.warmthBoost >= -0.35);
+  assert.equal(freezing.hearthGlowTint, 0);
+});
+
+test('Cycle 36: computeThermalVignetteTint keeps lantern warmer than darkness outdoors', () => {
+  const lit = computeThermalVignetteTint(33.0, false, true, 0);
+  const dark = computeThermalVignetteTint(33.0, false, false, 0);
+  assert.ok(lit.warmthBoost > dark.warmthBoost);
+});
+
+test('Cycle 36: computeThermalVignetteTint sanitizes NaN, Infinity, and out-of-range temperatures safely', () => {
+  const bad = computeThermalVignetteTint(Number.NaN, false, false, Number.POSITIVE_INFINITY);
+  assert.ok(Number.isFinite(bad.warmthBoost) && bad.warmthBoost >= -0.35 && bad.warmthBoost <= 0.55);
+  assert.equal(bad.frostEdgeTint, 0);
+  assert.equal(bad.hearthGlowTint, 0);
+
+  const extreme = computeThermalVignetteTint(-999, true, true, 999);
+  assert.ok(extreme.warmthBoost <= 0.55 && extreme.hearthGlowTint <= 0.28);
+});
+
+test('Cycle 36: sanitizePostDynamicParams accepts thermalTint warmthBoost across frost and hearth extremes', () => {
+  const frostTint = computeThermalVignetteTint(28.5, false, false, 0);
+  const hearthTint = computeThermalVignetteTint(37.0, true, true, 0.38);
+
+  const frostParams = sanitizePostDynamicParams(0.2, 0.4, frostTint.warmthBoost, true);
+  const hearthParams = sanitizePostDynamicParams(0.0, 0.0, hearthTint.warmthBoost, true);
+
+  assert.ok(frostParams.warmthBoost < 0 && frostParams.warmthBoost >= -0.5);
+  assert.ok(hearthParams.warmthBoost > 0.3 && hearthParams.warmthBoost <= 1.0);
 });

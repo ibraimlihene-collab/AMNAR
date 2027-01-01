@@ -19,6 +19,7 @@ import {
   SECRET_SHRINES,
   TRAIL_BRAZIERS,
 } from '../game/questSystem';
+import { computeSanctuaryRecoveryBonus } from '../game/survivalLogic';
 import { BIOME_CATALOG, SAFE_HEARTHS } from '../game/terrainMath';
 import {
   DialogueNode,
@@ -552,6 +553,7 @@ export const JournalModal: React.FC<{
   const quests = evaluateQuests(story, puzzles);
   const nearestPuzzle = findNearestUnsolvedPuzzle(hud.playerX, hud.playerZ, puzzles);
   const puzzleSummary = summarizePuzzleProgress(puzzles);
+  const sanctuaryNetwork = computeSanctuaryRecoveryBonus(true, hud.braziersLit, 0);
   const expeditionCompletion = computeExpeditionCompletion({
     sealsSolved: hud.sealsSolved,
     sealsTotal: hud.sealsTotal,
@@ -910,6 +912,25 @@ export const JournalModal: React.FC<{
                     </span>
                   );
                 })}
+              </div>
+              <div className="mt-2.5 pt-2 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#c7bda9]">
+                <span>
+                  شبكة مواقد الدرب:{' '}
+                  <strong className="font-mono-num text-[#f3cb82]">
+                    {hud.braziersLit}/{hud.braziersTotal}
+                  </strong>
+                </span>
+                <span>
+                  نصف قطر الملاذ الدافئ:{' '}
+                  <strong className="font-mono-num text-[#f3eadc]">
+                    {sanctuaryNetwork.warmthRadiusMeters.toFixed(1)}م
+                  </strong>
+                  {' · '}
+                  استعادة التحمّل{' '}
+                  <strong className="font-mono-num text-[#9bd8b3]" dir="ltr">
+                    +{Math.round((sanctuaryNetwork.staminaRecoveryMult - 1) * 100)}%
+                  </strong>
+                </span>
               </div>
             </div>
             {(

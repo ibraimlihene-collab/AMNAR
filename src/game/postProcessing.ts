@@ -120,6 +120,46 @@ const AmanarCinematicShader = {
   `,
 };
 
+export interface ThermalVignetteTint {
+  warmthBoost: number;
+  frostEdgeTint: number;
+  hearthGlowTint: number;
+}
+
+/**
+ * Pure, NaN-safe thermal post-processing color grade helper.
+ * Blends warm amber hearth glow inside fire sanctuaries against crisp frost cooling
+ * when body temperature drops below 34°C outdoors.
+ */
+export function computeThermalVignetteTint(
+  temperatureRaw: number,
+  inSafeZone: boolean,
+  lanternOn: boolean,
+  hearthWarmthBlendRaw = 0
+): ThermalVignetteTint {
+  const temp = Number.isFinite(temperatureRaw)
+    ? Math.max(24, Math.min(40, temperatureRaw))
+    : 36.5;
+  const hearthWarmth = Number.isFinite(hearthWarmthBlendRaw)
+    ? Math.max(0, Math.min(1, hearthWarmthBlendRaw))
+    : 0;
+
+  if (inSafeZone) {
+    const hearthGlowTint = Number(Math.min(0.28, 0.08 + hearthWarmth * 0.45).toFixed(3));
+    const warmthBoost = Number(
+      Math.min(0.55, 0.14 + hearthWarmth * 0.72 + (lanternOn ? 0.06 : 0)).toFixed(3)
+    );
+    return { warmthBoost, frostEdgeTint: 0, hearthGlowTint };
+  }
+
+  const coldFactor = temp < 34.0 ? Math.max(0, Math.min(1, (34.0 - temp) / 5.0)) : 0;
+  const frostEdgeTint = Number((coldFactor * 0.35).toFixed(3));
+  const baseWarmth = lanternOn ? 0.12 : 0.04;
+  const warmthBoost = Number(Math.max(-0.35, baseWarmth - coldFactor * 0.38).toFixed(3));
+
+  return { warmthBoost, frostEdgeTint, hearthGlowTint: 0 };
+}
+
 export interface SanitizedPostDynamicParams {
   motionBlur: number;
   threatPulse: number;
