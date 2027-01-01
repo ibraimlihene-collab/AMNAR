@@ -159,6 +159,38 @@ export function computeCinematicCameraDrift(
   };
 }
 
+export interface CinematicLetterboxProfile {
+  letterboxAlpha: number;
+  fovZoomDelta: number;
+}
+
+/**
+ * Pure, NaN-safe ease-in/ease-out cinematic framing curve.
+ * Smoothly ramps letterbox opacity (0..1) and telephoto FOV tightening (0..-6.5 deg)
+ * at the start and end of landmark/seal discovery cinematics.
+ */
+export function computeCinematicLetterboxProgress(
+  elapsedRaw: number,
+  durationRaw: number,
+  fadeWindowRaw = 0.65
+): CinematicLetterboxProfile {
+  if (!Number.isFinite(elapsedRaw) || !Number.isFinite(durationRaw) || durationRaw <= 0) {
+    return { letterboxAlpha: 0, fovZoomDelta: 0 };
+  }
+  const elapsed = Math.max(0, Math.min(durationRaw, elapsedRaw));
+  const safeFade =
+    Number.isFinite(fadeWindowRaw) && fadeWindowRaw > 0
+      ? Math.min(fadeWindowRaw, durationRaw * 0.45)
+      : Math.min(0.65, durationRaw * 0.45);
+  const edgeDist = Math.min(elapsed, durationRaw - elapsed);
+  const t = safeFade > 0.0001 ? Math.max(0, Math.min(1, edgeDist / safeFade)) : 1;
+  const alpha = t * t * (3 - 2 * t);
+  return {
+    letterboxAlpha: Number(alpha.toFixed(3)),
+    fovZoomDelta: Number((-6.5 * alpha).toFixed(3)),
+  };
+}
+
 export class CinematicDirector {
   private active: ActiveCinematicState | null = null;
   private onComplete: (() => void) | null = null;
@@ -211,6 +243,8 @@ export class CinematicDirector {
     camPos: [number, number, number];
     lookAt: [number, number, number];
     caption: CinematicCaption;
+    letterboxAlpha: number;
+    fovZoomDelta: number;
     finished: boolean;
   } | null {
     if (!this.active) return null;
@@ -234,6 +268,8 @@ export class CinematicDirector {
         camPos: last.camPos,
         lookAt: last.lookAt,
         caption: finishedCaption,
+        letterboxAlpha: 0,
+        fovZoomDelta: 0,
         finished: true,
       };
     }
@@ -271,6 +307,10 @@ export class CinematicDirector {
       curr.lookAt[2] + (next.lookAt[2] - curr.lookAt[2]) * blend,
     ];
 
+    const framing = computeCinematicLetterboxProgress(
+      this.active.elapsed,
+      this.active.totalDuration
+    );
     return {
       camPos,
       lookAt,
@@ -281,6 +321,8 @@ export class CinematicDirector {
         text: curr.text,
         progress: Math.min(1, this.active.elapsed / this.active.totalDuration),
       },
+      letterboxAlpha: framing.letterboxAlpha,
+      fovZoomDelta: framing.fovZoomDelta,
       finished: false,
     };
   }

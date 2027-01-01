@@ -68,6 +68,7 @@ import {
   stepCreatures,
   computeCreatureWeatherSightScale,
   computeWindHearingScale,
+  computePackAlertSpread,
 } from './creatureAI';
 import {
   checkChimesSolved,
@@ -111,7 +112,7 @@ import {
   TRAIL_BRAZIERS,
   WORLD_CLIMB_LEDGES,
 } from './questSystem';
-import { CinematicDirector, computeCinematicCameraDrift } from './cinematicDirector';
+import { CinematicDirector, computeCinematicCameraDrift, computeCinematicLetterboxProgress } from './cinematicDirector';
 import { AmanarSoundEngine, computeFootstepWeatherModulation, computeSubterraneanAcousticProfile, computeThreatHeartbeatProfile, computeWindAltitudePitch, sanitizeAmbienceInputs } from './soundEngine';
 
 test('terrain heightfield is continuous and classifies all 7 biomes accurately', () => {
@@ -3362,4 +3363,64 @@ test('Cycle 40: computeThreatHeartbeatProfile keeps intervalSec mathematically a
   assert.equal(mid.active, true);
   const expectedInterval = Number((60 / mid.bpm).toFixed(3));
   assert.equal(mid.intervalSec, expectedInterval);
+});
+
+// --- Cycle 41: Cinematic letterbox framing curve & acoustic pack alert propagation ---
+test('Cycle 41: computeCinematicLetterboxProgress eases smoothly in, holds full framing mid-scene, and eases out', () => {
+  const start = computeCinematicLetterboxProgress(0, 6.0, 0.65);
+  const rampIn = computeCinematicLetterboxProgress(0.325, 6.0, 0.65);
+  const mid = computeCinematicLetterboxProgress(3.0, 6.0, 0.65);
+  const end = computeCinematicLetterboxProgress(6.0, 6.0, 0.65);
+
+  assert.equal(start.letterboxAlpha, 0);
+  assert.equal(start.fovZoomDelta, 0);
+  assert.ok(rampIn.letterboxAlpha > 0.4 && rampIn.letterboxAlpha < 0.6);
+  assert.equal(mid.letterboxAlpha, 1);
+  assert.equal(mid.fovZoomDelta, -6.5);
+  assert.equal(end.letterboxAlpha, 0);
+});
+
+test('Cycle 41: computeCinematicLetterboxProgress sanitizes NaN, Infinity, and zero/negative durations', () => {
+  const nanRes = computeCinematicLetterboxProgress(Number.NaN, 5, 0.65);
+  assert.equal(nanRes.letterboxAlpha, 0);
+  assert.equal(nanRes.fovZoomDelta, 0);
+
+  const zeroDur = computeCinematicLetterboxProgress(1, 0, 0.65);
+  assert.equal(zeroDur.letterboxAlpha, 0);
+  assert.equal(zeroDur.fovZoomDelta, 0);
+});
+
+test('Cycle 41: computePackAlertSpread attenuates alert boost with distance and stops outside maxRadius', () => {
+  const close = computePackAlertSpread(5, 26, 1.0);
+  const far = computePackAlertSpread(22, 26, 1.0);
+  const outside = computePackAlertSpread(30, 26, 1.0);
+
+  assert.equal(close.shouldInvestigate, true);
+  assert.equal(far.shouldInvestigate, true);
+  assert.ok(close.alertBoost > far.alertBoost);
+  assert.ok(close.investigateRadiusScale > far.investigateRadiusScale);
+  assert.equal(outside.shouldInvestigate, false);
+  assert.equal(outside.alertBoost, 0);
+});
+
+test('Cycle 41: computePackAlertSpread sanitizes NaN, Infinity, negative distances, and zero intensity', () => {
+  const nanRes = computePackAlertSpread(Number.NaN, 26, 1.0);
+  assert.equal(nanRes.shouldInvestigate, false);
+  assert.equal(nanRes.alertBoost, 0);
+
+  const negRes = computePackAlertSpread(-4, 26, 1.0);
+  assert.equal(negRes.shouldInvestigate, false);
+
+  const silentRes = computePackAlertSpread(5, 26, 0);
+  assert.equal(silentRes.shouldInvestigate, false);
+  assert.equal(silentRes.alertBoost, 0);
+});
+
+test('Cycle 41: applyDefensivePulse uses distance-attenuated pack alert spread on outer echo ring', () => {
+  const base = createInitialCreatures()[0];
+  const nearEcho = { ...base, id: 'near_echo', x: 16, z: 0, state: 'patrol' as const, alertLevel: 0 };
+  const farEcho = { ...base, id: 'far_echo', x: 25, z: 0, state: 'patrol' as const, alertLevel: 0 };
+  const res = applyDefensivePulse([nearEcho, farEcho], 0, 0, 12.5, 26);
+  assert.equal(res.alertedCount, 2);
+  assert.ok(res.creatures[0].alertLevel > res.creatures[1].alertLevel);
 });

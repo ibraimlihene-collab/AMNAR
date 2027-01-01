@@ -1625,6 +1625,8 @@ export class AmanarEngine {
           this.activeCinematicCaption = cine.finished ? null : cine.caption;
           this.camera.position.set(cine.camPos[0], cine.camPos[1], cine.camPos[2]);
           this.camera.lookAt(cine.lookAt[0], cine.lookAt[1], cine.lookAt[2]);
+          this.camera.fov = THREE.MathUtils.damp(this.camera.fov, 58 + cine.fovZoomDelta, 6, dt);
+          this.camera.updateProjectionMatrix();
           if (this.activeCinematicCaption?.text !== prevText || cine.finished) {
             this.emitHud();
           }

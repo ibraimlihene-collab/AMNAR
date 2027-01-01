@@ -263,6 +263,42 @@ function moveToward(
  * Trigger the Defensive Pulse Device around (px, pz), stunning creatures within radius
  * and interrupting active telegraphs or chases.
  */
+export interface PackAlertSpread {
+  alertBoost: number;
+  investigateRadiusScale: number;
+  shouldInvestigate: boolean;
+}
+
+/**
+ * Pure, NaN-safe acoustic pack alert propagation evaluator.
+ * Scales alert boost and investigation urgency smoothly with distance from a defensive pulse
+ * or combat clash so nearby packmates react realistically without unfair map-wide aggro.
+ */
+export function computePackAlertSpread(
+  distanceRaw: number,
+  maxRadiusRaw = 26,
+  sourceIntensityRaw = 1.0
+): PackAlertSpread {
+  if (!Number.isFinite(distanceRaw) || distanceRaw < 0) {
+    return { alertBoost: 0, investigateRadiusScale: 1.0, shouldInvestigate: false };
+  }
+  const maxRadius = Number.isFinite(maxRadiusRaw) && maxRadiusRaw > 0 ? maxRadiusRaw : 26;
+  const intensity = Number.isFinite(sourceIntensityRaw)
+    ? Math.max(0, Math.min(1.5, sourceIntensityRaw))
+    : 1.0;
+  if (distanceRaw > maxRadius || intensity <= 0.05) {
+    return { alertBoost: 0, investigateRadiusScale: 1.0, shouldInvestigate: false };
+  }
+  const falloff = Math.max(0, Math.min(1, 1 - distanceRaw / maxRadius));
+  const alertBoost = Number(Math.min(0.85, (0.50 + falloff * 0.35) * intensity).toFixed(3));
+  const investigateRadiusScale = Number((1.0 + falloff * 0.35 * intensity).toFixed(3));
+  return {
+    alertBoost,
+    investigateRadiusScale,
+    shouldInvestigate: alertBoost >= 0.25,
+  };
+}
+
 export function applyDefensivePulse(
   creatures: CreatureState[],
   px: number,
@@ -300,8 +336,9 @@ export function applyDefensivePulse(
       };
     }
     // Outer acoustic echo ring: nearby un-stunned stalkers hear the shockwave and investigate its origin
+    const packSpread = computePackAlertSpread(dist, safeEchoRadius, 1.0);
     if (
-      dist <= safeEchoRadius &&
+      packSpread.shouldInvestigate &&
       (c.state === 'idle' || c.state === 'patrol' || c.state === 'search')
     ) {
       alertedCount++;
@@ -309,7 +346,7 @@ export function applyDefensivePulse(
         ...c,
         state: 'investigate' as const,
         stateTimer: 0,
-        alertLevel: Math.max(c.alertLevel, 0.52),
+        alertLevel: Math.max(c.alertLevel, packSpread.alertBoost),
         investigateX: safePx,
         investigateZ: safePz,
       };
