@@ -849,3 +849,49 @@ export function computeAuroraNightIntensity(
   const shimmer = 0.82 + 0.18 * Math.sin(elapsed * 0.95);
   return Number(Math.min(1.0, nightWeight * clarity * 0.56 * brazierBonus * shimmer).toFixed(3));
 }
+
+
+export interface InscriptionGlow {
+  emissiveIntensity: number;
+  pulseScale: number;
+  active: boolean;
+}
+
+/**
+ * Pure, NaN-safe evaluator for glowing carved Tifinagh inscriptions on obelisks and ancient ruins.
+ * Awakens softly when Ayyur approaches with the lantern or Amazigh amulet, intensifying at night.
+ */
+export function computeInscriptionGlow(
+  distanceToPlayerRaw: number,
+  lanternOn: boolean,
+  amuletEquipped: boolean,
+  nightFactorRaw = 0.5,
+  elapsedRaw = 0
+): InscriptionGlow {
+  if (!Number.isFinite(distanceToPlayerRaw) || distanceToPlayerRaw < 0) {
+    return { emissiveIntensity: 0, pulseScale: 1, active: false };
+  }
+  const maxRange = amuletEquipped ? 20 : 14;
+  if (distanceToPlayerRaw >= maxRange) {
+    return { emissiveIntensity: 0, pulseScale: 1, active: false };
+  }
+
+  const night = Number.isFinite(nightFactorRaw) ? Math.max(0, Math.min(1, nightFactorRaw)) : 0.5;
+  const elapsed = Number.isFinite(elapsedRaw) ? elapsedRaw : 0;
+
+  const proximity = Math.max(0, Math.min(1, 1 - distanceToPlayerRaw / maxRange));
+  const lanternMult = lanternOn ? 1.28 : 0.85;
+  const amuletMult = amuletEquipped ? 1.45 : 1.0;
+  const nightMult = 0.72 + night * 0.58;
+  const pulse = 0.85 + 0.15 * Math.sin(elapsed * 2.8);
+
+  const rawGlow = proximity * 0.85 * lanternMult * amuletMult * nightMult * pulse;
+  const emissiveIntensity = Number(Math.max(0, Math.min(1.85, rawGlow)).toFixed(3));
+  const pulseScale = Number((1.0 + Math.min(0.18, emissiveIntensity * 0.08)).toFixed(3));
+
+  return {
+    emissiveIntensity,
+    pulseScale,
+    active: emissiveIntensity > 0.02,
+  };
+}

@@ -1,9 +1,9 @@
 import { computeCinematicDollyEase } from './cinematicDirector';
 import { computeTifinaghResonanceHint } from './puzzleLogic';
 import { computeRegionalCompletionBadge } from './questSystem';
-import { computeEchoReverbWetness } from './soundEngine';
+import { computeEchoReverbWetness, computeWindChimeHarmony } from './soundEngine';
 import { computePackAlertPropagation } from './creatureAI';
-import { computeAuroraNightIntensity } from './worldLandmarks';
+import { computeAuroraNightIntensity, computeInscriptionGlow } from './worldLandmarks';
 import { computeMossCoverageBlend, computeWetSurfaceRoughness } from './materials';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -4033,4 +4033,44 @@ test('computeMossCoverageBlend sanitizes NaN moisture and elevation safely', () 
   const safe = computeMossCoverageBlend('valley_waterfall', Number.NaN, Number.POSITIVE_INFINITY);
   assert.ok(Number.isFinite(safe.mossFactor) && Number.isFinite(safe.roughnessDelta));
   assert.ok(safe.mossFactor >= 0 && safe.mossFactor <= 0.85);
+});
+
+test('computeInscriptionGlow awakens near obelisks and intensifies with lantern, amulet, and night', () => {
+  const far = computeInscriptionGlow(25, true, true, 1.0, 1.0);
+  const dayBare = computeInscriptionGlow(4, false, false, 0.0, 1.0);
+  const nightAmulet = computeInscriptionGlow(4, true, true, 1.0, 1.0);
+  assert.equal(far.active, false);
+  assert.equal(far.emissiveIntensity, 0);
+  assert.equal(dayBare.active, true);
+  assert.ok(nightAmulet.emissiveIntensity > dayBare.emissiveIntensity);
+  assert.ok(nightAmulet.pulseScale > 1.0);
+});
+
+test('computeInscriptionGlow extends detection range with amulet and sanitizes NaN/negative inputs', () => {
+  const noAmuletMid = computeInscriptionGlow(16, true, false, 0.8, 0);
+  const withAmuletMid = computeInscriptionGlow(16, true, true, 0.8, 0);
+  assert.equal(noAmuletMid.active, false);
+  assert.equal(withAmuletMid.active, true);
+  const safe = computeInscriptionGlow(Number.NaN, true, true, Number.NaN, Number.POSITIVE_INFINITY);
+  assert.equal(safe.active, false);
+  assert.equal(safe.emissiveIntensity, 0);
+});
+
+test('computeWindChimeHarmony maps chime indices across the four-note Atlas pentatonic scale', () => {
+  const notes = [0, 1, 2, 3].map((i) => computeWindChimeHarmony(0.6, 0.5, i).fundamentalHz);
+  assert.deepEqual(notes, [392.0, 440.0, 523.25, 587.33]);
+});
+
+test('computeWindChimeHarmony increases sustain and gain with wind strength and solved progress', () => {
+  const calmUnsolved = computeWindChimeHarmony(0.1, 0.0, 0);
+  const galeSolved = computeWindChimeHarmony(1.5, 1.0, 0);
+  assert.ok(galeSolved.sustainSeconds > calmUnsolved.sustainSeconds);
+  assert.ok(galeSolved.gain > calmUnsolved.gain);
+  assert.ok(galeSolved.overtoneHz > calmUnsolved.overtoneHz);
+});
+
+test('computeWindChimeHarmony sanitizes NaN and negative chime indices safely', () => {
+  const negIdx = computeWindChimeHarmony(Number.NaN, Number.POSITIVE_INFINITY, -1);
+  assert.equal(negIdx.fundamentalHz, 587.33);
+  assert.ok(Number.isFinite(negIdx.sustainSeconds) && Number.isFinite(negIdx.gain));
 });

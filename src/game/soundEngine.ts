@@ -1135,3 +1135,42 @@ export function computeEchoReverbWetness(
 
   return { wetness, decaySeconds, lowpassHz };
 }
+
+
+export interface WindChimeHarmony {
+  fundamentalHz: number;
+  overtoneHz: number;
+  sustainSeconds: number;
+  gain: number;
+}
+
+const ATLAS_CHIME_SCALE_HZ = [392.0, 440.0, 523.25, 587.33] as const;
+
+/**
+ * Pure, NaN-safe pentatonic harmonic synthesizer profile for the high Atlas snow-peak bronze chimes.
+ * Scales chime sustain, crystalline overtone alignment, and gain with mountain wind and puzzle progress.
+ */
+export function computeWindChimeHarmony(
+  windStrengthRaw: number,
+  solvedRatioRaw: number,
+  chimeIndexRaw: number
+): WindChimeHarmony {
+  const wind = Number.isFinite(windStrengthRaw) ? Math.max(0, Math.min(2.0, windStrengthRaw)) : 0.4;
+  const solved = Number.isFinite(solvedRatioRaw) ? Math.max(0, Math.min(1.0, solvedRatioRaw)) : 0;
+  const idx = Number.isFinite(chimeIndexRaw)
+    ? ((Math.floor(chimeIndexRaw) % ATLAS_CHIME_SCALE_HZ.length) + ATLAS_CHIME_SCALE_HZ.length) %
+      ATLAS_CHIME_SCALE_HZ.length
+    : 0;
+
+  const fundamentalHz = ATLAS_CHIME_SCALE_HZ[idx];
+  const overtoneRatio = 1.48 + solved * 0.02;
+  const overtoneHz = Number((fundamentalHz * overtoneRatio).toFixed(2));
+  const sustainSeconds = Number(
+    Math.max(0.85, Math.min(2.8, 1.05 + solved * 1.15 + Math.min(1, wind) * 0.45)).toFixed(3)
+  );
+  const gain = Number(
+    Math.max(0.06, Math.min(0.42, 0.08 + wind * 0.14 + solved * 0.09)).toFixed(3)
+  );
+
+  return { fundamentalHz, overtoneHz, sustainSeconds, gain };
+}
