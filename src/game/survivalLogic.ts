@@ -177,6 +177,7 @@ export interface SurvivalStepInput {
   litBrazierCount?: number;
   distanceToFire?: number;
   slopeStaminaMult?: number;
+  altitudeMeters?: number;
 }
 
 export interface BatteryStepResult {
@@ -310,6 +311,40 @@ export function computeSanctuaryRecoveryBonus(
   };
 }
 
+
+export interface AltitudeHypothermiaRisk {
+  extraCoolingRate: number;
+  targetTempDropC: number;
+  riskLevel: 'none' | 'mild' | 'severe';
+}
+
+/**
+ * Pure, NaN-safe evaluator for high-altitude Atlas hypothermia acceleration above 2,100m.
+ * Snow peaks amplify chilling; safe hearths/braziers negate risk; amulet & lantern mitigate it.
+ */
+export function computeAltitudeHypothermiaRisk(
+  altitudeMetersRaw: number,
+  biome: BiomeId,
+  inSafeZone: boolean,
+  amuletEquipped: boolean,
+  lanternOn: boolean
+): AltitudeHypothermiaRisk {
+  if (inSafeZone || !Number.isFinite(altitudeMetersRaw) || altitudeMetersRaw <= 2100) {
+    return { extraCoolingRate: 0, targetTempDropC: 0, riskLevel: 'none' };
+  }
+  const excess = Math.max(0, Math.min(800, altitudeMetersRaw - 2100));
+  const t = excess / 800;
+  const biomeMult = biome === 'snow_mountains' ? 1.25 : 1.0;
+  let mitigation = 1.0;
+  if (amuletEquipped) mitigation *= 0.58;
+  if (lanternOn) mitigation *= 0.78;
+  const extraCoolingRate = Number((t * 0.22 * biomeMult * mitigation).toFixed(3));
+  const targetTempDropC = Number((t * 2.4 * biomeMult * mitigation).toFixed(2));
+  const riskLevel: 'none' | 'mild' | 'severe' =
+    extraCoolingRate >= 0.11 ? 'severe' : extraCoolingRate > 0 ? 'mild' : 'none';
+  return { extraCoolingRate, targetTempDropC, riskLevel };
+}
+
 export function stepSurvival(state: SurvivalState, input: SurvivalStepInput): SurvivalState {
   const dt = Number.isFinite(input.dt) ? Math.min(Math.max(input.dt, 0), 0.1) : 0;
   const next: SurvivalState = { ...state, inSafeZone: input.inSafeZone };
@@ -373,6 +408,16 @@ export function stepSurvival(state: SurvivalState, input: SurvivalStepInput): Su
       targetTemp += 1.8;
       rate *= 0.65;
     }
+
+    const altitudeRisk = computeAltitudeHypothermiaRisk(
+      input.altitudeMeters ?? 0,
+      input.biome,
+      input.inSafeZone,
+      next.amuletEquipped,
+      next.lanternOn
+    );
+    targetTemp -= altitudeRisk.targetTempDropC;
+    rate += altitudeRisk.extraCoolingRate;
   }
 
   targetTemp = Math.min(37.0, targetTemp);

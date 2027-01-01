@@ -1,3 +1,4 @@
+import { computeRegionalCompletionBadge } from './questSystem';
 import { computeEchoReverbWetness } from './soundEngine';
 import { computePackAlertPropagation } from './creatureAI';
 import { computeAuroraNightIntensity } from './worldLandmarks';
@@ -53,6 +54,7 @@ import {
   computeAmuletWardBonus,
   computeFrostShiverIntensity,
   computePhysicalExhaustionState,
+  computeAltitudeHypothermiaRisk,
   computeSanctuaryRecoveryBonus,
   computeHeartbeatInterval,
   isLowBatteryWarning,
@@ -3698,4 +3700,158 @@ test('computePackAlertPropagation sanitizes NaN, negative distances, and low ale
   const safe = computePackAlertPropagation(Number.NaN, Number.NaN, Number.NaN, false);
   assert.equal(safe.propagatedAlert, 0);
   assert.ok(Number.isFinite(safe.effectiveRange));
+});
+
+test('computeAltitudeHypothermiaRisk is zero below 2100m or inside a safe zone', () => {
+  const lowAlt = computeAltitudeHypothermiaRisk(1850, 'snow_mountains', false, false, false);
+  const safeHigh = computeAltitudeHypothermiaRisk(2750, 'snow_mountains', true, false, false);
+  assert.equal(lowAlt.riskLevel, 'none');
+  assert.equal(lowAlt.extraCoolingRate, 0);
+  assert.equal(safeHigh.riskLevel, 'none');
+  assert.equal(safeHigh.targetTempDropC, 0);
+});
+
+test('computeAltitudeHypothermiaRisk accelerates cooling on high snow peaks and mitigates with amulet/lantern', () => {
+  const rawPeak = computeAltitudeHypothermiaRisk(2700, 'snow_mountains', false, false, false);
+  const guardedPeak = computeAltitudeHypothermiaRisk(2700, 'snow_mountains', false, true, true);
+  assert.equal(rawPeak.riskLevel, 'severe');
+  assert.ok(rawPeak.extraCoolingRate > guardedPeak.extraCoolingRate);
+  assert.ok(rawPeak.targetTempDropC > guardedPeak.targetTempDropC);
+  assert.ok(guardedPeak.extraCoolingRate > 0);
+});
+
+test('computeAltitudeHypothermiaRisk sanitizes NaN and integrates into stepSurvival cooling', () => {
+  const safe = computeAltitudeHypothermiaRisk(Number.NaN, 'snow_mountains', false, false, false);
+  assert.equal(safe.riskLevel, 'none');
+  assert.equal(safe.extraCoolingRate, 0);
+  const baseState = createInitialSurvivalState();
+  const valleyStep = stepSurvival(baseState, {
+    dt: 0.1,
+    biome: 'snow_mountains',
+    inSafeZone: false,
+    isMoving: false,
+    isSprinting: false,
+    isCrouching: false,
+    altitudeMeters: 1900,
+  });
+  const peakStep = stepSurvival(baseState, {
+    dt: 0.1,
+    biome: 'snow_mountains',
+    inSafeZone: false,
+    isMoving: false,
+    isSprinting: false,
+    isCrouching: false,
+    altitudeMeters: 2800,
+  });
+  assert.ok(peakStep.temperature < valleyStep.temperature);
+});
+
+test('computeRegionalCompletionBadge tracks unexplored, exploring, and mastered states for snow_mountains', () => {
+  const emptyStory = {
+    metTaslit: false,
+    metAksel: false,
+    metGuardian: false,
+    metIdir: false,
+    foundClues: [],
+    visitedBiomes: [] as ('snow_mountains')[],
+    openedDoors: [],
+    discoveredShrines: [] as ('shrine_snow')[],
+    litBraziers: [],
+    openedChests: [],
+    playedCinematics: [],
+  };
+  const basePuzzles = {
+    solved: {
+      village_hidden_door: false,
+      forest_light_mirrors: false,
+      valley_water_sluices: false,
+      snow_sound_chimes: false,
+      fog_beacon_runes: false,
+      cave_tifinagh_lock: false,
+      city_amanar_seal: false,
+    },
+    caveGateOpen: false,
+  };
+  const unexp = computeRegionalCompletionBadge('snow_mountains', emptyStory, basePuzzles);
+  assert.equal(unexp.tier, 'unexplored');
+  assert.equal(unexp.percent, 0);
+  assert.equal(unexp.badgeTitle, 'إقليم مجهول');
+
+  const partial = computeRegionalCompletionBadge(
+    'snow_mountains',
+    { ...emptyStory, visitedBiomes: ['snow_mountains'] },
+    basePuzzles
+  );
+  assert.equal(partial.tier, 'exploring');
+  assert.ok(partial.percent > 0 && partial.percent < 100);
+
+  const mastered = computeRegionalCompletionBadge(
+    'snow_mountains',
+    {
+      ...emptyStory,
+      visitedBiomes: ['snow_mountains'],
+      discoveredShrines: ['shrine_snow'],
+      litBraziers: ['brazier_snow_ascent'],
+    },
+    { ...basePuzzles, solved: { ...basePuzzles.solved, snow_sound_chimes: true } }
+  );
+  assert.equal(mastered.tier, 'mastered');
+  assert.equal(mastered.percent, 100);
+  assert.equal(mastered.badgeTitle, 'قاهر قمم الثلج');
+});
+
+test('computeRegionalCompletionBadge awards distinct Arabic mastery badges across all seven Atlas biomes', () => {
+  const allBiomes = [
+    'village',
+    'cedar_forest',
+    'valley_waterfall',
+    'snow_mountains',
+    'fog_region',
+    'underground_caves',
+    'ancient_city',
+  ] as const;
+  const fullStory = {
+    metTaslit: true,
+    metAksel: true,
+    metGuardian: true,
+    metIdir: true,
+    foundClues: [],
+    visitedBiomes: [...allBiomes],
+    openedDoors: [],
+    discoveredShrines: ['shrine_cedar', 'shrine_waterfall', 'shrine_snow'] as (
+      | 'shrine_cedar'
+      | 'shrine_waterfall'
+      | 'shrine_snow'
+    )[],
+    litBraziers: [
+      'brazier_village_gate',
+      'brazier_cedar_trail',
+      'brazier_valley_bridge',
+      'brazier_snow_ascent',
+      'brazier_fog_watch',
+    ],
+    openedChests: [],
+    playedCinematics: [],
+  };
+  const fullPuzzles = {
+    solved: {
+      village_hidden_door: true,
+      forest_light_mirrors: true,
+      valley_water_sluices: true,
+      snow_sound_chimes: true,
+      fog_beacon_runes: true,
+      cave_tifinagh_lock: true,
+      city_amanar_seal: true,
+    },
+    caveGateOpen: true,
+  };
+  const titles = new Set(
+    allBiomes.map((b) => {
+      const res = computeRegionalCompletionBadge(b, fullStory, fullPuzzles);
+      assert.equal(res.tier, 'mastered');
+      assert.equal(res.percent, 100);
+      return res.badgeTitle;
+    })
+  );
+  assert.equal(titles.size, 7);
 });

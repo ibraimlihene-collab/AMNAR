@@ -14,6 +14,7 @@ import {
   canCraftRecipe,
   computeExpeditionCompletion,
   computeNextExpeditionMilestone,
+  computeRegionalCompletionBadge,
   CRAFT_RECIPES,
   evaluateQuests,
   findNearestUnsolvedPuzzle,
@@ -1072,6 +1073,45 @@ export const JournalModal: React.FC<{
                             ? sh.loreText
                             : `تسلّق المصاطب الصخرية المرتفعة في ${BIOME_CATALOG[sh.biome].title} للعثور على هذا المزار.`}
                         </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <h3 className="text-xs font-bold text-[#d6a051] mb-2">شارات استكشاف أقاليم الأطلس السبعة</h3>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(
+                    [
+                      'village',
+                      'cedar_forest',
+                      'valley_waterfall',
+                      'snow_mountains',
+                      'fog_region',
+                      'underground_caves',
+                      'ancient_city',
+                    ] as const
+                  ).map((bId) => {
+                    const badge = computeRegionalCompletionBadge(bId, story, puzzles);
+                    return (
+                      <div
+                        key={bId}
+                        className={`px-2.5 py-2 border text-[11px] ${
+                          badge.tier === 'mastered'
+                            ? 'bg-[#2a2216] border-[#e6b355]/60 text-[#f7e7c4]'
+                            : badge.tier === 'exploring'
+                            ? 'bg-[#191d24] border-[#c9954c]/25 text-[#d7cfbf]'
+                            : 'bg-[#14171d] border-[#ffffff]/10 text-[#807a6f]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1 font-semibold">
+                          <span className="truncate">{BIOME_CATALOG[bId].title}</span>
+                          <span className="text-[#e6ae57] shrink-0">{badge.percent}%</span>
+                        </div>
+                        <div className="text-[10px] mt-0.5 text-[#bfb5a5] truncate">
+                          {badge.badgeTitle} ({badge.completedCount}/{badge.totalCount})
+                        </div>
                       </div>
                     );
                   })}

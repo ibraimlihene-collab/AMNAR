@@ -929,3 +929,95 @@ export function computeNextExpeditionMilestone(
     z: best.z,
   };
 }
+
+
+export interface RegionalCompletionBadge {
+  biome: BiomeId;
+  badgeTitle: string;
+  tier: 'unexplored' | 'exploring' | 'mastered';
+  completedCount: number;
+  totalCount: number;
+  percent: number;
+}
+
+const REGIONAL_PUZZLE_MAP: Record<BiomeId, keyof PuzzleProgress['solved']> = {
+  village: 'village_hidden_door',
+  cedar_forest: 'forest_light_mirrors',
+  valley_waterfall: 'valley_water_sluices',
+  snow_mountains: 'snow_sound_chimes',
+  fog_region: 'fog_beacon_runes',
+  underground_caves: 'cave_tifinagh_lock',
+  ancient_city: 'city_amanar_seal',
+};
+
+const REGIONAL_MASTER_BADGES: Record<BiomeId, string> = {
+  village: 'حارس قصبة الأطلس',
+  cedar_forest: 'رائد غابة الأرز',
+  valley_waterfall: 'شاهد وادي الشلال',
+  snow_mountains: 'قاهر قمم الثلج',
+  fog_region: 'كاشف وادي الضباب',
+  underground_caves: 'سالك أعماق الكهف',
+  ancient_city: 'أمين مدينة أمانار',
+};
+
+/**
+ * Pure, deterministic evaluator awarding an Arabic exploration completion badge
+ * for each of the seven Middle Atlas biomes based on discovery, puzzles, shrines, and braziers.
+ */
+export function computeRegionalCompletionBadge(
+  biome: BiomeId,
+  story: StoryFlags,
+  puzzles: PuzzleProgress
+): RegionalCompletionBadge {
+  const visitedList = Array.isArray(story?.visitedBiomes) ? story.visitedBiomes : [];
+  const shrinesList = Array.isArray(story?.discoveredShrines) ? story.discoveredShrines : [];
+  const braziersList = Array.isArray(story?.litBraziers) ? story.litBraziers : [];
+  const solvedMap = puzzles?.solved ?? ({} as PuzzleProgress['solved']);
+
+  let totalCount = 1; // biome visit
+  let completedCount = visitedList.includes(biome) ? 1 : 0;
+
+  const puzzleId = REGIONAL_PUZZLE_MAP[biome];
+  if (puzzleId) {
+    totalCount += 1;
+    if (solvedMap[puzzleId]) completedCount += 1;
+  }
+
+  for (const s of SECRET_SHRINES) {
+    if (s.biome === biome) {
+      totalCount += 1;
+      if (shrinesList.includes(s.id)) completedCount += 1;
+    }
+  }
+
+  for (const b of TRAIL_BRAZIERS) {
+    if (b.biome === biome) {
+      totalCount += 1;
+      if (braziersList.includes(b.id)) completedCount += 1;
+    }
+  }
+
+  const percent = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
+  const tier: 'unexplored' | 'exploring' | 'mastered' =
+    completedCount <= 0
+      ? 'unexplored'
+      : completedCount >= totalCount
+      ? 'mastered'
+      : 'exploring';
+
+  const badgeTitle =
+    tier === 'mastered'
+      ? REGIONAL_MASTER_BADGES[biome] ?? 'مستكشف الأطلس'
+      : tier === 'exploring'
+      ? 'قيد الاستكشاف'
+      : 'إقليم مجهول';
+
+  return {
+    biome,
+    badgeTitle,
+    tier,
+    completedCount,
+    totalCount,
+    percent,
+  };
+}

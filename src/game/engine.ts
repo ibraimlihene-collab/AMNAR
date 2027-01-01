@@ -2689,6 +2689,7 @@ export class AmanarEngine {
       litBrazierCount,
       distanceToFire: Number.isFinite(nearestFireDist) ? nearestFireDist : undefined,
       slopeStaminaMult: this.lastSlopeStaminaMult,
+      altitudeMeters: getAltitudeMeters(this.playerY),
     });
     if (
       !this.lowBatteryWarned &&
