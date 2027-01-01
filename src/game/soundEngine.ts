@@ -132,6 +132,35 @@ export function computeFootstepWeatherModulation(
   return { gainScale, freqScale, windAmbienceGainMult, windAmbienceFreqMult };
 }
 
+export interface WindAltitudeProfile {
+  freqMult: number;
+  gainMult: number;
+}
+
+/**
+ * Pure, NaN-safe altitude-driven wind pitch & intensity modulator for Middle Atlas elevations.
+ * High snow peaks raise alpine wind whistle frequency and gain; subterranean caves muffle wind.
+ */
+export function computeWindAltitudePitch(
+  altitudeMetersRaw?: number,
+  windStrengthRaw?: number,
+  isSubterranean = false
+): WindAltitudeProfile {
+  if (isSubterranean) {
+    return { freqMult: 0.88, gainMult: 0.85 };
+  }
+  const alt = Number.isFinite(altitudeMetersRaw)
+    ? Math.max(1000, Math.min(3500, altitudeMetersRaw as number))
+    : 1650;
+  const wind = Number.isFinite(windStrengthRaw)
+    ? Math.max(0, Math.min(2.0, windStrengthRaw as number))
+    : 0.5;
+  const altFactor = Math.max(0, Math.min(1, (alt - 1750) / 850));
+  const freqMult = Number(Math.max(0.85, Math.min(1.38, 1.0 + altFactor * (0.24 + wind * 0.07))).toFixed(3));
+  const gainMult = Number(Math.max(0.85, Math.min(1.32, 1.0 + altFactor * (0.2 + wind * 0.06))).toFixed(3));
+  return { freqMult, gainMult };
+}
+
 export class AmanarSoundEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
@@ -282,7 +311,8 @@ export class AmanarSoundEngine {
     dreadLevelRaw = 0,
     windStrengthRaw = 0.5,
     wetnessRaw = 0,
-    snowIntensityRaw = 0
+    snowIntensityRaw = 0,
+    altitudeMetersRaw = 1650
   ) {
     if (!this.ctx || !this.windFilter || !this.windGain || !this.droneOsc || !this.droneGain) return;
     const weatherAudio = computeFootstepWeatherModulation(
@@ -327,8 +357,13 @@ export class AmanarSoundEngine {
       droneFreq *= 1 + tension * 0.06;
     }
 
-    const modWindFreq = Math.min(1850, windFreq * weatherAudio.windAmbienceFreqMult);
-    const modWindVol = Math.min(0.28, windVol * weatherAudio.windAmbienceGainMult);
+    const altPitch = computeWindAltitudePitch(
+      altitudeMetersRaw,
+      windStrengthRaw,
+      biome === 'underground_caves' || biome === 'ancient_city'
+    );
+    const modWindFreq = Math.min(1850, windFreq * weatherAudio.windAmbienceFreqMult * altPitch.freqMult);
+    const modWindVol = Math.min(0.28, windVol * weatherAudio.windAmbienceGainMult * altPitch.gainMult);
     this.windFilter.frequency.setTargetAtTime(modWindFreq, now, 0.4);
     this.windGain.gain.setTargetAtTime(modWindVol, now, 0.4);
     this.droneOsc.frequency.setTargetAtTime(droneFreq, now, 0.5);

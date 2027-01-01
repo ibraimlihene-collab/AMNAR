@@ -13,6 +13,7 @@ import {
   computeSurfaceTraction,
   findActiveInteriorZone,
   getBiomeAt,
+  computeSlopeMovementProfile,
   getTerrainSlope,
   getWaterDepthAt,
   groundHeightAt,
@@ -110,7 +111,7 @@ import {
   WORLD_CLIMB_LEDGES,
 } from './questSystem';
 import { CinematicDirector, computeCinematicCameraDrift } from './cinematicDirector';
-import { AmanarSoundEngine, computeFootstepWeatherModulation, computeSubterraneanAcousticProfile, sanitizeAmbienceInputs } from './soundEngine';
+import { AmanarSoundEngine, computeFootstepWeatherModulation, computeSubterraneanAcousticProfile, computeWindAltitudePitch, sanitizeAmbienceInputs } from './soundEngine';
 
 test('terrain heightfield is continuous and classifies all 7 biomes accurately', () => {
   assert.equal(getBiomeAt(0, 34), 'village');
@@ -3084,4 +3085,64 @@ test('Cycle 36: sanitizePostDynamicParams accepts thermalTint warmthBoost across
 
   assert.ok(frostParams.warmthBoost < 0 && frostParams.warmthBoost >= -0.5);
   assert.ok(hearthParams.warmthBoost > 0.3 && hearthParams.warmthBoost <= 1.0);
+});
+
+// --- Cycle 37: Atlas slope movement physics & altitude-reactive wind ambience ---
+test('Cycle 37: computeSlopeMovementProfile slows steep uphill climbs and adds gentle downhill momentum', () => {
+  // Normal points -X (downhill is -X, uphill is +X)
+  const slope = { nx: -0.45, ny: 0.893, nz: 0 };
+  const uphill = computeSlopeMovementProfile(slope, 1, 0);
+  const downhill = computeSlopeMovementProfile(slope, -1, 0);
+
+  assert.ok(uphill.grade > 0.4);
+  assert.ok(uphill.speedMult < 0.85 && uphill.speedMult >= 0.72);
+  assert.ok(uphill.staminaCostMult > 1.15 && uphill.staminaCostMult <= 1.35);
+
+  assert.ok(downhill.grade < -0.4);
+  assert.ok(downhill.speedMult > 1.02 && downhill.speedMult <= 1.08);
+  assert.ok(downhill.staminaCostMult < 1.0 && downhill.staminaCostMult >= 0.92);
+});
+
+test('Cycle 37: computeSlopeMovementProfile stays neutral on flat ground and zero movement vector', () => {
+  const flat = computeSlopeMovementProfile({ nx: 0, ny: 1, nz: 0 }, 1, 0);
+  assert.equal(flat.speedMult, 1.0);
+  assert.equal(flat.staminaCostMult, 1.0);
+  assert.equal(flat.grade, 0);
+
+  const idle = computeSlopeMovementProfile({ nx: -0.5, ny: 0.866, nz: 0 }, 0, 0);
+  assert.equal(idle.speedMult, 1.0);
+  assert.equal(idle.staminaCostMult, 1.0);
+});
+
+test('Cycle 37: computeSlopeMovementProfile sanitizes NaN, Infinity, and undefined slope normals cleanly', () => {
+  const nanSlope = computeSlopeMovementProfile({ nx: Number.NaN, ny: 1, nz: Number.POSITIVE_INFINITY }, 1, 0);
+  assert.equal(nanSlope.speedMult, 1.0);
+  assert.equal(nanSlope.staminaCostMult, 1.0);
+  assert.equal(nanSlope.grade, 0);
+
+  const undefSlope = computeSlopeMovementProfile(undefined, Number.NaN, 1);
+  assert.equal(undefSlope.speedMult, 1.0);
+});
+
+test('Cycle 37: computeWindAltitudePitch raises alpine wind pitch/gain on high snow peaks and muffles caves', () => {
+  const valley = computeWindAltitudePitch(1650, 0.8, false);
+  const peak = computeWindAltitudePitch(2550, 1.4, false);
+  const cave = computeWindAltitudePitch(2550, 1.4, true);
+
+  assert.equal(valley.freqMult, 1.0);
+  assert.equal(valley.gainMult, 1.0);
+  assert.ok(peak.freqMult > 1.25 && peak.freqMult <= 1.38);
+  assert.ok(peak.gainMult > 1.2 && peak.gainMult <= 1.32);
+  assert.equal(cave.freqMult, 0.88);
+  assert.equal(cave.gainMult, 0.85);
+});
+
+test('Cycle 37: computeWindAltitudePitch sanitizes NaN, Infinity, and negative inputs safely', () => {
+  const bad = computeWindAltitudePitch(Number.NaN, Number.POSITIVE_INFINITY, false);
+  assert.equal(bad.freqMult, 1.0);
+  assert.equal(bad.gainMult, 1.0);
+
+  const neg = computeWindAltitudePitch(-500, -2, false);
+  assert.equal(neg.freqMult, 1.0);
+  assert.equal(neg.gainMult, 1.0);
 });

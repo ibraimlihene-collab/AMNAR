@@ -756,3 +756,20 @@
 - [ ] تطوير `terrainMath.ts` بدالة محصّنة (`computeSlopeMovementProfile`) تحسب معامل إبطاء الصعود وتسارع الانحدار واستهلاك التحمّل على منحدرات الأطلس الحادة، وربطها بحركة أيّور في `engine.ts`.
 - [ ] تطوير `soundEngine.ts` بدالة محصّنة (`computeWindAltitudePitch`) تكيّف نبرة عصف الرياح وكثافتها مع الارتفاع فوق سطح البحر (`altitudeMeters`) في قمم الثلج والوادي.
 - [ ] إضافة 5 اختبارات وحدة حتمية جديدة في `src/game/logic.test.ts` (هدف **182/182 اختبار ناجح**).
+
+---
+
+## الدورة 37 — 2027-01-01 (02:24 UTC)
+
+### القفزة التطويرية الطموحة المُنفّذة (4 ملفات كود واختبارات + سجل التطوير)
+- **فيزياء حركة المنحدرات الجبلية (`src/game/terrainMath.ts` + `src/game/engine.ts`):**
+  - تصدير دالة `computeSlopeMovementProfile(slope, moveDirX, moveDirZ)` المحصّنة ضد `NaN` لحساب إبطاء الصعود التدريجي (`speedMult` حتى `0.72`) وزيادة جهد التحمّل (`staminaCostMult` حتى `1.35`) على منحدرات الأطلس الحادة مقابل زخم انحدار لطيف (`1.08`) عند النزول، وربطها مباشرةً بحركة أيّور في `engine.ts`.
+- **تكيّف نبرة الرياح مع الارتفاع الجبلي (`src/game/soundEngine.ts` + `src/game/engine.ts`):**
+  - تصدير دالة `computeWindAltitudePitch(altitudeMeters, windStrength, isSubterranean)` المحصّنة ضد `NaN` لرفع حدّة وشدّة عصف الرياح فوق قمم الأطلس العالية (`> 1750م`) وكتمها داخل الكهوف والمدينة الجوفية، وتمرير `getAltitudeMeters(this.playerY)` إلى `sound.updateAmbience` في `engine.ts`.
+- **اختبارات الوحدة (`src/game/logic.test.ts`):**
+  - إضافة 5 اختبارات حتمية جديدة (إجمالي **182/182 اختباراً ناجحاً**) تغطي `computeSlopeMovementProfile` في الصعود والنزول والسطح المستوي وحالات `NaN`، و`computeWindAltitudePitch` في الوادي والقمم والكهوف.
+
+### أولويات الدورة 38 (الساعة القادمة)
+- [ ] ربط معامل جهد الصعود `staminaCostMult` من `computeSlopeMovementProfile` بدالة `stepSurvival` (`survivalLogic.ts` + `engine.ts`) ليعكس استهلاك التحمّل الحقيقي أثناء الركض صعوداً على قمم الأطلس.
+- [ ] تطوير `worldLandmarks.ts` بدالة محصّنة (`computeShrineResonancePulse`) لتنسيق توهّج المزارات السرية ونبض هالتها مع قرب أيّور وكاشف الآثار.
+- [ ] إضافة 5 اختبارات وحدة حتمية جديدة في `src/game/logic.test.ts` (هدف **187/187 اختبار ناجح**).

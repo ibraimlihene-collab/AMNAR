@@ -82,6 +82,7 @@ import {
   findActiveInteriorZone,
   getAltitudeMeters,
   getBiomeAt,
+  computeSlopeMovementProfile,
   getTerrainSlope,
   getWaterDepthAt,
   groundHeightAt,
@@ -2207,8 +2208,11 @@ export class AmanarEngine {
         const len = Math.hypot(dx, dz) || 1;
         dx /= len;
         dz /= len;
-        desiredVx = dx * baseSpeed;
-        desiredVz = dz * baseSpeed;
+        const slopeProfile = this.activeInterior
+          ? { speedMult: 1.0, staminaCostMult: 1.0, grade: 0 }
+          : computeSlopeMovementProfile(getTerrainSlope(this.playerX, this.playerZ), dx, dz);
+        desiredVx = dx * baseSpeed * slopeProfile.speedMult;
+        desiredVz = dz * baseSpeed * slopeProfile.speedMult;
 
         const prevYaw = this.playerYaw;
         const targetYaw = Math.atan2(dx, dz);
@@ -2680,7 +2684,7 @@ export class AmanarEngine {
     this.fog.density = THREE.MathUtils.damp(this.fog.density, targetDensity, 2.2, dt);
 
     const threat = this.computeNearbyThreat().level;
-    this.sound.updateAmbience(biome, threat, dt, this.survival.dread, this.weather.windStrength, this.weather.wetness, this.weather.snowIntensity);
+    this.sound.updateAmbience(biome, threat, dt, this.survival.dread, this.weather.windStrength, this.weather.wetness, this.weather.snowIntensity, getAltitudeMeters(this.playerY));
 
     // Rhythmic exhaustion & critical-wound breathing driven by computePhysicalExhaustionState
     const physExhaustion = computePhysicalExhaustionState(

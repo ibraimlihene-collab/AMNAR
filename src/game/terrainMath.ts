@@ -794,3 +794,53 @@ export function hasLineOfSight2D(
   }
   return true;
 }
+
+export interface SlopeMovementProfile {
+  speedMult: number;
+  staminaCostMult: number;
+  grade: number;
+}
+
+/**
+ * Pure, NaN-safe Atlas slope movement evaluator.
+ * Steep uphill grades slow stride speed and raise stamina effort, while gentle descents add subtle momentum.
+ */
+export function computeSlopeMovementProfile(
+  slope: { nx: number; ny: number; nz: number } | undefined,
+  moveDirX: number,
+  moveDirZ: number
+): SlopeMovementProfile {
+  if (
+    !slope ||
+    !Number.isFinite(slope.nx) ||
+    !Number.isFinite(slope.ny) ||
+    !Number.isFinite(slope.nz) ||
+    !Number.isFinite(moveDirX) ||
+    !Number.isFinite(moveDirZ)
+  ) {
+    return { speedMult: 1.0, staminaCostMult: 1.0, grade: 0 };
+  }
+  const len = Math.hypot(moveDirX, moveDirZ);
+  if (len < 1e-5) {
+    return { speedMult: 1.0, staminaCostMult: 1.0, grade: 0 };
+  }
+  const dx = moveDirX / len;
+  const dz = moveDirZ / len;
+  // Terrain normal points downhill in XZ, so -(nx*dx + nz*dz) is positive uphill
+  const rawGrade = -(slope.nx * dx + slope.nz * dz);
+  const grade = Number(Math.max(-1, Math.min(1, rawGrade)).toFixed(3));
+
+  if (grade > 0.08) {
+    const excess = grade - 0.08;
+    const speedMult = Number(Math.max(0.72, Math.min(1.0, 1.0 - excess * 0.52)).toFixed(3));
+    const staminaCostMult = Number(Math.max(1.0, Math.min(1.35, 1.0 + excess * 0.65)).toFixed(3));
+    return { speedMult, staminaCostMult, grade };
+  }
+  if (grade < -0.08) {
+    const excess = -grade - 0.08;
+    const speedMult = Number(Math.max(1.0, Math.min(1.08, 1.0 + excess * 0.16)).toFixed(3));
+    const staminaCostMult = Number(Math.max(0.92, Math.min(1.0, 1.0 - excess * 0.14)).toFixed(3));
+    return { speedMult, staminaCostMult, grade };
+  }
+  return { speedMult: 1.0, staminaCostMult: 1.0, grade };
+}
