@@ -1,7 +1,7 @@
 import { computeAdaptiveShadowProfile } from './graphicsConfig';
 import { computeCinematicDollyEase } from './cinematicDirector';
 import { computeTifinaghResonanceHint } from './puzzleLogic';
-import { computeRegionalCompletionBadge } from './questSystem';
+import { computeRegionalCompletionBadge, computeStoryClueCompletionRate } from './questSystem';
 import { computeEchoReverbWetness, computeWindChimeHarmony } from './soundEngine';
 import { computeLanternAvoidanceVector, computePackAlertPropagation } from './creatureAI';
 import { computeAuroraNightIntensity, computeInscriptionGlow } from './worldLandmarks';
@@ -34,6 +34,7 @@ import {
   WORLD_PLAY_RADIUS,
   computeBiomeTransitionBlend,
   computeNearestSanctuaryBearing,
+  computeSnowDriftDepth,
 } from './terrainMath';
 import { computeMemoryBudgetLodBias, computeSprintLodBias, computeWeatherLodScale, evaluateStreamingLod, StreamingLodController } from './streamingLod';
 import {
@@ -4165,4 +4166,56 @@ test('computeRemedySynergyBonus sanitizes NaN temperature and dread safely', () 
   const safe = computeRemedySynergyBonus(true, Number.NaN, Number.POSITIVE_INFINITY);
   assert.equal(safe.active, true);
   assert.ok(Number.isFinite(safe.healMultiplier) && Number.isFinite(safe.warmthBonusC) && Number.isFinite(safe.dreadRelief));
+});
+
+test('computeStoryClueCompletionRate deduplicates clues, ignores invalid IDs, and assigns Arabic ranks', () => {
+  const baseStory = createInitialStoryFlags();
+  const empty = computeStoryClueCompletionRate(baseStory);
+  assert.equal(empty.foundCount, 0);
+  assert.equal(empty.percent, 0);
+  assert.equal(empty.isComplete, false);
+  assert.equal(empty.rankTitle, 'باحث مبتدئ');
+
+  const mid = computeStoryClueCompletionRate({
+    ...baseStory,
+    foundClues: [WORLD_CLUES[0].id, WORLD_CLUES[0].id, WORLD_CLUES[1].id, WORLD_CLUES[2].id, WORLD_CLUES[3].id, 'fake_id'],
+  });
+  assert.equal(mid.foundCount, 4);
+  assert.equal(mid.rankTitle, 'مؤرّخ الدرب');
+});
+
+test('computeStoryClueCompletionRate awards full completion rank when all 10 world clues are found', () => {
+  const full = computeStoryClueCompletionRate({
+    ...createInitialStoryFlags(),
+    foundClues: WORLD_CLUES.map((c) => c.id),
+  });
+  assert.equal(full.foundCount, WORLD_CLUES.length);
+  assert.equal(full.percent, 100);
+  assert.equal(full.isComplete, true);
+  assert.equal(full.rankTitle, 'أمين حقيقة أمانار الكاملة');
+});
+
+test('computeSnowDriftDepth returns zero outside snow_mountains and slows movement on high snow passes', () => {
+  const village = computeSnowDriftDepth(0, 24, 0.9, 1.2);
+  const snowPass = computeSnowDriftDepth(-36, -44, 0.9, 1.2);
+  assert.equal(village.depthMeters, 0);
+  assert.equal(village.speedMultiplier, 1.0);
+  assert.equal(village.isDeepDrift, false);
+  assert.ok(snowPass.depthMeters > 0.1 && snowPass.depthMeters <= 0.65);
+  assert.ok(snowPass.speedMultiplier < 1.0 && snowPass.speedMultiplier >= 0.72);
+  assert.ok(snowPass.sinkOffsetY > 0);
+});
+
+test('computeSnowDriftDepth scales drift depth higher during heavy snowfall and strong wind', () => {
+  const calmSnow = computeSnowDriftDepth(-40, -50, 0.0, 0.0);
+  const blizzard = computeSnowDriftDepth(-40, -50, 1.0, 1.4);
+  assert.ok(blizzard.depthMeters > calmSnow.depthMeters);
+  assert.ok(blizzard.speedMultiplier < calmSnow.speedMultiplier);
+});
+
+test('computeSnowDriftDepth sanitizes NaN coordinates and weather parameters safely', () => {
+  const badCoords = computeSnowDriftDepth(Number.NaN, Number.POSITIVE_INFINITY, 0.8, 0.8);
+  assert.equal(badCoords.depthMeters, 0);
+  const badWeather = computeSnowDriftDepth(-40, -50, Number.NaN, Number.NaN);
+  assert.ok(Number.isFinite(badWeather.depthMeters) && Number.isFinite(badWeather.speedMultiplier));
 });

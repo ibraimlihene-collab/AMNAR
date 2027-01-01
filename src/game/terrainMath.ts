@@ -973,3 +973,46 @@ export function computeNearestSanctuaryBearing(
     z: bestZ,
   };
 }
+
+
+export interface SnowDriftProfile {
+  depthMeters: number;
+  speedMultiplier: number;
+  sinkOffsetY: number;
+  isDeepDrift: boolean;
+}
+
+/**
+ * Pure, NaN-safe mountain snow-drift depth & wading resistance evaluator.
+ * Produces deterministic wind-sculpted snowbanks on high Middle Atlas snow passes (snow_mountains)
+ * while leaving lower valleys and subterranean chambers unobstructed.
+ */
+export function computeSnowDriftDepth(
+  rawX: number,
+  rawZ: number,
+  snowIntensityRaw = 0.5,
+  windStrengthRaw = 0.4
+): SnowDriftProfile {
+  const x = Number.isFinite(rawX) ? rawX : 0;
+  const z = Number.isFinite(rawZ) ? rawZ : 0;
+  const biome = getBiomeAt(x, z);
+  if (biome !== 'snow_mountains') {
+    return { depthMeters: 0, speedMultiplier: 1.0, sinkOffsetY: 0, isDeepDrift: false };
+  }
+
+  const snow = Number.isFinite(snowIntensityRaw) ? Math.max(0, Math.min(1, snowIntensityRaw)) : 0.5;
+  const wind = Number.isFinite(windStrengthRaw) ? Math.max(0, Math.min(2, windStrengthRaw)) : 0.4;
+
+  const ridgeWave = 0.5 + 0.5 * Math.sin(x * 0.14 + z * 0.11) * Math.cos(x * 0.07 - z * 0.16);
+  const rawDepth = (0.14 + ridgeWave * 0.34) * (0.72 + snow * 0.38) * (0.85 + Math.min(1, wind) * 0.25);
+  const depthMeters = Number(Math.max(0.05, Math.min(0.65, rawDepth)).toFixed(3));
+  const speedMultiplier = Number(Math.max(0.72, Math.min(1.0, 1.0 - depthMeters * 0.42)).toFixed(3));
+  const sinkOffsetY = Number(Math.min(0.18, depthMeters * 0.28).toFixed(3));
+
+  return {
+    depthMeters,
+    speedMultiplier,
+    sinkOffsetY,
+    isDeepDrift: depthMeters >= 0.36,
+  };
+}

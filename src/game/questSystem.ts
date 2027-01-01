@@ -1021,3 +1021,55 @@ export function computeRegionalCompletionBadge(
     percent,
   };
 }
+
+
+export interface StoryClueCompletionRate {
+  foundCount: number;
+  totalCount: number;
+  percent: number;
+  rankTitle: string;
+  epilogueNote: string;
+  isComplete: boolean;
+}
+
+/**
+ * Pure, deduplicating evaluator for AMANAR's archaeological clues and hidden lore mastery.
+ * Computes verified discovery percentage and an Arabic epilogue rank for the ending screen.
+ */
+export function computeStoryClueCompletionRate(story: StoryFlags): StoryClueCompletionRate {
+  const validIds = new Set(WORLD_CLUES.map((c) => c.id));
+  const rawFound = Array.isArray(story?.foundClues) ? story.foundClues : [];
+  const uniqueValid = new Set<string>();
+  for (const id of rawFound) {
+    if (typeof id === 'string' && validIds.has(id)) {
+      uniqueValid.add(id);
+    }
+  }
+
+  const totalCount = WORLD_CLUES.length;
+  const foundCount = uniqueValid.size;
+  const percent = totalCount > 0 ? Math.round((foundCount / totalCount) * 100) : 0;
+  const isComplete = totalCount > 0 && foundCount >= totalCount;
+
+  let rankTitle = 'باحث مبتدئ';
+  let epilogueNote = 'ما تزال أسرار كثيرة مدفونة تحت ثلوج الأطلس بانتظار من يكشفها.';
+  if (isComplete) {
+    rankTitle = 'أمين حقيقة أمانار الكاملة';
+    epilogueNote = 'جمعتَ كل شواهد الأجداد وأعدتَ كتابة ذاكرة الجبل كاملةً للأجيال القادمة.';
+  } else if (percent >= 70) {
+    rankTitle = 'حافظ أسرار الأطلس';
+    epilogueNote = 'أدركتَ جوهر المأساة القديمة ولم يبقَ سوى القليل ليكتمل السجلّ الأثري.';
+  } else if (percent >= 35) {
+    rankTitle = 'مؤرّخ الدرب';
+    epilogueNote = 'التقطتَ خيوط القصة بين القصبة والغابة، لكن أعماق الكهف ما تزال تخفي البقية.';
+  }
+
+  return {
+    foundCount,
+    totalCount,
+    percent,
+    rankTitle,
+    epilogueNote,
+    isComplete,
+  };
+}
