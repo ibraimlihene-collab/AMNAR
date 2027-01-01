@@ -659,3 +659,47 @@ export function computeAlpenglowRimTint(
     active: intensityBoost > 0.005,
   };
 }
+
+
+export interface BrazierFlickerColor {
+  r: number;
+  g: number;
+  b: number;
+  intensityScale: number;
+  emberBlend: number;
+}
+
+/**
+ * Pure, NaN-safe evaluator for living ember-orange to golden-flame color gradient on trail & Kasbah braziers.
+ * Combines multi-harmonic flicker with mountain wind gusts and per-brazier phase offset.
+ */
+export function computeBrazierFlickerColor(
+  elapsedRaw: number,
+  windStrengthRaw: number,
+  phaseSeedRaw = 0
+): BrazierFlickerColor {
+  const elapsed = Number.isFinite(elapsedRaw) ? elapsedRaw : 0;
+  const wind = Number.isFinite(windStrengthRaw) ? Math.max(0, Math.min(2, windStrengthRaw)) : 0.3;
+  const phase = Number.isFinite(phaseSeedRaw) ? phaseSeedRaw : 0;
+
+  const freq = 1 + wind * 0.45;
+  const wave =
+    0.5 +
+    0.3 * Math.sin(elapsed * 6.8 * freq + phase * 1.9) +
+    0.2 * Math.cos(elapsed * 15.3 * freq + phase * 3.1);
+  const emberBlend = clamp01(wave);
+
+  const r = Number(lerp(0.92, 1.0, emberBlend).toFixed(3));
+  const g = Number(lerp(0.36, 0.72, emberBlend).toFixed(3));
+  const b = Number(lerp(0.09, 0.26, emberBlend).toFixed(3));
+  const rawIntensity = 0.84 + emberBlend * 0.30 + Math.min(0.04, wind * 0.02);
+  const intensityScale = Number(Math.max(0.82, Math.min(1.18, rawIntensity)).toFixed(3));
+
+  return {
+    r,
+    g,
+    b,
+    intensityScale,
+    emberBlend: Number(emberBlend.toFixed(3)),
+  };
+}

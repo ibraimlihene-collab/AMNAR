@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { BiomeId } from './types';
 
 export type AyyurClipName =
   | 'Idle'
@@ -369,4 +370,68 @@ export function computeWindCloakSway(
   const swayRollZ = Number(Math.max(-0.26, Math.min(0.26, rawRoll)).toFixed(4));
 
   return { swayPitchX, swayRollZ, flutterHz };
+}
+
+
+export interface FootprintSinkOffset {
+  sinkOffsetY: number;
+  strideDragFactor: number;
+  surfaceType: 'firm' | 'mud' | 'snow';
+}
+
+/**
+ * Pure, NaN-safe evaluator for Ayyur's boot sink into deep Atlas snow drifts or wet mountain mud.
+ * Integrates directly with snow drift depth and weather wetness, returning 0 when airborne or indoors.
+ */
+export function computeFootprintSinkOffset(
+  snowDriftDepthRaw: number,
+  wetnessRaw: number,
+  biome: BiomeId,
+  isGrounded: boolean,
+  horizontalSpeedRaw = 0,
+  indoorBlendRaw = 0
+): FootprintSinkOffset {
+  if (!isGrounded) {
+    return { sinkOffsetY: 0, strideDragFactor: 1, surfaceType: 'firm' };
+  }
+  const indoor = Number.isFinite(indoorBlendRaw) ? Math.max(0, Math.min(1, indoorBlendRaw)) : 0;
+  if (indoor >= 0.65) {
+    return { sinkOffsetY: 0, strideDragFactor: 1, surfaceType: 'firm' };
+  }
+
+  const snowDepth = Number.isFinite(snowDriftDepthRaw) ? Math.max(0, Math.min(0.65, snowDriftDepthRaw)) : 0;
+  const wetness = Number.isFinite(wetnessRaw) ? Math.max(0, Math.min(1, wetnessRaw)) : 0;
+  const speed = Number.isFinite(horizontalSpeedRaw) ? Math.max(0, Math.min(12, horizontalSpeedRaw)) : 0;
+
+  const outdoorScale = 1 - indoor;
+  const moveScale = 0.85 + Math.min(1, speed / 5.5) * 0.15;
+
+  if (biome === 'snow_mountains' && snowDepth > 0.02) {
+    const rawSink = Math.max(0, Math.min(0.18, snowDepth * 0.28 * moveScale * outdoorScale));
+    const strideDragFactor = Number(Math.max(0.78, Math.min(1, 1 - rawSink * 1.18)).toFixed(3));
+    return {
+      sinkOffsetY: Number(rawSink.toFixed(4)),
+      strideDragFactor,
+      surfaceType: 'snow',
+    };
+  }
+
+  if (
+    (biome === 'village' ||
+      biome === 'cedar_forest' ||
+      biome === 'valley_waterfall' ||
+      biome === 'fog_region') &&
+    wetness > 0.25
+  ) {
+    const mudDepth = (wetness - 0.25) / 0.75;
+    const rawSink = Math.max(0, Math.min(0.065, mudDepth * 0.065 * moveScale * outdoorScale));
+    const strideDragFactor = Number(Math.max(0.88, Math.min(1, 1 - rawSink * 1.65)).toFixed(3));
+    return {
+      sinkOffsetY: Number(rawSink.toFixed(4)),
+      strideDragFactor,
+      surfaceType: 'mud',
+    };
+  }
+
+  return { sinkOffsetY: 0, strideDragFactor: 1, surfaceType: 'firm' };
 }

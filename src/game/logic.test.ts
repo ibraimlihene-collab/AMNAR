@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
-import { computeAyyurAnimationWeights, computeAyyurSlopeLeanAngle, computeAyyurVitalPosture, computeWindCloakSway, disposeObject3DResources } from './ayyurCharacter';
+import { computeAyyurAnimationWeights, computeAyyurSlopeLeanAngle, computeAyyurVitalPosture, computeWindCloakSway, computeFootprintSinkOffset, disposeObject3DResources } from './ayyurCharacter';
 import { computeFootstepDustTint, computeFootstepKineticProfile, computeFootstepVfxWeatherProfile, computeStreamSplashProfile, FootstepVfxSystem } from './footstepVfx';
 import { computePulseChromaticAberration, computeSubterraneanFocusProfile, computeThermalVignetteTint, sanitizeBloomStrength, sanitizePostDynamicParams } from './postProcessing';
 import { computeBrazierFlameDynamics, computeLandmarkBeaconGlow, computeShrineResonancePulse, computeWindBannerFlutter } from './worldLandmarks';
@@ -49,6 +49,7 @@ import {
   computeWeatherParticleScale,
   computeMoonbeamMistGlint,
   computeAlpenglowRimTint,
+  computeBrazierFlickerColor,
 } from './dynamicLighting';
 import {
   applyCreatureDamage,
@@ -4218,4 +4219,58 @@ test('computeSnowDriftDepth sanitizes NaN coordinates and weather parameters saf
   assert.equal(badCoords.depthMeters, 0);
   const badWeather = computeSnowDriftDepth(-40, -50, Number.NaN, Number.NaN);
   assert.ok(Number.isFinite(badWeather.depthMeters) && Number.isFinite(badWeather.speedMultiplier));
+});
+
+test('computeFootprintSinkOffset sinks Ayyur boots in deep Atlas snow drifts and stays firm indoors or airborne', () => {
+  const drift = computeSnowDriftDepth(-40, -50, 0.9, 1.1);
+  const snowSink = computeFootprintSinkOffset(drift.depthMeters, 0.2, 'snow_mountains', true, 3.8, 0);
+  const airborne = computeFootprintSinkOffset(drift.depthMeters, 0.2, 'snow_mountains', false, 3.8, 0);
+  const indoors = computeFootprintSinkOffset(drift.depthMeters, 0.2, 'snow_mountains', true, 3.8, 0.9);
+  assert.equal(snowSink.surfaceType, 'snow');
+  assert.ok(snowSink.sinkOffsetY > 0.04 && snowSink.sinkOffsetY <= 0.18);
+  assert.ok(snowSink.strideDragFactor >= 0.78 && snowSink.strideDragFactor < 1);
+  assert.equal(airborne.sinkOffsetY, 0);
+  assert.equal(airborne.surfaceType, 'firm');
+  assert.equal(indoors.sinkOffsetY, 0);
+  assert.equal(indoors.surfaceType, 'firm');
+});
+
+test('computeFootprintSinkOffset detects wet mud on rain-soaked village/forest trails and stays firm in caves', () => {
+  const mud = computeFootprintSinkOffset(0, 0.9, 'cedar_forest', true, 4.2, 0);
+  const dry = computeFootprintSinkOffset(0, 0.1, 'cedar_forest', true, 4.2, 0);
+  const cave = computeFootprintSinkOffset(0, 0.95, 'underground_caves', true, 4.2, 0);
+  assert.equal(mud.surfaceType, 'mud');
+  assert.ok(mud.sinkOffsetY > 0.02 && mud.sinkOffsetY <= 0.065);
+  assert.ok(mud.strideDragFactor >= 0.88 && mud.strideDragFactor < 1);
+  assert.equal(dry.surfaceType, 'firm');
+  assert.equal(dry.sinkOffsetY, 0);
+  assert.equal(cave.surfaceType, 'firm');
+  assert.equal(cave.sinkOffsetY, 0);
+});
+
+test('computeFootprintSinkOffset sanitizes NaN and extreme inputs safely', () => {
+  const safe = computeFootprintSinkOffset(Number.NaN, Number.POSITIVE_INFINITY, 'snow_mountains', true, Number.NaN, Number.NaN);
+  assert.ok(Number.isFinite(safe.sinkOffsetY) && safe.sinkOffsetY >= 0);
+  assert.ok(Number.isFinite(safe.strideDragFactor) && safe.strideDragFactor > 0 && safe.strideDragFactor <= 1);
+});
+
+test('computeBrazierFlickerColor oscillates smoothly between ember-orange and golden-flame hues', () => {
+  const samples = Array.from({ length: 12 }, (_, i) => computeBrazierFlickerColor(i * 0.25, 0.6, 2));
+  const minG = Math.min(...samples.map((s) => s.g));
+  const maxG = Math.max(...samples.map((s) => s.g));
+  assert.ok(maxG - minG > 0.12, 'Brazier flicker should span ember-orange to golden-flame green channel');
+  for (const s of samples) {
+    assert.ok(s.r >= 0.92 && s.r <= 1.0);
+    assert.ok(s.g >= 0.36 && s.g <= 0.72);
+    assert.ok(s.b >= 0.09 && s.b <= 0.26);
+    assert.ok(s.intensityScale >= 0.82 && s.intensityScale <= 1.18);
+    assert.ok(s.emberBlend >= 0 && s.emberBlend <= 1);
+  }
+});
+
+test('computeBrazierFlickerColor sanitizes NaN elapsed time, wind, and phase seed', () => {
+  const safe = computeBrazierFlickerColor(Number.NaN, Number.POSITIVE_INFINITY, Number.NaN);
+  assert.ok(Number.isFinite(safe.r) && Number.isFinite(safe.g) && Number.isFinite(safe.b));
+  assert.ok(safe.intensityScale >= 0.82 && safe.intensityScale <= 1.18);
+  assert.ok(safe.emberBlend >= 0 && safe.emberBlend <= 1);
 });

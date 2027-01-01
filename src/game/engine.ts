@@ -21,7 +21,9 @@ import {
   StormLightningState,
   computeMoonbeamMistGlint,
   computeAlpenglowRimTint,
+  computeBrazierFlickerColor,
 } from './dynamicLighting';
+import { computeFootprintSinkOffset } from './ayyurCharacter';
 import {
   animateNpcRig,
   animatePlayerRig,
@@ -99,6 +101,7 @@ import {
   isPointInSafeHearth,
   moveWithSubsteppedCollisions,
   WATER_LEVEL,
+  computeSnowDriftDepth,
 } from './terrainMath';
 import {
   BiomeId,
@@ -2021,12 +2024,20 @@ export class AmanarEngine {
         const a = anchors[ai];
         pl.visible = true;
         pl.position.set(a.x, a.y, a.z);
-        pl.color.setHex(a.color);
+        let flameScale = 1.0;
+        if (a.flickerAmp >= 0.4) {
+          const fc = computeBrazierFlickerColor(t, this.weather.windStrength, ai);
+          pl.color.setRGB(fc.r, fc.g, fc.b);
+          flameScale = fc.intensityScale;
+        } else {
+          pl.color.setHex(a.color);
+        }
         pl.distance = a.distance;
         pl.decay = a.decay;
         const targetIntensity =
           (a.baseIntensity + Math.sin(t * 9.5 + ai * 1.7) * a.flickerAmp + Math.cos(t * 21.3 + ai) * (a.flickerAmp * 0.35)) *
-          localLampMult;
+          localLampMult *
+          flameScale;
         this.worldPoolSmoothIntensity[slot] = THREE.MathUtils.damp(
           this.worldPoolSmoothIntensity[slot],
           targetIntensity,
@@ -2585,8 +2596,22 @@ export class AmanarEngine {
       headLookYaw = THREE.MathUtils.clamp(rel * 0.65, -0.45, 0.45);
     }
 
-    // Update Ayyur 3D rig with all 9 skeletal clips + slope posture lean + head look-at
-    this.playerRig.root.position.set(this.playerX, this.playerY, this.playerZ);
+    // Update Ayyur 3D rig with all 9 skeletal clips + slope posture lean + head look-at + snow/mud boot sink
+    const snowDrift = computeSnowDriftDepth(
+      this.playerX,
+      this.playerZ,
+      this.weather.snowIntensity,
+      this.weather.windStrength
+    );
+    const footSink = computeFootprintSinkOffset(
+      snowDrift.depthMeters,
+      this.weather.wetness,
+      this.currentBiome,
+      this.isGrounded && this.activeClimb === null,
+      actualSpeed,
+      this.indoorBlend
+    );
+    this.playerRig.root.position.set(this.playerX, this.playerY - footSink.sinkOffsetY, this.playerZ);
     this.playerRig.root.rotation.y = this.playerYaw;
     animatePlayerRig(
       this.playerRig,
