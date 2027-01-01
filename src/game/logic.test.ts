@@ -32,8 +32,9 @@ import {
   WATER_LEVEL,
   WORLD_PLAY_RADIUS,
   computeBiomeTransitionBlend,
+  computeNearestSanctuaryBearing,
 } from './terrainMath';
-import { computeSprintLodBias, computeWeatherLodScale, evaluateStreamingLod, StreamingLodController } from './streamingLod';
+import { computeMemoryBudgetLodBias, computeSprintLodBias, computeWeatherLodScale, evaluateStreamingLod, StreamingLodController } from './streamingLod';
 import {
   advanceTimeOfDay,
   formatClockHours,
@@ -3951,4 +3952,43 @@ test('computeTifinaghResonanceHint sanitizes NaN, short arrays, and invalid slot
   assert.equal(bad.matchedSlots, 1);
   assert.equal(bad.isSolved, false);
   assert.ok(Number.isFinite(bad.resonanceRatio) && Number.isFinite(bad.toneHz));
+});
+
+test('computeMemoryBudgetLodBias preserves full range on healthy frames and trims under heavy load', () => {
+  const healthy = computeMemoryBudgetLodBias(20, 16, 'high');
+  const stressed = computeMemoryBudgetLodBias(90, 55, 'high');
+  const lowPreset = computeMemoryBudgetLodBias(15, 16, 'low');
+  assert.equal(healthy, 1);
+  assert.ok(stressed < healthy && stressed >= 0.55);
+  assert.ok(lowPreset <= 0.85);
+});
+
+test('computeMemoryBudgetLodBias sanitizes NaN and negative metrics safely', () => {
+  const safe = computeMemoryBudgetLodBias(Number.NaN, Number.POSITIVE_INFINITY, 'medium');
+  assert.ok(Number.isFinite(safe) && safe >= 0.55 && safe <= 0.94);
+});
+
+test('computeNearestSanctuaryBearing returns accurate Arabic compass direction and distance', () => {
+  const toNorth = computeNearestSanctuaryBearing(0, 10, [{ name: 'موقد شمالي', x: 0, z: -10 }]);
+  assert.equal(toNorth.name, 'موقد شمالي');
+  assert.equal(toNorth.directionLabel, 'شمال');
+  assert.equal(toNorth.distanceMeters, 20);
+  assert.equal(toNorth.bearingDeg, 0);
+});
+
+test('computeNearestSanctuaryBearing prefers closer lit trail brazier over distant safe hearth', () => {
+  const nearBrazier = computeNearestSanctuaryBearing(500, 500, [
+    { name: 'موقد القمة المضاء', x: 510, z: 500 },
+  ]);
+  assert.equal(nearBrazier.name, 'موقد القمة المضاء');
+  assert.equal(nearBrazier.directionLabel, 'شرق');
+  assert.equal(nearBrazier.distanceMeters, 10);
+});
+
+test('computeNearestSanctuaryBearing sanitizes NaN player coordinates and malformed extra sanctuaries', () => {
+  const safe = computeNearestSanctuaryBearing(Number.NaN, Number.POSITIVE_INFINITY, [
+    { name: 'تالف', x: Number.NaN, z: 0 },
+  ]);
+  assert.ok(safe.name.length > 0);
+  assert.ok(Number.isFinite(safe.distanceMeters) && Number.isFinite(safe.bearingDeg));
 });

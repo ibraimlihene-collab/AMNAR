@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { BIOME_CATALOG, findNearestSafeHearth, SAFE_HEARTHS } from '../game/terrainMath';
+import { BIOME_CATALOG, findNearestSafeHearth,
+  computeNearestSanctuaryBearing, SAFE_HEARTHS } from '../game/terrainMath';
 import { computePhysicalExhaustionState } from '../game/survivalLogic';
 import { EQUIPMENT_CATALOG, EquipmentId, HudSnapshot } from '../game/types';
 
@@ -166,7 +167,10 @@ export const GameHud: React.FC<GameHudProps> = ({
   const batteryCrit = hud.battery <= 5;
   const coldBatteryDrain = !hud.inSafeZone && hud.temperature < 33 && (hud.flashlightOn || hud.detectorOn);
   const exhaustion = computePhysicalExhaustionState(hud.health, hud.stamina, hud.inSafeZone);
-  const nearestHearth = tempCrit && !hud.inSafeZone ? findNearestSafeHearth(hud.playerX, hud.playerZ) : null;
+  const nearestSanctuary =
+    (tempCrit || hud.dread >= 0.62) && !hud.inSafeZone
+      ? computeNearestSanctuaryBearing(hud.playerX, hud.playerZ)
+      : null;
 
   const isToolActive = (id: EquipmentId): boolean => {
     switch (id) {
@@ -650,14 +654,16 @@ export const GameHud: React.FC<GameHudProps> = ({
             </div>
           )}
 
-          {nearestHearth && (
+          {nearestSanctuary && (
             <div
               role="status"
               aria-live="polite"
               className="mt-1.5 px-1.5 py-1 bg-[#102230]/90 border border-[#6cc7e6]/45 text-[9.5px] text-[#bfeaff] flex items-center justify-between gap-1 animate-pulse"
             >
-              <span className="truncate">أقرب موقد: {nearestHearth.hearth.name}</span>
-              <span className="font-mono-num shrink-0 font-semibold">{nearestHearth.distanceMeters}م</span>
+              <span className="truncate">
+                أقرب ملاذ: {nearestSanctuary.name} · {nearestSanctuary.directionLabel}
+              </span>
+              <span className="font-mono-num shrink-0 font-semibold">{nearestSanctuary.distanceMeters}م</span>
             </div>
           )}
 

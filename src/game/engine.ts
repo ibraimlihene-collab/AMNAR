@@ -47,7 +47,7 @@ import {
 } from './graphicsConfig';
 import { createWorldMaterials, WorldMaterialLibrary } from './materials';
 import { computePulseChromaticAberration, computeThermalVignetteTint, createPostProcessingPipeline, PostProcessingPipeline } from './postProcessing';
-import { computeSprintLodBias } from './streamingLod';
+import { computeMemoryBudgetLodBias, computeSprintLodBias } from './streamingLod';
 import { computeAuroraNightIntensity, computeBrazierFlameDynamics, computeLandmarkBeaconGlow, computeShrineResonancePulse, computeWindBannerFlutter } from './worldLandmarks';
 import {
   checkChimesSolved,
@@ -1909,10 +1909,15 @@ export class AmanarEngine {
       this.currentSpeed >= 5.8 && !this.crouching,
       this.avgFrameMs
     );
+    const memBudgetBias = computeMemoryBudgetLodBias(
+      this.world.streamingLod.stats.lod0Detail + this.world.streamingLod.stats.lod1Proxy,
+      this.avgFrameMs,
+      this.settings.graphicsQuality
+    );
     const effectiveLodMult =
-      this.settings.graphicsQuality === 'low'
+      (this.settings.graphicsQuality === 'low'
         ? this.activePreset.lodDistanceMult * 0.72
-        : this.activePreset.lodDistanceMult;
+        : this.activePreset.lodDistanceMult) * memBudgetBias;
     this.world.streamingLod.update(
       this.camera,
       effectiveLodMult,

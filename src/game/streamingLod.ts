@@ -301,3 +301,25 @@ export class StreamingLodController {
     this.stats.interiorsStreamed = interiorsStreamed;
   }
 }
+
+
+/**
+ * Pure, NaN-safe memory & entity-density LOD distance bias evaluator.
+ * Trims streaming LOD range smoothly (down to 0.55x) when active node density or frame time spikes,
+ * protecting PC and mobile frame pacing without visible popping.
+ */
+export function computeMemoryBudgetLodBias(
+  activeNodeCountRaw: number,
+  avgFrameMsRaw: number,
+  quality: 'low' | 'medium' | 'high' | 'ultra' = 'medium'
+): number {
+  const nodes = Number.isFinite(activeNodeCountRaw) ? Math.max(0, activeNodeCountRaw) : 0;
+  const frameMs = Number.isFinite(avgFrameMsRaw) ? Math.max(0, avgFrameMsRaw) : 16.6;
+
+  const densityPenalty = nodes > 36 ? Math.min(0.22, ((nodes - 36) / 64) * 0.22) : 0;
+  const framePenalty = frameMs > 26 ? Math.min(0.28, ((frameMs - 26) / 34) * 0.28) : 0;
+  const qualityCap = quality === 'low' ? 0.85 : quality === 'medium' ? 0.94 : 1.0;
+
+  const bias = Math.min(qualityCap, 1.0 - densityPenalty - framePenalty);
+  return Number(Math.max(0.55, Math.min(1.0, bias)).toFixed(3));
+}

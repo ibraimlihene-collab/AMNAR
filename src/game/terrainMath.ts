@@ -895,3 +895,81 @@ export function computeBiomeTransitionBlend(
   const blendWeight = Number(Math.min(0.5, (bestCount / 4) * 0.5).toFixed(3));
   return { primaryBiome, secondaryBiome, blendWeight };
 }
+
+
+export interface SanctuaryBearing {
+  name: string;
+  distanceMeters: number;
+  bearingDeg: number;
+  directionLabel: string;
+  x: number;
+  z: number;
+}
+
+const ARABIC_COMPASS_8 = [
+  'شمال',
+  'شمال شرق',
+  'شرق',
+  'جنوب شرق',
+  'جنوب',
+  'جنوب غرب',
+  'غرب',
+  'شمال غرب',
+] as const;
+
+/**
+ * Pure, NaN-safe evaluator returning distance, compass bearing (0..359°), and Arabic cardinal direction
+ * to the nearest safe hearth or lit trail brazier for survival orientation in storms and high dread.
+ */
+export function computeNearestSanctuaryBearing(
+  rawX: number,
+  rawZ: number,
+  extraSanctuaries?: ReadonlyArray<{ name: string; x: number; z: number }>
+): SanctuaryBearing {
+  const x = Number.isFinite(rawX) ? rawX : 0;
+  const z = Number.isFinite(rawZ) ? rawZ : 0;
+
+  let bestName = SAFE_HEARTHS[0].name;
+  let bestX = SAFE_HEARTHS[0].x;
+  let bestZ = SAFE_HEARTHS[0].z;
+  let bestDist = Infinity;
+
+  for (const h of SAFE_HEARTHS) {
+    const d = Math.hypot(h.x - x, h.z - z);
+    if (d < bestDist) {
+      bestDist = d;
+      bestName = h.name;
+      bestX = h.x;
+      bestZ = h.z;
+    }
+  }
+
+  if (Array.isArray(extraSanctuaries)) {
+    for (const s of extraSanctuaries) {
+      if (!s || !Number.isFinite(s.x) || !Number.isFinite(s.z)) continue;
+      const d = Math.hypot(s.x - x, s.z - z);
+      if (d < bestDist) {
+        bestDist = d;
+        bestName = s.name || 'موقد درب';
+        bestX = s.x;
+        bestZ = s.z;
+      }
+    }
+  }
+
+  const dx = bestX - x;
+  const dz = bestZ - z;
+  // World North is -Z, East is +X
+  const rawDeg = (Math.atan2(dx, -dz) * 180) / Math.PI;
+  const bearingDeg = Math.round(((rawDeg % 360) + 360) % 360) % 360;
+  const dirIdx = Math.round(bearingDeg / 45) % 8;
+
+  return {
+    name: bestName,
+    distanceMeters: Math.max(0, Math.round(bestDist)),
+    bearingDeg,
+    directionLabel: ARABIC_COMPASS_8[dirIdx],
+    x: bestX,
+    z: bestZ,
+  };
+}
