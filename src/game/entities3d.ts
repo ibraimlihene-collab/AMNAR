@@ -6,6 +6,7 @@ import {
   loadAyyurGlb,
   LoadedAyyurGlb,
   computeAyyurVitalPosture,
+  computeAyyurSlopeLeanAngle,
 } from './ayyurCharacter';
 import { CreatureArchetype, CreatureState } from './types';
 import { WorldMaterialLibrary } from './materials';
@@ -652,10 +653,13 @@ export function animatePlayerRig(
   rig.turnBank = THREE.MathUtils.damp(rig.turnBank, desiredBank, 9, dt);
 
   // Realistic mountain posture: lean forward into uphill ascents and brace slightly back on steep descents
-  const desiredSlopePitch =
-    isClimbing || !isGrounded || horizontalSpeed < 0.25
-      ? 0
-      : THREE.MathUtils.clamp(uphillGrade * 0.42 * move, -0.15, 0.26);
+  const desiredSlopePitch = computeAyyurSlopeLeanAngle(
+    uphillGrade,
+    horizontalSpeed,
+    isGrounded,
+    isClimbing,
+    crouching
+  );
   rig.slopePitch = THREE.MathUtils.damp(rig.slopePitch, desiredSlopePitch, 7.5, dt);
 
   // Subtle physiological breathing heave, fatigue hunch & cold shoulder shiver

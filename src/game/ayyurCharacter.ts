@@ -311,3 +311,25 @@ export function computeAyyurVitalPosture(
 
   return { breathRateHz, breathHeaveY, shoulderShiverZ, fatigueHunchX };
 }
+
+/**
+ * Pure, NaN-safe mountain slope posture pitch evaluator for Ayyur's torso.
+ * Leans naturally forward when climbing steep Atlas slopes (up to +0.28 rad when sprinting)
+ * and braces slightly backward on descents (down to -0.16 rad), returning 0 when stationary or airborne.
+ */
+export function computeAyyurSlopeLeanAngle(
+  uphillGradeRaw: number,
+  horizontalSpeedRaw: number,
+  isGrounded: boolean,
+  isClimbing: boolean,
+  isCrouching = false
+): number {
+  if (!isGrounded || isClimbing) return 0;
+  const speed = Number.isFinite(horizontalSpeedRaw) ? Math.max(0, horizontalSpeedRaw) : 0;
+  if (speed < 0.25) return 0;
+  const grade = Number.isFinite(uphillGradeRaw) ? Math.max(-1.2, Math.min(1.2, uphillGradeRaw)) : 0;
+  const speedFactor = Math.min(1.25, speed / 5.4);
+  const crouchScale = isCrouching ? 0.65 : 1.0;
+  const rawPitch = grade * 0.42 * speedFactor * crouchScale;
+  return Number(Math.max(-0.16, Math.min(0.28, rawPitch)).toFixed(4));
+}

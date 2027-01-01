@@ -18,6 +18,7 @@ import {
   stepStormLightning,
   computeWeatherParticleScale,
   StormLightningState,
+  computeMoonbeamMistGlint,
 } from './dynamicLighting';
 import {
   animateNpcRig,
@@ -1774,7 +1775,16 @@ export class AmanarEngine {
     }
 
     // Drifting multi-layered ground mist banks (opacity scaled by preset & weather)
-    const mistBaseOpacity = Math.min(0.75, 0.48 * this.activePreset.mistOpacityMult * this.weather.fogMultiplier);
+    const moonGlint = computeMoonbeamMistGlint(
+      this.timeOfDay,
+      computeWeatherVisibilityFactor(this.weather, biome),
+      this.weather.snowIntensity,
+      t
+    );
+    const mistBaseOpacity = Math.min(
+      0.82,
+      0.48 * this.activePreset.mistOpacityMult * this.weather.fogMultiplier + moonGlint.mistOpacityBoost
+    );
     this.world.mistSprites.forEach((sp, i) => {
       sp.position.x += Math.sin(t * 0.25 + i * 1.3) * dt * (0.35 * this.weather.windStrength);
       (sp.material as THREE.SpriteMaterial).opacity = mistBaseOpacity;

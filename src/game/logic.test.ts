@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
-import { computeAyyurAnimationWeights, computeAyyurVitalPosture, disposeObject3DResources } from './ayyurCharacter';
+import { computeAyyurAnimationWeights, computeAyyurSlopeLeanAngle, computeAyyurVitalPosture, disposeObject3DResources } from './ayyurCharacter';
 import { computeFootstepKineticProfile, computeFootstepVfxWeatherProfile, FootstepVfxSystem } from './footstepVfx';
 import { computeThermalVignetteTint, sanitizeBloomStrength, sanitizePostDynamicParams } from './postProcessing';
 import { computeBrazierFlameDynamics, computeLandmarkBeaconGlow, computeShrineResonancePulse, computeWindBannerFlutter } from './worldLandmarks';
@@ -36,6 +36,7 @@ import {
   evaluateLanternFogHalo,
   stepStormLightning,
   computeWeatherParticleScale,
+  computeMoonbeamMistGlint,
 } from './dynamicLighting';
 import {
   applyCreatureDamage,
@@ -3423,4 +3424,55 @@ test('Cycle 41: applyDefensivePulse uses distance-attenuated pack alert spread o
   const res = applyDefensivePulse([nearEcho, farEcho], 0, 0, 12.5, 26);
   assert.equal(res.alertedCount, 2);
   assert.ok(res.creatures[0].alertLevel > res.creatures[1].alertLevel);
+});
+
+// --- Cycle 42: Ayyur slope posture lean & nocturnal moonbeam mist glint ---
+test('Cycle 42: computeAyyurSlopeLeanAngle leans forward uphill, braces back downhill, and zeroes when idle/airborne', () => {
+  const uphill = computeAyyurSlopeLeanAngle(0.55, 6.5, true, false, false);
+  const downhill = computeAyyurSlopeLeanAngle(-0.5, 5.4, true, false, false);
+  const crouched = computeAyyurSlopeLeanAngle(0.55, 3.0, true, false, true);
+
+  assert.ok(uphill > 0.15 && uphill <= 0.28);
+  assert.ok(downhill < -0.1 && downhill >= -0.16);
+  assert.ok(crouched > 0 && crouched < uphill);
+  assert.equal(computeAyyurSlopeLeanAngle(0.6, 0.1, true, false, false), 0);
+  assert.equal(computeAyyurSlopeLeanAngle(0.6, 6.0, false, false, false), 0);
+  assert.equal(computeAyyurSlopeLeanAngle(0.6, 6.0, true, true, false), 0);
+});
+
+test('Cycle 42: computeAyyurSlopeLeanAngle sanitizes NaN and Infinity inputs safely', () => {
+  assert.equal(computeAyyurSlopeLeanAngle(Number.NaN, 5.0, true, false, false), 0);
+  assert.equal(computeAyyurSlopeLeanAngle(0.5, Number.POSITIVE_INFINITY, true, false, false), 0);
+});
+
+test('Cycle 42: computeMoonbeamMistGlint stays off in daytime and shines during clear Atlas nights', () => {
+  const noon = computeMoonbeamMistGlint(13.0, 0.95, 0.5, 1.0);
+  assert.equal(noon.active, false);
+  assert.equal(noon.mistOpacityBoost, 0);
+
+  const clearNight = computeMoonbeamMistGlint(23.0, 0.95, 0, 1.5);
+  const snowyNight = computeMoonbeamMistGlint(23.0, 0.95, 0.8, 1.5);
+  assert.equal(clearNight.active, true);
+  assert.ok(clearNight.mistOpacityBoost > 0.06);
+  assert.ok(snowyNight.lunarShimmer >= clearNight.lunarShimmer);
+});
+
+test('Cycle 42: computeMoonbeamMistGlint dims in heavy storm fog and wraps midnight hours cleanly', () => {
+  const heavyFog = computeMoonbeamMistGlint(2.0, 0.2, 0.5, 1.0);
+  assert.equal(heavyFog.active, false);
+  assert.equal(heavyFog.mistOpacityBoost, 0);
+
+  const wrappedNight = computeMoonbeamMistGlint(25.5, 0.9, 0.2, 1.0);
+  assert.equal(wrappedNight.active, true);
+  assert.ok(wrappedNight.mistOpacityBoost > 0.05);
+});
+
+test('Cycle 42: computeMoonbeamMistGlint sanitizes NaN and Infinity inputs safely', () => {
+  const nanHour = computeMoonbeamMistGlint(Number.NaN, 0.9, 0.2, 1.0);
+  assert.equal(nanHour.active, false);
+  assert.equal(nanHour.mistOpacityBoost, 0);
+
+  const nanExtras = computeMoonbeamMistGlint(23.0, Number.POSITIVE_INFINITY, Number.NaN, Number.NaN);
+  assert.equal(nanExtras.active, true);
+  assert.ok(Number.isFinite(nanExtras.mistOpacityBoost) && nanExtras.mistOpacityBoost <= 0.14);
 });

@@ -545,3 +545,56 @@ export function computeHearthWarmthGlow(
 
   return { ambientWarmthBoost, lanternFillBoost, emberPulse, warmTintBlend };
 }
+
+export interface MoonbeamMistGlint {
+  mistOpacityBoost: number;
+  lunarShimmer: number;
+  active: boolean;
+}
+
+/**
+ * Pure, NaN-safe nocturnal lunar shimmer evaluator for Middle Atlas mist and snowfields.
+ * Produces a gentle silver-blue mist glint during clear Atlas nights (20:00..05:12),
+ * softly amplified by mountain snow reflection and completely inactive during daytime.
+ */
+export function computeMoonbeamMistGlint(
+  timeOfDayRaw: number,
+  weatherVisibilityRaw: number,
+  snowIntensityRaw = 0,
+  elapsedRaw = 0
+): MoonbeamMistGlint {
+  if (!Number.isFinite(timeOfDayRaw)) {
+    return { mistOpacityBoost: 0, lunarShimmer: 0, active: false };
+  }
+  const hour = ((timeOfDayRaw % 24) + 24) % 24;
+  let nightWeight = 0;
+  if (hour >= 21.5 || hour <= 4.0) {
+    nightWeight = 1;
+  } else if (hour > 20.0 && hour < 21.5) {
+    nightWeight = (hour - 20.0) / 1.5;
+  } else if (hour > 4.0 && hour < 5.2) {
+    nightWeight = (5.2 - hour) / 1.2;
+  }
+  if (nightWeight <= 0.001) {
+    return { mistOpacityBoost: 0, lunarShimmer: 0, active: false };
+  }
+
+  const vis = Number.isFinite(weatherVisibilityRaw) ? Math.max(0, Math.min(1, weatherVisibilityRaw)) : 0.7;
+  const snow = Number.isFinite(snowIntensityRaw) ? Math.max(0, Math.min(1, snowIntensityRaw)) : 0;
+  const elapsed = Number.isFinite(elapsedRaw) ? elapsedRaw : 0;
+
+  const clarity = Math.max(0, Math.min(1, (vis - 0.25) / 0.75));
+  if (clarity <= 0.01) {
+    return { mistOpacityBoost: 0, lunarShimmer: 0, active: false };
+  }
+
+  const shimmerWave = 0.85 + 0.15 * Math.sin(elapsed * 0.9);
+  const snowBonus = 1 + snow * 0.35;
+  const lunarShimmer = Number(Math.min(1, nightWeight * clarity * shimmerWave * snowBonus).toFixed(3));
+  const mistOpacityBoost = Number(Math.min(0.14, lunarShimmer * 0.11).toFixed(3));
+  return {
+    mistOpacityBoost,
+    lunarShimmer,
+    active: mistOpacityBoost > 0.005,
+  };
+}
