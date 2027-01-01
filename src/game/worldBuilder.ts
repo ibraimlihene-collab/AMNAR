@@ -603,9 +603,9 @@ function buildAccessibleKasbahInterior(
     proxyGroup,
     interiorGroup,
     interiorZoneId: id,
-    nearDist: 54,
-    farDist: 138,
-    interiorDist: 28,
+    nearDist: 34,
+    farDist: 105,
+    interiorDist: 10,
   });
 
   return g;

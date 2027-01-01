@@ -1886,9 +1886,13 @@ export class AmanarEngine {
       this.currentSpeed >= 5.8 && !this.crouching,
       this.avgFrameMs
     );
+    const effectiveLodMult =
+      this.settings.graphicsQuality === 'low'
+        ? this.activePreset.lodDistanceMult * 0.72
+        : this.activePreset.lodDistanceMult;
     this.world.streamingLod.update(
       this.camera,
-      this.activePreset.lodDistanceMult,
+      effectiveLodMult,
       this.activeInterior?.id ?? null,
       computeWeatherVisibilityFactor(this.weather, biome),
       sprintLodBias
