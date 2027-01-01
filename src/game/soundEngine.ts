@@ -1174,3 +1174,51 @@ export function computeWindChimeHarmony(
 
   return { fundamentalHz, overtoneHz, sustainSeconds, gain };
 }
+
+
+export interface CreatureHeartbeatMix {
+  bpm: number;
+  heartbeatGain: number;
+  whisperMix: number;
+  active: boolean;
+}
+
+/**
+ * Pure, NaN-safe audio horror tension mixer blending Ayyur's accelerating heartbeat (62..148 BPM)
+ * and spatial dread whispers as shadow creatures close in within 24m.
+ * Silences smoothly inside safe hearth sanctuaries.
+ */
+export function computeCreatureHeartbeatMix(
+  nearestCreatureDistRaw: number,
+  dreadRaw: number,
+  inSafeZone: boolean
+): CreatureHeartbeatMix {
+  if (inSafeZone) {
+    return { bpm: 62, heartbeatGain: 0, whisperMix: 0, active: false };
+  }
+  const dist = Number.isFinite(nearestCreatureDistRaw)
+    ? Math.max(0, nearestCreatureDistRaw)
+    : 999;
+  const dread = Number.isFinite(dreadRaw) ? Math.max(0, Math.min(1, dreadRaw)) : 0;
+
+  const prox = dist < 24 ? Math.max(0, Math.min(1, 1 - dist / 24)) : 0;
+  const tension = Math.max(prox * 0.9 + dread * 0.25, dread * 0.85);
+  const clampedTension = Math.max(0, Math.min(1, tension));
+
+  if (clampedTension < 0.12) {
+    return { bpm: 62, heartbeatGain: 0, whisperMix: 0, active: false };
+  }
+
+  const bpm = Math.round(62 + clampedTension * 86);
+  const heartbeatGain = Number(Math.min(1, 0.22 + clampedTension * 0.78).toFixed(3));
+  const whisperMix = Number(
+    Math.max(0, Math.min(1, prox * 0.75 + dread * 0.45 - 0.18)).toFixed(3)
+  );
+
+  return {
+    bpm,
+    heartbeatGain,
+    whisperMix,
+    active: true,
+  };
+}

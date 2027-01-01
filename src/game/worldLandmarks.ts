@@ -895,3 +895,41 @@ export function computeInscriptionGlow(
     active: emissiveIntensity > 0.02,
   };
 }
+
+
+export interface WaterfallMistProfile {
+  opacityScale: number;
+  spreadScale: number;
+  sunlitGlint: number;
+  driftSpeed: number;
+}
+
+/**
+ * Pure, NaN-safe evaluator for the Atlas valley waterfall plunge-pool mist cloud.
+ * Scales mist opacity, billowing spread, golden sunlit/moonlit glint, and upward drift
+ * with mountain wind, rain runoff, and sky time-of-day.
+ */
+export function computeWaterfallMistDensity(
+  windStrengthRaw: number,
+  rainIntensityRaw: number,
+  timeOfDayRaw: number
+): WaterfallMistProfile {
+  const wind = Number.isFinite(windStrengthRaw) ? Math.max(0, Math.min(2.0, windStrengthRaw)) : 0.35;
+  const rain = Number.isFinite(rainIntensityRaw) ? Math.max(0, Math.min(1.0, rainIntensityRaw)) : 0;
+  const hour = Number.isFinite(timeOfDayRaw) ? ((timeOfDayRaw % 24) + 24) % 24 : 12;
+
+  const sunElev = Math.max(0, Math.sin(((hour - 6) / 24) * Math.PI * 2));
+  const sunlitGlint = Number(Math.max(0.18, Math.min(1.0, 0.22 + sunElev * 0.78 - rain * 0.22)).toFixed(3));
+
+  const opacityScale = Number(
+    Math.max(0.55, Math.min(1.45, 0.78 + rain * 0.42 + Math.min(1.2, wind) * 0.2)).toFixed(3)
+  );
+  const spreadScale = Number(
+    Math.max(0.85, Math.min(1.4, 0.94 + wind * 0.18 + rain * 0.12)).toFixed(3)
+  );
+  const driftSpeed = Number(
+    Math.max(0.4, Math.min(1.15, 0.52 + wind * 0.22 + rain * 0.16)).toFixed(3)
+  );
+
+  return { opacityScale, spreadScale, sunlitGlint, driftSpeed };
+}

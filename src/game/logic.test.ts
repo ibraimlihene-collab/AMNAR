@@ -2,9 +2,9 @@ import { computeAdaptiveShadowProfile } from './graphicsConfig';
 import { computeCameraShakeEnvelope, computeCinematicDollyEase } from './cinematicDirector';
 import { computeMirrorBeamAlignmentScore, computeTifinaghResonanceHint } from './puzzleLogic';
 import { computeRegionalCompletionBadge, computeStoryClueCompletionRate } from './questSystem';
-import { computeEchoReverbWetness, computeWindChimeHarmony } from './soundEngine';
+import { computeCreatureHeartbeatMix, computeEchoReverbWetness, computeWindChimeHarmony } from './soundEngine';
 import { computeLanternAvoidanceVector, computePackAlertPropagation } from './creatureAI';
-import { computeAuroraNightIntensity, computeInscriptionGlow } from './worldLandmarks';
+import { computeAuroraNightIntensity, computeInscriptionGlow, computeWaterfallMistDensity } from './worldLandmarks';
 import { computeMossCoverageBlend, computeWetSurfaceRoughness } from './materials';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -4328,4 +4328,47 @@ test('computeMirrorBeamAlignmentScore handles negative wrap-around, NaN, and sho
   assert.equal(bad.solved, false);
   assert.equal(bad.alignedCount, 0);
   assert.ok(Number.isFinite(bad.crystalGlow) && bad.scorePercent === 0);
+});
+
+test('computeCreatureHeartbeatMix accelerates BPM and whisperMix as a creature approaches and silences in safe zones', () => {
+  const safe = computeCreatureHeartbeatMix(4, 0.9, true);
+  const far = computeCreatureHeartbeatMix(45, 0.05, false);
+  const close = computeCreatureHeartbeatMix(5, 0.75, false);
+  assert.equal(safe.active, false);
+  assert.equal(safe.heartbeatGain, 0);
+  assert.equal(far.active, false);
+  assert.equal(close.active, true);
+  assert.ok(close.bpm >= 120 && close.bpm <= 148);
+  assert.ok(close.heartbeatGain > 0.75);
+  assert.ok(close.whisperMix > 0.5);
+});
+
+test('computeCreatureHeartbeatMix sanitizes NaN distance and dread safely', () => {
+  const safe = computeCreatureHeartbeatMix(Number.NaN, Number.POSITIVE_INFINITY, false);
+  assert.ok(Number.isFinite(safe.bpm) && safe.bpm >= 62 && safe.bpm <= 148);
+  assert.ok(Number.isFinite(safe.heartbeatGain) && safe.heartbeatGain >= 0 && safe.heartbeatGain <= 1);
+  assert.ok(Number.isFinite(safe.whisperMix) && safe.whisperMix >= 0 && safe.whisperMix <= 1);
+});
+
+test('computeWaterfallMistDensity thickens opacity and spread during windy rainstorms', () => {
+  const calmDay = computeWaterfallMistDensity(0.15, 0.0, 12.0);
+  const stormDay = computeWaterfallMistDensity(1.5, 0.9, 12.0);
+  assert.ok(stormDay.opacityScale > calmDay.opacityScale);
+  assert.ok(stormDay.spreadScale > calmDay.spreadScale);
+  assert.ok(stormDay.driftSpeed > calmDay.driftSpeed);
+  assert.ok(calmDay.sunlitGlint > stormDay.sunlitGlint);
+});
+
+test('computeWaterfallMistDensity lowers sunlit glint at night compared to midday', () => {
+  const noon = computeWaterfallMistDensity(0.3, 0, 12.0);
+  const midnight = computeWaterfallMistDensity(0.3, 0, 23.0);
+  assert.ok(noon.sunlitGlint > midnight.sunlitGlint * 2);
+});
+
+test('computeWaterfallMistDensity sanitizes NaN wind, rain, and time-of-day safely', () => {
+  const safe = computeWaterfallMistDensity(Number.NaN, Number.POSITIVE_INFINITY, Number.NaN);
+  assert.ok(safe.opacityScale >= 0.55 && safe.opacityScale <= 1.45);
+  assert.ok(safe.spreadScale >= 0.85 && safe.spreadScale <= 1.4);
+  assert.ok(safe.sunlitGlint >= 0.18 && safe.sunlitGlint <= 1.0);
+  assert.ok(safe.driftSpeed >= 0.4 && safe.driftSpeed <= 1.15);
 });

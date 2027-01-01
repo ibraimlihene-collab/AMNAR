@@ -50,7 +50,7 @@ import {
 import { createWorldMaterials, WorldMaterialLibrary } from './materials';
 import { computePulseChromaticAberration, computeSubterraneanFocusProfile, computeThermalVignetteTint, createPostProcessingPipeline, PostProcessingPipeline } from './postProcessing';
 import { computeMemoryBudgetLodBias, computeSprintLodBias } from './streamingLod';
-import { computeAuroraNightIntensity, computeBrazierFlameDynamics, computeLandmarkBeaconGlow, computeShrineResonancePulse, computeWindBannerFlutter } from './worldLandmarks';
+import { computeAuroraNightIntensity, computeBrazierFlameDynamics, computeLandmarkBeaconGlow, computeShrineResonancePulse, computeWaterfallMistDensity, computeWindBannerFlutter } from './worldLandmarks';
 import {
   checkChimesSolved,
   checkMirrorsSolved,
@@ -64,7 +64,7 @@ import {
   computeClueBeaconShimmer,
   WORLD_CLUES,
 } from './puzzleLogic';
-import { AmanarSoundEngine, computeEchoReverbWetness, computeFootstepWeatherModulation, computeSubterraneanAcousticProfile, FootstepSurface } from './soundEngine';
+import { AmanarSoundEngine, computeEchoReverbWetness, computeFootstepWeatherModulation, computeCreatureHeartbeatMix, computeSubterraneanAcousticProfile, FootstepSurface } from './soundEngine';
 import { FootstepVfxSystem } from './footstepVfx';
 import {
   applyCreatureDamage,
@@ -1948,14 +1948,19 @@ export class AmanarEngine {
       (sp.material as THREE.SpriteMaterial).opacity = mistBaseOpacity;
     });
 
-    // Billowing waterfall plunge-pool spray sprites
+    // Billowing waterfall plunge-pool spray sprites (wind/rain/time-of-day responsive)
+    const wfMist = computeWaterfallMistDensity(
+      this.weather.windStrength,
+      this.weather.rainIntensity,
+      this.timeOfDay
+    );
     this.world.waterfallSpraySprites.forEach((sp, i) => {
-      const cycle = (t * 0.55 + i * 0.22) % 1;
+      const cycle = (t * wfMist.driftSpeed + i * 0.22) % 1;
       sp.position.y = 0.6 + cycle * 2.4;
-      const sc = 6.2 + cycle * 3.2;
+      const sc = (6.2 + cycle * 3.2) * wfMist.spreadScale;
       sp.scale.set(sc, sc * 0.68, 1);
       (sp.material as THREE.SpriteMaterial).opacity =
-        Math.sin(cycle * Math.PI) * 0.52 * this.activePreset.mistOpacityMult;
+        Math.sin(cycle * Math.PI) * 0.52 * wfMist.opacityScale * this.activePreset.mistOpacityMult;
     });
 
     // Calm, serene harmonic bobbing & rolling for the moored alpine lake cedar rowboat
@@ -2752,16 +2757,30 @@ export class AmanarEngine {
     } else if (this.lowBatteryWarned && this.survival.battery >= LOW_BATTERY_RESET_THRESHOLD) {
       this.lowBatteryWarned = false;
     }
+    let nearestCreatureDist = 999;
+    for (let i = 0; i < this.creatures.length; i++) {
+      const c = this.creatures[i];
+      const d = Math.hypot(c.x - this.playerX, c.z - this.playerZ);
+      if (d < nearestCreatureDist) nearestCreatureDist = d;
+    }
+    const hbMix = computeCreatureHeartbeatMix(nearestCreatureDist, this.survival.dread, inSafeZone);
     const hbInterval = computeHeartbeatInterval(this.survival.dread, this.survival.health, inSafeZone);
-    if (hbInterval !== null) {
+    const effectiveInterval =
+      hbInterval !== null
+        ? hbInterval
+        : hbMix.active
+          ? Number((60 / hbMix.bpm).toFixed(3))
+          : null;
+    if (effectiveInterval !== null) {
       this.heartbeatTimer -= dt;
       if (this.heartbeatTimer <= 0) {
         const intensity = Math.max(
+          hbMix.heartbeatGain,
           this.survival.dread > 0.65 ? (this.survival.dread - 0.5) * 1.6 : 0,
           this.survival.health < 25 ? (25 - this.survival.health) / 25 : 0
         );
         this.sound.playHeartbeatPulse(Math.max(0.35, Math.min(1, intensity)));
-        this.heartbeatTimer = hbInterval;
+        this.heartbeatTimer = effectiveInterval;
       }
     } else {
       this.heartbeatTimer = 0;
