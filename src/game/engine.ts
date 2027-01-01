@@ -20,6 +20,7 @@ import {
   computeWeatherParticleScale,
   StormLightningState,
   computeMoonbeamMistGlint,
+  computeAlpenglowRimTint,
 } from './dynamicLighting';
 import {
   animateNpcRig,
@@ -1875,8 +1876,18 @@ export class AmanarEngine {
     );
     this.hemiLight.intensity = lightSample.hemiIntensity;
 
-    this.rimLight.color.setRGB(lightSample.rimColor[0], lightSample.rimColor[1], lightSample.rimColor[2]);
-    this.rimLight.intensity = lightSample.rimIntensity;
+    const alpenglow = computeAlpenglowRimTint(
+      this.timeOfDay,
+      getAltitudeMeters(this.playerY),
+      this.weather.visibility,
+      biome
+    );
+    this.rimLight.color.setRGB(
+      Math.min(1, lightSample.rimColor[0] + alpenglow.r * 0.35),
+      Math.min(1, lightSample.rimColor[1] + alpenglow.g * 0.28),
+      Math.min(1, lightSample.rimColor[2] + alpenglow.b * 0.25)
+    );
+    this.rimLight.intensity = lightSample.rimIntensity + alpenglow.intensityBoost;
 
     this.renderer.toneMappingExposure = THREE.MathUtils.damp(
       this.renderer.toneMappingExposure,
@@ -2587,6 +2598,8 @@ export class AmanarEngine {
         stamina: this.survival.stamina,
         temperature: this.survival.temperature,
         health: this.survival.health,
+        windStrength: this.weather.windStrength,
+        isSprinting,
       }
     );
 

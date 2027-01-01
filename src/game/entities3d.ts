@@ -7,6 +7,7 @@ import {
   LoadedAyyurGlb,
   computeAyyurVitalPosture,
   computeAyyurSlopeLeanAngle,
+  computeWindCloakSway,
 } from './ayyurCharacter';
 import { CreatureArchetype, CreatureState } from './types';
 import { WorldMaterialLibrary } from './materials';
@@ -636,6 +637,8 @@ export function animatePlayerRig(
     stamina?: number;
     temperature?: number;
     health?: number;
+    windStrength?: number;
+    isSprinting?: boolean;
   }
 ) {
   rig.idlePhase += dt * 1.75;
@@ -672,6 +675,22 @@ export function animatePlayerRig(
   rig.bodyGroup.position.y = vitalPosture.breathHeaveY;
   rig.bodyGroup.rotation.z = rig.turnBank + vitalPosture.shoulderShiverZ;
   rig.bodyGroup.rotation.x = rig.slopePitch + vitalPosture.fatigueHunchX;
+
+  // Dynamic Atlas mountain wind & sprint sway for Ayyur's cloak/scarf, pendant, and lantern
+  const cloakSway = computeWindCloakSway(
+    extra?.windStrength ?? 0,
+    horizontalSpeed,
+    Boolean(extra?.isSprinting),
+    rig.idlePhase
+  );
+  rig.amuletMesh.rotation.x = cloakSway.swayPitchX * 0.65;
+  rig.amuletMesh.rotation.z = cloakSway.swayRollZ * 0.75;
+  rig.lanternMesh.rotation.z += cloakSway.swayRollZ * 0.25;
+  const cloakBone = rig.bones.get('cloak') ?? rig.bones.get('scarf') ?? rig.bones.get('Cape');
+  if (cloakBone) {
+    cloakBone.rotation.x = cloakSway.swayPitchX;
+    cloakBone.rotation.z = cloakSway.swayRollZ;
+  }
 
   // Subtle landing/jump vertical impulse squash & recovery
   rig.squashY = THREE.MathUtils.damp(rig.squashY, 1.0, 11, dt);

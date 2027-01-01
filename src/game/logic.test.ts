@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
-import { computeAyyurAnimationWeights, computeAyyurSlopeLeanAngle, computeAyyurVitalPosture, disposeObject3DResources } from './ayyurCharacter';
+import { computeAyyurAnimationWeights, computeAyyurSlopeLeanAngle, computeAyyurVitalPosture, computeWindCloakSway, disposeObject3DResources } from './ayyurCharacter';
 import { computeFootstepDustTint, computeFootstepKineticProfile, computeFootstepVfxWeatherProfile, FootstepVfxSystem } from './footstepVfx';
 import { computePulseChromaticAberration, computeThermalVignetteTint, sanitizeBloomStrength, sanitizePostDynamicParams } from './postProcessing';
 import { computeBrazierFlameDynamics, computeLandmarkBeaconGlow, computeShrineResonancePulse, computeWindBannerFlutter } from './worldLandmarks';
@@ -43,6 +43,7 @@ import {
   stepStormLightning,
   computeWeatherParticleScale,
   computeMoonbeamMistGlint,
+  computeAlpenglowRimTint,
 } from './dynamicLighting';
 import {
   applyCreatureDamage,
@@ -3854,4 +3855,49 @@ test('computeRegionalCompletionBadge awards distinct Arabic mastery badges acros
     })
   );
   assert.equal(titles.size, 7);
+});
+
+test('computeWindCloakSway increases cloak pitch and flutter frequency under strong wind and sprinting', () => {
+  const calm = computeWindCloakSway(0.1, 0, false, 1.2);
+  const stormSprint = computeWindCloakSway(1.4, 5.5, true, 1.2);
+  assert.ok(stormSprint.swayPitchX > calm.swayPitchX);
+  assert.ok(stormSprint.flutterHz > calm.flutterHz);
+  assert.ok(stormSprint.swayPitchX <= 0.42);
+  assert.ok(Math.abs(stormSprint.swayRollZ) <= 0.26);
+});
+
+test('computeWindCloakSway sanitizes NaN and negative inputs safely', () => {
+  const safe = computeWindCloakSway(Number.NaN, -5, false, Number.POSITIVE_INFINITY);
+  assert.equal(safe.swayPitchX, 0);
+  assert.equal(safe.swayRollZ, 0);
+  assert.ok(Number.isFinite(safe.flutterHz));
+});
+
+test('computeAlpenglowRimTint activates rose-gold rim glow at dawn and dusk on Atlas snow peaks', () => {
+  const duskPeak = computeAlpenglowRimTint(18.5, 2600, 0.95, 'snow_mountains');
+  const dawnValley = computeAlpenglowRimTint(6.5, 1650, 0.95, 'village');
+  assert.equal(duskPeak.active, true);
+  assert.equal(dawnValley.active, true);
+  assert.ok(duskPeak.intensityBoost > dawnValley.intensityBoost);
+  assert.ok(duskPeak.r > duskPeak.g && duskPeak.g > duskPeak.b);
+});
+
+test('computeAlpenglowRimTint stays inactive underground, at midday/midnight, and in dense fog', () => {
+  const cave = computeAlpenglowRimTint(18.5, 1800, 1.0, 'underground_caves');
+  const city = computeAlpenglowRimTint(6.5, 1800, 1.0, 'ancient_city');
+  const noon = computeAlpenglowRimTint(12.5, 2600, 1.0, 'snow_mountains');
+  const fog = computeAlpenglowRimTint(18.5, 2600, 0.15, 'snow_mountains');
+  assert.equal(cave.active, false);
+  assert.equal(city.active, false);
+  assert.equal(noon.active, false);
+  assert.equal(fog.active, false);
+});
+
+test('computeAlpenglowRimTint sanitizes NaN time/altitude/visibility safely', () => {
+  const badTime = computeAlpenglowRimTint(Number.NaN, 2400, 0.9, 'snow_mountains');
+  assert.equal(badTime.active, false);
+  assert.equal(badTime.intensityBoost, 0);
+  const badAlt = computeAlpenglowRimTint(18.5, Number.NaN, Number.NaN, 'snow_mountains');
+  assert.equal(badAlt.active, true);
+  assert.ok(Number.isFinite(badAlt.intensityBoost));
 });

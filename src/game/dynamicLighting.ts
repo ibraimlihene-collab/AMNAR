@@ -598,3 +598,64 @@ export function computeMoonbeamMistGlint(
     active: mistOpacityBoost > 0.005,
   };
 }
+
+
+export interface AlpenglowRimTint {
+  r: number;
+  g: number;
+  b: number;
+  intensityBoost: number;
+  active: boolean;
+}
+
+/**
+ * Pure, NaN-safe evaluator for Atlas dawn/dusk rose-gold alpenglow rim lighting on high peaks.
+ * Activates near sunrise (05:24..07:36) and sunset (17:24..19:36) in open outdoor biomes,
+ * scaling with altitude and clear visibility while remaining inactive underground or at noon/midnight.
+ */
+export function computeAlpenglowRimTint(
+  timeOfDayRaw: number,
+  altitudeMetersRaw: number,
+  weatherVisibilityRaw: number,
+  biome: BiomeId
+): AlpenglowRimTint {
+  if (
+    biome === 'underground_caves' ||
+    biome === 'ancient_city' ||
+    !Number.isFinite(timeOfDayRaw)
+  ) {
+    return { r: 0, g: 0, b: 0, intensityBoost: 0, active: false };
+  }
+
+  const hour = ((timeOfDayRaw % 24) + 24) % 24;
+  const dawnPeak = 6.5;
+  const duskPeak = 18.5;
+  const halfWindow = 1.1;
+
+  const dawnWeight = Math.max(0, 1 - Math.abs(hour - dawnPeak) / halfWindow);
+  const duskWeight = Math.max(0, 1 - Math.abs(hour - duskPeak) / halfWindow);
+  const twilightWeight = Math.max(dawnWeight, duskWeight);
+  if (twilightWeight <= 0.001) {
+    return { r: 0, g: 0, b: 0, intensityBoost: 0, active: false };
+  }
+
+  const vis = Number.isFinite(weatherVisibilityRaw) ? Math.max(0, Math.min(1, weatherVisibilityRaw)) : 0.7;
+  const clarity = Math.max(0, Math.min(1, (vis - 0.25) / 0.75));
+  if (clarity <= 0.01) {
+    return { r: 0, g: 0, b: 0, intensityBoost: 0, active: false };
+  }
+
+  const alt = Number.isFinite(altitudeMetersRaw) ? Math.max(1200, Math.min(3200, altitudeMetersRaw)) : 1650;
+  const altScale = 0.65 + ((alt - 1200) / 2000) * 0.55;
+  const snowBonus = biome === 'snow_mountains' ? 1.25 : 1.0;
+
+  const strength = Math.min(1, twilightWeight * clarity * altScale * snowBonus);
+  const intensityBoost = Number(Math.min(0.26, strength * 0.22).toFixed(3));
+  return {
+    r: Number((0.98 * strength).toFixed(3)),
+    g: Number((0.52 * strength).toFixed(3)),
+    b: Number((0.44 * strength).toFixed(3)),
+    intensityBoost,
+    active: intensityBoost > 0.005,
+  };
+}

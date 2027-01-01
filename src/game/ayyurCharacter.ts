@@ -333,3 +333,40 @@ export function computeAyyurSlopeLeanAngle(
   const rawPitch = grade * 0.42 * speedFactor * crouchScale;
   return Number(Math.max(-0.16, Math.min(0.28, rawPitch)).toFixed(4));
 }
+
+
+export interface WindCloakSway {
+  swayPitchX: number;
+  swayRollZ: number;
+  flutterHz: number;
+}
+
+/**
+ * Pure, NaN-safe wind & sprint sway evaluator for Ayyur's Amazigh cloak/scarf and pendant.
+ * Combines mountain wind strength with forward running speed for natural trailing pitch and lateral flutter.
+ */
+export function computeWindCloakSway(
+  windStrengthRaw: number,
+  horizontalSpeedRaw: number,
+  isSprinting: boolean,
+  elapsedRaw: number
+): WindCloakSway {
+  const wind = Number.isFinite(windStrengthRaw) ? Math.max(0, Math.min(2, windStrengthRaw)) : 0;
+  const speed = Number.isFinite(horizontalSpeedRaw) ? Math.max(0, Math.min(12, horizontalSpeedRaw)) : 0;
+  const elapsed = Number.isFinite(elapsedRaw) ? elapsedRaw : 0;
+
+  const sprintBoost = isSprinting ? 1.28 : 1.0;
+  const speedFactor = Math.min(1, speed / 5.5);
+  const energy = Math.min(1.5, wind * 0.65 + speedFactor * 0.72 * sprintBoost);
+
+  const flutterHz = Number((1.15 + energy * 2.35).toFixed(3));
+  const waveA = Math.sin(elapsed * Math.PI * 2 * flutterHz);
+  const waveB = Math.cos(elapsed * Math.PI * 1.37 * flutterHz);
+
+  const rawPitch = energy * 0.24 + Math.max(0, waveA) * energy * 0.06;
+  const swayPitchX = Number(Math.max(0, Math.min(0.42, rawPitch)).toFixed(4));
+  const rawRoll = (waveA * 0.68 + waveB * 0.32) * (wind * 0.11 + speedFactor * 0.055 * sprintBoost);
+  const swayRollZ = Number(Math.max(-0.26, Math.min(0.26, rawRoll)).toFixed(4));
+
+  return { swayPitchX, swayRollZ, flutterHz };
+}
