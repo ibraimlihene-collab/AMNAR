@@ -2,12 +2,14 @@ import * as THREE from 'three';
 import { DynamicLightSample } from './dynamicLighting';
 
 // Exact generated seamless Middle Atlas PBR albedo texture paths
+const ASSET_BASE = import.meta.env?.BASE_URL ?? './';
+
 export const ASSET_TEXTURES = {
-  masonry: '/src/assets/images/tex_atlas_masonry_1798376026174.jpg',
-  cedarWood: '/src/assets/images/tex_cedar_wood_1798376026371.jpg',
-  mountainGround: '/src/assets/images/tex_mountain_ground_1798376025494.jpg',
-  cedarBark: '/src/assets/images/tex_cedar_bark_1798384212972.jpg',
-  atlasGranite: '/src/assets/images/tex_atlas_granite_1798384214413.jpg',
+  masonry: `${ASSET_BASE}src/assets/images/tex_atlas_masonry_1798376026174.jpg`,
+  cedarWood: `${ASSET_BASE}src/assets/images/tex_cedar_wood_1798376026371.jpg`,
+  mountainGround: `${ASSET_BASE}src/assets/images/tex_mountain_ground_1798376025494.jpg`,
+  cedarBark: `${ASSET_BASE}src/assets/images/tex_cedar_bark_1798384212972.jpg`,
+  atlasGranite: `${ASSET_BASE}src/assets/images/tex_atlas_granite_1798384214413.jpg`,
 } as const;
 
 export interface AssetRegisterEntry {

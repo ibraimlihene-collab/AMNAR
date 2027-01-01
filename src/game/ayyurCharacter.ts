@@ -125,7 +125,7 @@ export interface LoadedAyyurGlb {
   skinnedMeshes: THREE.SkinnedMesh[];
 }
 
-const AYYUR_GLB_URL = '/assets/models/ayyur.glb';
+const AYYUR_GLB_URL = `${import.meta.env?.BASE_URL ?? './'}assets/models/ayyur.glb`;
 
 /**
  * Safely disposes all geometries, materials, and PBR texture maps in an Object3D subtree.
