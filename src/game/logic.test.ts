@@ -1,3 +1,5 @@
+import { computeCinematicDollyEase } from './cinematicDirector';
+import { computeTifinaghResonanceHint } from './puzzleLogic';
 import { computeRegionalCompletionBadge } from './questSystem';
 import { computeEchoReverbWetness } from './soundEngine';
 import { computePackAlertPropagation } from './creatureAI';
@@ -3900,4 +3902,53 @@ test('computeAlpenglowRimTint sanitizes NaN time/altitude/visibility safely', ()
   const badAlt = computeAlpenglowRimTint(18.5, Number.NaN, Number.NaN, 'snow_mountains');
   assert.equal(badAlt.active, true);
   assert.ok(Number.isFinite(badAlt.intensityBoost));
+});
+
+test('computeCinematicDollyEase follows quintic smootherstep boundaries and dampens final segment', () => {
+  const start = computeCinematicDollyEase(0, false, 1);
+  const mid = computeCinematicDollyEase(0.5, false, 1);
+  const endNormal = computeCinematicDollyEase(1, false, 1);
+  const endFinal = computeCinematicDollyEase(1, true, 1);
+  assert.equal(start.easeT, 0);
+  assert.equal(mid.easeT, 0.5);
+  assert.equal(endNormal.easeT, 1);
+  assert.ok(endNormal.dollyPush > endFinal.dollyPush);
+  assert.ok(mid.dramaticTiltRad > 0 && start.dramaticTiltRad === 0);
+});
+
+test('computeCinematicDollyEase scales tilt with drama weight and sanitizes NaN safely', () => {
+  const calm = computeCinematicDollyEase(0.5, false, 0.5);
+  const tense = computeCinematicDollyEase(0.5, false, 1.4);
+  assert.ok(tense.dramaticTiltRad > calm.dramaticTiltRad);
+  const safe = computeCinematicDollyEase(Number.NaN, false, Number.POSITIVE_INFINITY);
+  assert.equal(safe.easeT, 0);
+  assert.equal(safe.dollyPush, 0);
+  assert.ok(Number.isFinite(safe.dramaticTiltRad));
+});
+
+test('computeTifinaghResonanceHint reports silence for zero matches and escalating hints for partial matches', () => {
+  const zero = computeTifinaghResonanceHint([4, 4, 4, 4]);
+  const two = computeTifinaghResonanceHint([0, 1, 4, 4]);
+  const three = computeTifinaghResonanceHint([0, 1, 2, 4]);
+  assert.equal(zero.matchedSlots, 0);
+  assert.equal(zero.isSolved, false);
+  assert.equal(two.matchedSlots, 2);
+  assert.equal(three.matchedSlots, 3);
+  assert.ok(three.toneHz > two.toneHz && two.toneHz > zero.toneHz);
+  assert.notEqual(zero.hintText, three.hintText);
+});
+
+test('computeTifinaghResonanceHint recognizes full Amanar Tifinagh solution (0,1,2,3)', () => {
+  const solved = computeTifinaghResonanceHint([0, 1, 2, 3]);
+  assert.equal(solved.isSolved, true);
+  assert.equal(solved.matchedSlots, 4);
+  assert.equal(solved.resonanceRatio, 1);
+  assert.equal(solved.toneHz, 528);
+});
+
+test('computeTifinaghResonanceHint sanitizes NaN, short arrays, and invalid slot values safely', () => {
+  const bad = computeTifinaghResonanceHint([Number.NaN, 1, Number.POSITIVE_INFINITY]);
+  assert.equal(bad.matchedSlots, 1);
+  assert.equal(bad.isSolved, false);
+  assert.ok(Number.isFinite(bad.resonanceRatio) && Number.isFinite(bad.toneHz));
 });

@@ -510,3 +510,51 @@ export function computePuzzleProgressPercent(puzzles: PuzzleProgress): PuzzlePro
 
   return { solvedCount, totalCount, percent, caveGateOpen, statusLabel };
 }
+
+
+export interface TifinaghResonanceHint {
+  matchedSlots: number;
+  totalSlots: number;
+  resonanceRatio: number;
+  toneHz: number;
+  hintText: string;
+  isSolved: boolean;
+}
+
+/**
+ * Pure, NaN-safe resonance evaluator for the ancient Tifinagh cave lock.
+ * Computes harmonic proximity (0..4 matching dials) to guide the player with audio/visual feedback
+ * without spoiling which individual dial is misaligned.
+ */
+export function computeTifinaghResonanceHint(slotsRaw: readonly number[]): TifinaghResonanceHint {
+  const totalSlots = TIFINAGH_SOLUTION.length;
+  const slots = Array.isArray(slotsRaw) ? slotsRaw : [];
+  let matchedSlots = 0;
+  for (let i = 0; i < totalSlots; i++) {
+    const v = slots[i];
+    if (typeof v === 'number' && Number.isFinite(v) && Math.floor(v) === TIFINAGH_SOLUTION[i]) {
+      matchedSlots += 1;
+    }
+  }
+  const resonanceRatio = Number((matchedSlots / totalSlots).toFixed(3));
+  const toneHz = Math.round(220 + resonanceRatio * 308);
+  const isSolved = matchedSlots === totalSlots;
+  let hintText = 'صمتٌ حجري — الأقراص بعيدة عن التناغم';
+  if (isSolved) {
+    hintText = 'تناغمٌ كامل — انفتحت بوابة أمانار!';
+  } else if (matchedSlots === 3) {
+    hintText = 'اهتزازٌ قوي — قرصٌ واحد يفصلك عن الفتح';
+  } else if (matchedSlots === 2) {
+    hintText = 'رنينٌ واضح — اقتربتَ من توازن الحروف';
+  } else if (matchedSlots === 1) {
+    hintText = 'همسٌ خافت يتردّد داخل القفل';
+  }
+  return {
+    matchedSlots,
+    totalSlots,
+    resonanceRatio,
+    toneHz,
+    hintText,
+    isSolved,
+  };
+}

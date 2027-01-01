@@ -191,6 +191,34 @@ export function computeCinematicLetterboxProgress(
   };
 }
 
+
+export interface CinematicDollyEase {
+  easeT: number;
+  dollyPush: number;
+  dramaticTiltRad: number;
+}
+
+/**
+ * Pure, NaN-safe quintic smootherstep dolly & crane-tilt curve for AMANAR cinematics.
+ * Eliminates velocity kinks at keyframe boundaries when revealing shrines or puzzle gates.
+ */
+export function computeCinematicDollyEase(
+  localTRaw: number,
+  isFinalSegment: boolean,
+  dramaWeightRaw = 1
+): CinematicDollyEase {
+  const t = Number.isFinite(localTRaw) ? Math.max(0, Math.min(1, localTRaw)) : 0;
+  const drama = Number.isFinite(dramaWeightRaw) ? Math.max(0.2, Math.min(1.5, dramaWeightRaw)) : 1;
+  // Ken Perlin quintic smootherstep: 6t^5 - 15t^4 + 10t^3
+  const easeT = Number((t * t * t * (t * (t * 6 - 15) + 10)).toFixed(4));
+  const segScale = isFinalSegment ? 0.28 : 0.68;
+  const dollyPush = Number(Math.min(0.75, easeT * segScale).toFixed(4));
+  const dramaticTiltRad = Number(
+    Math.min(0.045, Math.sin(t * Math.PI) * 0.028 * drama).toFixed(4)
+  );
+  return { easeT, dollyPush, dramaticTiltRad };
+}
+
 export class CinematicDirector {
   private active: ActiveCinematicState | null = null;
   private onComplete: (() => void) | null = null;
@@ -289,9 +317,13 @@ export class CinematicDirector {
     const next = this.active.keyframes[Math.min(kfIdx + 1, this.active.keyframes.length - 1)];
     const safeDur = Number.isFinite(curr.duration) && curr.duration > 0.001 ? curr.duration : 1;
     const localT = Math.max(0, Math.min(1, (this.active.elapsed - acc) / safeDur));
-    // Smoothstep easing for cinematic dolly
-    const ease = localT * localT * (3 - 2 * localT);
-    const blend = kfIdx < this.active.keyframes.length - 1 ? ease * 0.65 : ease * 0.25;
+    // Quintic smootherstep easing for studio cinematic dolly
+    const dolly = computeCinematicDollyEase(
+      localT,
+      kfIdx === this.active.keyframes.length - 1,
+      env?.threatLevel ? 1 + env.threatLevel * 0.35 : 1
+    );
+    const blend = dolly.dollyPush;
     const drift = env
       ? computeCinematicCameraDrift(this.active.elapsed, env.windStrength ?? 0.25, env.threatLevel ?? 0)
       : { dx: 0, dy: 0, dz: 0 };

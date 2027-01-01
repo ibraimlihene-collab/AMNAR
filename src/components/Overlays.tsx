@@ -6,6 +6,7 @@ import {
   MIRROR_SOLUTION,
   SLUICE_SOLUTION,
   TIFINAGH_GLYPHS,
+  computeTifinaghResonanceHint,
   computePuzzleProgressPercent,
   getPuzzleClueHint,
   WORLD_CLUES,
@@ -167,6 +168,23 @@ export const PuzzleModal: React.FC<{
                 );
               })}
             </div>
+            {(() => {
+              const res = computeTifinaghResonanceHint(puzzles.tifinaghSlots);
+              return (
+                <div className="mt-4 px-3 py-2 bg-[#181c23] border border-[#c9954c]/30 text-xs">
+                  <div className="flex items-center justify-between text-[#e6ae57] font-medium">
+                    <span>رنين القفل الحجري: {res.hintText}</span>
+                    <span>{res.matchedSlots}/{res.totalSlots}</span>
+                  </div>
+                  <div className="mt-1.5 h-1.5 bg-[#0e1116] overflow-hidden">
+                    <div
+                      className="h-full bg-[#e6ae57] transition-all duration-300"
+                      style={{ width: `${Math.round(res.resonanceRatio * 100)}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         )}
 
