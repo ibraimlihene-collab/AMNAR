@@ -34,6 +34,8 @@ import {
 import {
   computeWeatherVisibilityFactor,
   createInitialWeatherState,
+  getDefaultGraphicsQuality,
+  isTouchOrMobileViewport,
   getWeatherDisplayName,
   GRAPHICS_PRESETS,
   GraphicsPresetConfig,
@@ -181,7 +183,7 @@ export class AmanarEngine {
   private outcome: GameOutcome = 'none';
   private modalOpen = false;
   private settings: GameSettings = {
-    graphicsQuality: 'medium',
+    graphicsQuality: getDefaultGraphicsQuality(),
     lightingCycle: 'dynamic',
     masterVolume: 0.75,
     musicVolume: 0.55,
@@ -250,8 +252,13 @@ export class AmanarEngine {
   private worldEventDisplayTimer = 0;
 
   // Input state
+  private readonly isMobileDevice: boolean;
   private keys = new Set<string>();
+  private touchMoveX = 0;
+  private touchMoveY = 0;
+  private touchSprint = false;
   private draggingLook = false;
+  private lookPointerId: number | null = null;
   private lastPointerX = 0;
   private lastPointerY = 0;
 
@@ -260,6 +267,8 @@ export class AmanarEngine {
   private disposed = false;
   private lastFrameTime = performance.now();
   private avgFrameMs = 16.6;
+  private perfAutoDowngraded = false;
+  private slowFrameSeconds = 0;
   private lastNearestFireDist = Number.POSITIVE_INFINITY;
   private lastSanctuaryRadius = 5.8;
   private lastSlopeStaminaMult = 1.0;
@@ -282,16 +291,23 @@ export class AmanarEngine {
     })();
 
     // 2. Renderer configuration (modern ACES Filmic + SRGB pipeline)
+    this.isMobileDevice = isTouchOrMobileViewport();
     const width = Math.max(container.clientWidth, 320);
     const height = Math.max(container.clientHeight, 240);
+    if (this.isSoftwareGl) {
+      this.settings = { ...this.settings, graphicsQuality: 'low' };
+    }
     this.activePreset = GRAPHICS_PRESETS[this.settings.graphicsQuality];
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl && !this.activePreset.enablePostProcessing,
+      antialias: !this.isSoftwareGl && !this.isMobileDevice && !this.activePreset.enablePostProcessing,
       powerPreference: 'high-performance',
     });
     this.renderer.setSize(width, height);
+    const prCap = this.isMobileDevice
+      ? Math.min(this.activePreset.pixelRatioCap, 1.0)
+      : this.activePreset.pixelRatioCap;
     this.renderer.setPixelRatio(
-      this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, this.activePreset.pixelRatioCap)
+      this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, prCap)
     );
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -301,6 +317,8 @@ export class AmanarEngine {
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
+    this.renderer.domElement.style.touchAction = 'none';
+    this.renderer.domElement.style.userSelect = 'none';
     this.renderer.domElement.setAttribute('data-testid', 'amanar-canvas');
     container.appendChild(this.renderer.domElement);
 
@@ -365,7 +383,7 @@ export class AmanarEngine {
       this.worldLightPool.push(pl);
     }
 
-    if (!this.isSoftwareGl) {
+    if (!this.isSoftwareGl && (!this.isMobileDevice || this.activePreset.enablePostProcessing)) {
       try {
         this.postProcessing = createPostProcessingPipeline(
           this.renderer,
@@ -826,6 +844,11 @@ export class AmanarEngine {
     this.outcome = outcome;
     document.body.dataset.state = phase;
     this.keys.clear();
+    this.touchMoveX = 0;
+    this.touchMoveY = 0;
+    this.touchSprint = false;
+    this.draggingLook = false;
+    this.lookPointerId = null;
     if (phase !== 'playing') {
       if (document.pointerLockElement === this.renderer.domElement) {
         document.exitPointerLock?.();
@@ -840,6 +863,11 @@ export class AmanarEngine {
     this.modalOpen = open;
     if (open) {
       this.keys.clear();
+      this.touchMoveX = 0;
+      this.touchMoveY = 0;
+      this.touchSprint = false;
+      this.draggingLook = false;
+      this.lookPointerId = null;
       if (document.pointerLockElement === this.renderer.domElement) {
         document.exitPointerLock?.();
       }
@@ -903,7 +931,8 @@ export class AmanarEngine {
     if (!this.isSoftwareGl) {
       const w = Math.max(this.container.clientWidth, 320);
       const h = Math.max(this.container.clientHeight, 240);
-      const pr = Math.min(window.devicePixelRatio || 1, preset.pixelRatioCap);
+      const effectiveCap = this.isMobileDevice ? Math.min(preset.pixelRatioCap, 1.0) : preset.pixelRatioCap;
+      const pr = Math.min(window.devicePixelRatio || 1, effectiveCap);
       this.renderer.setPixelRatio(pr);
       this.renderer.setSize(w, h);
       this.renderer.shadowMap.enabled = preset.shadowMapEnabled;
@@ -924,6 +953,20 @@ export class AmanarEngine {
         }
       }
 
+      if (preset.enablePostProcessing && !this.postProcessing) {
+        try {
+          this.postProcessing = createPostProcessingPipeline(
+            this.renderer,
+            this.scene,
+            this.camera,
+            w,
+            h,
+            preset
+          );
+        } catch {
+          this.postProcessing = null;
+        }
+      }
       this.postProcessing?.applyPreset(preset, w, h, pr);
     }
   }
@@ -1443,7 +1486,19 @@ export class AmanarEngine {
     }
 
     if (this.cinematics.isActive()) {
-      if (code === 'Space' || code === 'Escape' || code === 'Enter') {
+      if (
+        code === 'Space' ||
+        code === 'Escape' ||
+        code === 'Enter' ||
+        code === 'KeyW' ||
+        code === 'KeyA' ||
+        code === 'KeyS' ||
+        code === 'KeyD' ||
+        code === 'ArrowUp' ||
+        code === 'ArrowDown' ||
+        code === 'ArrowLeft' ||
+        code === 'ArrowRight'
+      ) {
         e.preventDefault();
         this.skipCinematic();
       }
@@ -1482,13 +1537,57 @@ export class AmanarEngine {
     }
   };
 
+  public setTouchMove(x: number, y: number) {
+    this.sound.unlock();
+    this.touchMoveX = Number.isFinite(x) ? THREE.MathUtils.clamp(x, -1, 1) : 0;
+    this.touchMoveY = Number.isFinite(y) ? THREE.MathUtils.clamp(y, -1, 1) : 0;
+  }
+
+  public setTouchSprint(active: boolean) {
+    this.sound.unlock();
+    this.touchSprint = Boolean(active);
+  }
+
+  public triggerJump() {
+    if (this.phase !== 'playing' || this.modalOpen) return;
+    this.sound.unlock();
+    if (!this.tryStartClimb()) {
+      this.jumpBufferTimer = 0.14;
+    }
+  }
+
+  public toggleCrouch() {
+    if (this.phase !== 'playing' || this.modalOpen) return;
+    this.sound.unlock();
+    this.crouching = !this.crouching;
+    this.emitHud();
+  }
+
   private onPointerDown = (e: PointerEvent) => {
     if (this.phase !== 'playing' || this.modalOpen) return;
     this.sound.unlock();
-    if (e.button === 0) {
-      this.draggingLook = true;
-      this.lastPointerX = e.clientX;
-      this.lastPointerY = e.clientY;
+    if (this.cinematics.isActive()) {
+      this.skipCinematic();
+    }
+    if (e.pointerType === 'touch' || e.button === 0) {
+      if (
+        e.pointerType !== 'touch' &&
+        document.pointerLockElement !== this.renderer.domElement &&
+        typeof this.renderer.domElement.requestPointerLock === 'function'
+      ) {
+        try {
+          const req = this.renderer.domElement.requestPointerLock() as unknown as Promise<void> | undefined;
+          req?.catch?.(() => {});
+        } catch {
+          // Fallback to drag-look seamlessly
+        }
+      }
+      if (this.lookPointerId === null) {
+        this.draggingLook = true;
+        this.lookPointerId = e.pointerId;
+        this.lastPointerX = e.clientX;
+        this.lastPointerY = e.clientY;
+      }
     } else if (e.button === 2) {
       this.triggerDefensivePulse();
     }
@@ -1501,18 +1600,22 @@ export class AmanarEngine {
     if (document.pointerLockElement === this.renderer.domElement) {
       this.camYaw -= e.movementX * sens;
       this.camPitch = THREE.MathUtils.clamp(this.camPitch + e.movementY * sens * ySign, -0.18, 0.72);
-    } else if (this.draggingLook) {
+    } else if (this.draggingLook && (this.lookPointerId === null || e.pointerId === this.lookPointerId)) {
       const dx = e.clientX - this.lastPointerX;
       const dy = e.clientY - this.lastPointerY;
       this.lastPointerX = e.clientX;
       this.lastPointerY = e.clientY;
-      this.camYaw -= dx * sens * 1.35;
-      this.camPitch = THREE.MathUtils.clamp(this.camPitch + dy * sens * 1.1 * ySign, -0.18, 0.72);
+      const touchBoost = e.pointerType === 'touch' ? 1.55 : 1.35;
+      this.camYaw -= dx * sens * touchBoost;
+      this.camPitch = THREE.MathUtils.clamp(this.camPitch + dy * sens * 1.15 * ySign, -0.18, 0.72);
     }
   };
 
-  private onPointerUp = () => {
-    this.draggingLook = false;
+  private onPointerUp = (e: PointerEvent) => {
+    if (this.lookPointerId === null || e.pointerId === this.lookPointerId) {
+      this.draggingLook = false;
+      this.lookPointerId = null;
+    }
   };
 
   private onContextMenu = (e: MouseEvent) => {
@@ -1564,6 +1667,7 @@ export class AmanarEngine {
     this.renderer.domElement.addEventListener('pointerdown', this.onPointerDown);
     window.addEventListener('pointermove', this.onPointerMove);
     window.addEventListener('pointerup', this.onPointerUp);
+    window.addEventListener('pointercancel', this.onPointerUp);
     this.renderer.domElement.addEventListener('contextmenu', this.onContextMenu);
     this.renderer.domElement.addEventListener('webglcontextlost', this.onContextLost);
     this.renderer.domElement.addEventListener('webglcontextrestored', this.onContextRestored);
@@ -1609,6 +1713,24 @@ export class AmanarEngine {
     this.lastFrameTime = now;
     if (rawMs > 0 && rawMs < 1000) {
       this.avgFrameMs = this.avgFrameMs * 0.88 + rawMs * 0.12;
+    }
+    if (
+      !this.perfAutoDowngraded &&
+      this.settings.graphicsQuality !== 'low' &&
+      rawMs > 0 &&
+      rawMs < 1000
+    ) {
+      if (this.avgFrameMs > 48) {
+        this.slowFrameSeconds += Math.min(rawDt, 0.25);
+        if (this.slowFrameSeconds >= 2.0) {
+          this.perfAutoDowngraded = true;
+          this.settings = { ...this.settings, graphicsQuality: 'low' };
+          this.applyGraphicsPreset(GRAPHICS_PRESETS.low);
+          this.pushNotice('تمّ تفعيل وضع الأداء السريع تلقائيًا لتحسين سلاسة الحركة.');
+        }
+      } else {
+        this.slowFrameSeconds = Math.max(0, this.slowFrameSeconds - rawDt * 0.5);
+      }
     }
     const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
 
@@ -2217,16 +2339,18 @@ export class AmanarEngine {
         this.playerRig.squashY = 0.86;
       }
     } else {
-      // 1. Movement input in camera-relative XZ plane
-      let moveForward = 0;
-      let moveRight = 0;
+      // 1. Movement input in camera-relative XZ plane (keyboard + mobile virtual joystick)
+      let moveForward = this.touchMoveY;
+      let moveRight = this.touchMoveX;
       if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) moveForward += 1;
       if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) moveForward -= 1;
       if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) moveRight += 1;
       if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) moveRight -= 1;
 
-      const isMoving = moveForward !== 0 || moveRight !== 0;
-      const wantsSprint = (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) && !this.crouching;
+      const isMoving = Math.hypot(moveForward, moveRight) > 0.05;
+      const wantsSprint =
+        (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.touchSprint) &&
+        !this.crouching;
       isSprinting = wantsSprint && isMoving && this.survival.stamina > 3;
 
       const baseSpeed = this.crouching ? 3.0 : isSprinting ? 7.9 : 5.1;
@@ -3009,6 +3133,7 @@ export class AmanarEngine {
     this.renderer.domElement.removeEventListener('pointerdown', this.onPointerDown);
     window.removeEventListener('pointermove', this.onPointerMove);
     window.removeEventListener('pointerup', this.onPointerUp);
+    window.removeEventListener('pointercancel', this.onPointerUp);
     this.renderer.domElement.removeEventListener('contextmenu', this.onContextMenu);
     this.renderer.domElement.removeEventListener('webglcontextlost', this.onContextLost);
     this.renderer.domElement.removeEventListener('webglcontextrestored', this.onContextRestored);

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { GameHud } from './components/GameHud';
+import { MobileControls } from './components/MobileControls';
+import { getDefaultGraphicsQuality, isTouchOrMobileViewport } from './game/graphicsConfig';
 import {
   DialogueModal,
   GameOverModal,
@@ -96,7 +98,7 @@ const INITIAL_HUD: HudSnapshot = {
 };
 
 const INITIAL_SETTINGS: GameSettings = {
-  graphicsQuality: 'medium',
+  graphicsQuality: getDefaultGraphicsQuality(),
   lightingCycle: 'dynamic',
   masterVolume: 0.75,
   musicVolume: 0.55,
@@ -126,6 +128,13 @@ export default function App() {
   const [inventoryOpen, setInventoryOpen] = useState(false);
   const [journalOpen, setJournalOpen] = useState(false);
   const [titleSettingsOpen, setTitleSettingsOpen] = useState(false);
+  const [isTouchUi, setIsTouchUi] = useState<boolean>(() => isTouchOrMobileViewport());
+
+  useEffect(() => {
+    const onFirstTouch = () => setIsTouchUi(true);
+    window.addEventListener('touchstart', onFirstTouch, { passive: true, once: true });
+    return () => window.removeEventListener('touchstart', onFirstTouch);
+  }, []);
 
   const closeAllSubModals = useCallback(() => {
     setActiveNpc(null);
@@ -427,6 +436,19 @@ export default function App() {
             handleUpdateSettings({ ...settings, muted: !settings.muted })
           }
           onPause={() => engineRef.current?.setPhase('paused')}
+        />
+      )}
+
+      {/* MOBILE VIRTUAL TOUCH CONTROLS */}
+      {phase === 'playing' && isTouchUi && !isAnyModalOpen && !hud.cinematicCaption && (
+        <MobileControls
+          hud={hud}
+          onMove={(x, y) => engineRef.current?.setTouchMove(x, y)}
+          onSprintChange={(active) => engineRef.current?.setTouchSprint(active)}
+          onJump={() => engineRef.current?.triggerJump()}
+          onCrouch={() => engineRef.current?.toggleCrouch()}
+          onInteract={() => engineRef.current?.interactNearest()}
+          onPulse={() => engineRef.current?.triggerDefensivePulse()}
         />
       )}
 

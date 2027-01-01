@@ -15,6 +15,10 @@
     margin: 0;
     padding: 0;
     overflow: hidden;
+    overscroll-behavior: none;
+    touch-action: manipulation;
+    -webkit-user-select: none;
+    user-select: none;
     font-family: var(--font-sans);
     background-color: #0b0d10;
     color: #ebe6dc;

@@ -292,3 +292,16 @@ export function recommendGraphicsQuality(
     estimatedFps,
   };
 }
+
+export function isTouchOrMobileViewport(): boolean {
+  if (typeof window === 'undefined') return false;
+  const coarse =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(pointer: coarse)').matches;
+  const touchPoints = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0;
+  return coarse || touchPoints || window.innerWidth <= 900;
+}
+
+export function getDefaultGraphicsQuality(): GraphicsQuality {
+  return isTouchOrMobileViewport() ? 'low' : 'medium';
+}

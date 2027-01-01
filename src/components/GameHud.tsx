@@ -575,7 +575,7 @@ export const GameHud: React.FC<GameHudProps> = ({
 
       {/* BOTTOM-RIGHT (RTL Primary): Sleek Compact Survival Vitals */}
       {!hudHidden && (
-        <div className="fixed bottom-3 right-3 w-48 bg-[#0d1117]/78 backdrop-blur-sm border border-[#c9954c]/28 px-2.5 py-2">
+        <div className="fixed bottom-48 right-2 w-40 md:bottom-3 md:right-3 md:w-48 bg-[#0d1117]/78 backdrop-blur-sm border border-[#c9954c]/28 px-2.5 py-2">
           <div className="flex items-baseline justify-between mb-1">
             <span className="text-[11px] font-medium text-[#b8ae9e] flex items-center gap-1">
               <span>الصحة</span>
@@ -716,7 +716,7 @@ export const GameHud: React.FC<GameHudProps> = ({
 
       {/* BOTTOM-CENTER: Sleek 6 Equipment Quick-Slots */}
       {!hudHidden && (
-        <div className="fixed bottom-3 left-1/2 -translate-x-1/2 flex items-end gap-1 pointer-events-auto">
+        <div className="fixed bottom-2 left-1/2 -translate-x-1/2 flex items-end gap-1 pointer-events-auto max-md:scale-85 max-md:origin-bottom md:bottom-3">
           {EQUIPMENT_CATALOG.map((item) => {
             const active = isToolActive(item.id);
             const selected = hud.equipped === item.id;
