@@ -821,3 +821,111 @@ export function summarizePuzzleProgress(puzzles: PuzzleProgress): PuzzleProgress
     items,
   };
 }
+
+export type ExpeditionMilestoneKind = 'puzzle' | 'shrine' | 'brazier' | 'clue';
+
+export interface ExpeditionMilestone {
+  kind: ExpeditionMilestoneKind;
+  kindLabel: string;
+  id: string;
+  title: string;
+  distanceMeters: number;
+  directionLabel: string;
+  x: number;
+  z: number;
+}
+
+/**
+ * Pure, NaN-safe evaluator that selects the nearest remaining exploration milestone
+ * (unsolved puzzle, undiscovered secret shrine, unlit trail brazier, or unfound clue)
+ * with rounded distance and Arabic compass direction.
+ */
+export function computeNextExpeditionMilestone(
+  rawX: number,
+  rawZ: number,
+  story: StoryFlags,
+  puzzles: PuzzleProgress
+): ExpeditionMilestone | null {
+  const x = Number.isFinite(rawX) ? rawX : 0;
+  const z = Number.isFinite(rawZ) ? rawZ : 0;
+
+  const candidates: Array<{
+    kind: ExpeditionMilestoneKind;
+    kindLabel: string;
+    id: string;
+    title: string;
+    x: number;
+    z: number;
+  }> = [];
+
+  for (const loc of PUZZLE_LOCATIONS) {
+    if (puzzles.solved[loc.id]) continue;
+    if (loc.id === 'city_amanar_seal' && !puzzles.caveGateOpen) continue;
+    candidates.push({
+      kind: 'puzzle',
+      kindLabel: 'لغز وختم',
+      id: loc.id,
+      title: loc.title,
+      x: loc.x,
+      z: loc.z,
+    });
+  }
+
+  for (const s of SECRET_SHRINES) {
+    if (story.discoveredShrines.includes(s.id)) continue;
+    candidates.push({
+      kind: 'shrine',
+      kindLabel: 'مزار سري',
+      id: s.id,
+      title: s.name,
+      x: s.x,
+      z: s.z,
+    });
+  }
+
+  for (const b of TRAIL_BRAZIERS) {
+    if (story.litBraziers.includes(b.id)) continue;
+    candidates.push({
+      kind: 'brazier',
+      kindLabel: 'موقد درب',
+      id: b.id,
+      title: b.name,
+      x: b.x,
+      z: b.z,
+    });
+  }
+
+  for (const c of WORLD_CLUES) {
+    if (story.foundClues.includes(c.id)) continue;
+    candidates.push({
+      kind: 'clue',
+      kindLabel: 'شاهد أثري',
+      id: c.id,
+      title: c.title,
+      x: c.x,
+      z: c.z,
+    });
+  }
+
+  let best: (typeof candidates)[number] | null = null;
+  let bestDist = Infinity;
+  for (const cand of candidates) {
+    const d = Math.hypot(cand.x - x, cand.z - z);
+    if (d < bestDist) {
+      bestDist = d;
+      best = cand;
+    }
+  }
+  if (!best) return null;
+
+  return {
+    kind: best.kind,
+    kindLabel: best.kindLabel,
+    id: best.id,
+    title: best.title,
+    distanceMeters: Math.max(0, Math.round(bestDist)),
+    directionLabel: getArabicCompassDirection(best.x - x, best.z - z),
+    x: best.x,
+    z: best.z,
+  };
+}

@@ -41,6 +41,7 @@ import {
 } from './graphicsConfig';
 import { createWorldMaterials, WorldMaterialLibrary } from './materials';
 import { computeThermalVignetteTint, createPostProcessingPipeline, PostProcessingPipeline } from './postProcessing';
+import { computeSprintLodBias } from './streamingLod';
 import { computeBrazierFlameDynamics, computeLandmarkBeaconGlow, computeShrineResonancePulse, computeWindBannerFlutter } from './worldLandmarks';
 import {
   checkChimesSolved,
@@ -1754,11 +1755,17 @@ export class AmanarEngine {
 
     // Rockstar/GTA-style camera-frustum & distance LOD streaming:
     // Objects behind/outside the camera drop to low proxy / cull interior detail and promote instantly when viewed.
+    const sprintLodBias = computeSprintLodBias(
+      this.currentSpeed,
+      this.currentSpeed >= 5.8 && !this.crouching,
+      this.avgFrameMs
+    );
     this.world.streamingLod.update(
       this.camera,
       this.activePreset.lodDistanceMult,
       this.activeInterior?.id ?? null,
-      computeWeatherVisibilityFactor(this.weather, biome)
+      computeWeatherVisibilityFactor(this.weather, biome),
+      sprintLodBias
     );
     for (let i = 0; i < this.world.lodObjects.length; i++) {
       this.world.lodObjects[i].update(this.camera);

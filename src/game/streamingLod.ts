@@ -34,6 +34,42 @@ export interface StreamingLodEvalResult {
  * In dense mountain fog or blizzards, tightens LOD draw distances down to 0.68x
  * to save GPU geometry/draw-call overhead without visible pop-in.
  */
+export interface SprintLodBias {
+  distanceMult: number;
+  graceFrames: number;
+}
+
+/**
+ * Pure, NaN-safe dynamic streaming LOD bias for rapid sprint traversal across Atlas biomes.
+ * - While sprinting smoothly (avgFrameMs <= 22ms), gently boosts forward LOD distance up to 1.12x
+ *   and holds frustum grace frames (5) to reduce landmark pop-in.
+ * - Under frame-time pressure (avgFrameMs > 26ms), trims LOD distance down to 0.78x
+ *   and tightens grace frames (2-3) to protect frame pacing.
+ */
+export function computeSprintLodBias(
+  speedRaw: number,
+  isSprinting: boolean,
+  avgFrameMsRaw = 16.6
+): SprintLodBias {
+  const speed = Number.isFinite(speedRaw) ? Math.max(0, speedRaw) : 0;
+  const frameMs = Number.isFinite(avgFrameMsRaw) && avgFrameMsRaw > 0 ? avgFrameMsRaw : 16.6;
+
+  if (frameMs > 26) {
+    const pressure = Math.min(1, (frameMs - 26) / 24);
+    const distanceMult = Number(Math.max(0.78, 1.0 - pressure * 0.22).toFixed(3));
+    const graceFrames = pressure >= 0.45 ? 2 : 3;
+    return { distanceMult, graceFrames };
+  }
+
+  if (isSprinting && speed >= 4.2 && frameMs <= 22) {
+    const sprintFactor = Math.min(1, (speed - 4.2) / 3.8);
+    const distanceMult = Number((1.0 + sprintFactor * 0.12).toFixed(3));
+    return { distanceMult, graceFrames: 5 };
+  }
+
+  return { distanceMult: 1.0, graceFrames: 4 };
+}
+
 export function computeWeatherLodScale(weatherVisibilityRaw: number): number {
   if (!Number.isFinite(weatherVisibilityRaw)) return 1.0;
   const vis = Math.max(0.25, Math.min(1.0, weatherVisibilityRaw));
@@ -187,10 +223,19 @@ export class StreamingLodController {
     camera: THREE.PerspectiveCamera,
     lodMult: number,
     activeInteriorZoneId: string | null,
-    weatherVisibility = 1.0
+    weatherVisibility = 1.0,
+    sprintBias?: SprintLodBias
   ) {
     const safeBaseMult = Number.isFinite(lodMult) && lodMult > 0 ? lodMult : 1.0;
-    const effectiveLodMult = safeBaseMult * computeWeatherLodScale(weatherVisibility);
+    const safeSprintMult =
+      sprintBias && Number.isFinite(sprintBias.distanceMult) && sprintBias.distanceMult > 0
+        ? Math.max(0.75, Math.min(1.2, sprintBias.distanceMult))
+        : 1.0;
+    const safeGraceFrames =
+      sprintBias && Number.isFinite(sprintBias.graceFrames)
+        ? Math.max(1, Math.min(8, Math.round(sprintBias.graceFrames)))
+        : 4;
+    const effectiveLodMult = safeBaseMult * computeWeatherLodScale(weatherVisibility) * safeSprintMult;
     camera.updateMatrixWorld();
     this.projScreenMatrix.multiplyMatrices(
       camera.projectionMatrix,
@@ -229,7 +274,7 @@ export class StreamingLodController {
         prevLod: node.currentLod,
         isPlayerInside,
         outOfFrustumFrames: node.outOfFrustumFrames - 1,
-        frustumGraceFrames: 4,
+        frustumGraceFrames: safeGraceFrames,
       });
 
       node.currentLod = res.lod;

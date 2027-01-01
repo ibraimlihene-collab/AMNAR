@@ -12,6 +12,7 @@ import {
 import {
   canCraftRecipe,
   computeExpeditionCompletion,
+  computeNextExpeditionMilestone,
   CRAFT_RECIPES,
   evaluateQuests,
   findNearestUnsolvedPuzzle,
@@ -552,6 +553,7 @@ export const JournalModal: React.FC<{
   const [tab, setTab] = useState<'map' | 'quests' | 'clues' | 'bestiary'>('map');
   const quests = evaluateQuests(story, puzzles);
   const nearestPuzzle = findNearestUnsolvedPuzzle(hud.playerX, hud.playerZ, puzzles);
+  const nextMilestone = computeNextExpeditionMilestone(hud.playerX, hud.playerZ, story, puzzles);
   const puzzleSummary = summarizePuzzleProgress(puzzles);
   const sanctuaryNetwork = computeSanctuaryRecoveryBonus(true, hud.braziersLit, 0);
   const expeditionCompletion = computeExpeditionCompletion({
@@ -858,6 +860,29 @@ export const JournalModal: React.FC<{
         {/* TAB 2: QUEST LOG (MAIN / SIDE / SECRET) */}
         {tab === 'quests' && (
           <div className="mt-4 space-y-5 overflow-y-auto amanar-scroll pl-1">
+            <div className="p-3 bg-[#171d26] border border-[#72b5e8]/35 flex flex-wrap items-center justify-between gap-2">
+              {nextMilestone ? (
+                <>
+                  <div className="flex items-center gap-2 text-xs">
+                    <span className="px-2 py-0.5 text-[10px] font-bold bg-[#1d2d3e] text-[#8ec8f6] border border-[#72b5e8]/40">
+                      أقرب هدف · {nextMilestone.kindLabel}
+                    </span>
+                    <span className="font-semibold text-[#f3eadc]">{nextMilestone.title}</span>
+                  </div>
+                  <div className="text-[11px] text-[#c8d8e8] flex items-center gap-2">
+                    <span>الاتجاه: {nextMilestone.directionLabel}</span>
+                    <span className="font-mono-num text-[#f0bc68]" dir="ltr">
+                      {nextMilestone.distanceMeters}m
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <span className="text-xs font-semibold text-[#a5e1bb]">
+                  اكتملت جميع معالم الأطلس المتوسط وألغازه وشواهده.
+                </span>
+              )}
+            </div>
+
             <div className="p-3 bg-[#151a22] border border-[#c9954c]/30">
               <div className="flex items-center justify-between mb-2">
                 <h3 className="text-xs font-bold text-[#d6a051]">تقدّم ألغاز الأطلس</h3>

@@ -25,7 +25,7 @@ import {
   WATER_LEVEL,
   WORLD_PLAY_RADIUS,
 } from './terrainMath';
-import { computeWeatherLodScale, evaluateStreamingLod, StreamingLodController } from './streamingLod';
+import { computeSprintLodBias, computeWeatherLodScale, evaluateStreamingLod, StreamingLodController } from './streamingLod';
 import {
   advanceTimeOfDay,
   formatClockHours,
@@ -99,6 +99,7 @@ import {
   computeDetectorReading,
   computeDetectorWeatherModulation,
   computeExpeditionCompletion,
+  computeNextExpeditionMilestone,
   findNearestUnsolvedPuzzle,
   getArabicCompassDirection,
   summarizePuzzleProgress,
@@ -3242,4 +3243,77 @@ test('Cycle 38: computeShrineResonancePulse sanitizes NaN, Infinity, and negativ
   assert.ok(negRes.haloScaleMult >= 1.0 && negRes.haloScaleMult <= 1.42);
   assert.ok(negRes.bobAmplitude >= 0.12 && negRes.bobAmplitude <= 0.24);
   assert.ok(negRes.spinSpeedMult >= 1.0 && negRes.spinSpeedMult <= 1.85);
+});
+
+// --- Cycle 39: Next expedition milestone navigator & sprint LOD bias ---
+test('Cycle 39: computeNextExpeditionMilestone selects the nearest remaining target with Arabic compass direction', () => {
+  const story = createInitialStoryFlags();
+  const puzzles = createInitialPuzzleProgress();
+  // Stand near brazier_village_gate (-12, 24)
+  const nearBrazier = computeNextExpeditionMilestone(-12, 25, story, puzzles);
+  assert.ok(nearBrazier !== null);
+  assert.equal(nearBrazier.kind, 'brazier');
+  assert.equal(nearBrazier.id, 'brazier_village_gate');
+  assert.equal(nearBrazier.distanceMeters, 1);
+  assert.equal(nearBrazier.directionLabel, 'شمال');
+
+  // After lighting that brazier, nearest shifts to another nearby village target
+  const afterLit = computeNextExpeditionMilestone(
+    -12,
+    25,
+    { ...story, litBraziers: ['brazier_village_gate'] },
+    puzzles
+  );
+  assert.ok(afterLit !== null);
+  assert.notEqual(afterLit.id, 'brazier_village_gate');
+});
+
+test('Cycle 39: computeNextExpeditionMilestone returns null when 100% complete and sanitizes NaN coords', () => {
+  const baseStory = createInitialStoryFlags();
+  const basePuzzles = createInitialPuzzleProgress();
+  const nanRes = computeNextExpeditionMilestone(Number.NaN, Number.POSITIVE_INFINITY, baseStory, basePuzzles);
+  assert.ok(nanRes !== null && Number.isFinite(nanRes.distanceMeters));
+
+  const allDoneStory = {
+    ...baseStory,
+    discoveredShrines: SECRET_SHRINES.map((s) => s.id),
+    litBraziers: TRAIL_BRAZIERS.map((b) => b.id),
+    foundClues: WORLD_CLUES.map((c) => c.id),
+  };
+  const allDonePuzzles = {
+    ...basePuzzles,
+    caveGateOpen: true,
+    solved: Object.fromEntries(
+      Object.keys(basePuzzles.solved).map((k) => [k, true])
+    ) as typeof basePuzzles.solved,
+  };
+  assert.equal(computeNextExpeditionMilestone(0, 0, allDoneStory, allDonePuzzles), null);
+});
+
+test('Cycle 39: computeSprintLodBias boosts distance and grace frames during smooth sprinting', () => {
+  const walk = computeSprintLodBias(4.0, false, 16.6);
+  const sprint = computeSprintLodBias(7.9, true, 16.6);
+  assert.equal(walk.distanceMult, 1.0);
+  assert.equal(walk.graceFrames, 4);
+  assert.ok(sprint.distanceMult > 1.08 && sprint.distanceMult <= 1.12);
+  assert.equal(sprint.graceFrames, 5);
+});
+
+test('Cycle 39: computeSprintLodBias trims LOD distance and grace frames under frame-time pressure', () => {
+  const mildPressure = computeSprintLodBias(7.9, true, 32);
+  const heavyPressure = computeSprintLodBias(7.9, true, 52);
+  assert.ok(mildPressure.distanceMult < 1.0 && mildPressure.distanceMult > 0.85);
+  assert.equal(mildPressure.graceFrames, 3);
+  assert.equal(heavyPressure.distanceMult, 0.78);
+  assert.equal(heavyPressure.graceFrames, 2);
+});
+
+test('Cycle 39: computeSprintLodBias sanitizes NaN, Infinity, and negative inputs safely', () => {
+  const nanRes = computeSprintLodBias(Number.NaN, true, Number.POSITIVE_INFINITY);
+  assert.equal(nanRes.distanceMult, 1.0);
+  assert.equal(nanRes.graceFrames, 4);
+
+  const negRes = computeSprintLodBias(-10, true, -5);
+  assert.equal(negRes.distanceMult, 1.0);
+  assert.equal(negRes.graceFrames, 4);
 });
