@@ -6,6 +6,7 @@ import {
   MIRROR_SOLUTION,
   SLUICE_SOLUTION,
   TIFINAGH_GLYPHS,
+  computeMirrorBeamAlignmentScore,
   computeTifinaghResonanceHint,
   computePuzzleProgressPercent,
   getPuzzleClueHint,
@@ -210,6 +211,17 @@ export const PuzzleModal: React.FC<{
                 </button>
               ))}
             </div>
+            {(() => {
+              const align = computeMirrorBeamAlignmentScore(puzzles.mirrors);
+              return (
+                <div className="mt-3 px-3.5 py-2.5 bg-[#12161d]/80 border border-[#c9954c]/30 flex items-center justify-between gap-3 text-xs">
+                  <span className="text-[#e8decb]">{align.statusLabel}</span>
+                  <span className="font-bold text-[#f0bc68] shrink-0">
+                    {align.scorePercent}% · ({align.alignedCount}/{align.totalMirrors})
+                  </span>
+                </div>
+              );
+            })()}
           </div>
         )}
 

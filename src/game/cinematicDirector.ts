@@ -359,3 +359,43 @@ export class CinematicDirector {
     };
   }
 }
+
+
+export interface CameraShakeEnvelope {
+  offsetX: number;
+  offsetY: number;
+  rollRad: number;
+  active: boolean;
+}
+
+/**
+ * Pure, NaN-safe trauma-squared multi-harmonic camera shake envelope for lightning strikes,
+ * creature roars/impacts, and Amanar defensive pulse casts. Eliminates jagged random jitter.
+ */
+export function computeCameraShakeEnvelope(
+  traumaRaw: number,
+  elapsedRaw: number,
+  maxOffsetMetersRaw = 0.28
+): CameraShakeEnvelope {
+  const trauma = Number.isFinite(traumaRaw) ? Math.max(0, Math.min(1, traumaRaw)) : 0;
+  if (trauma <= 0.01) {
+    return { offsetX: 0, offsetY: 0, rollRad: 0, active: false };
+  }
+  const elapsed = Number.isFinite(elapsedRaw) ? elapsedRaw : 0;
+  const maxOffset = Number.isFinite(maxOffsetMetersRaw)
+    ? Math.max(0.05, Math.min(0.6, maxOffsetMetersRaw))
+    : 0.28;
+
+  const power = trauma * trauma;
+  const amp = power * maxOffset;
+  const waveX = Math.sin(elapsed * 37.0) * 0.65 + Math.cos(elapsed * 61.3 + 1.1) * 0.35;
+  const waveY = Math.cos(elapsed * 43.7 + 0.4) * 0.65 + Math.sin(elapsed * 53.1 + 2.3) * 0.35;
+  const waveRoll = Math.sin(elapsed * 29.4 + 0.8);
+
+  return {
+    offsetX: Number((waveX * amp).toFixed(4)),
+    offsetY: Number((waveY * amp * 0.85).toFixed(4)),
+    rollRad: Number((waveRoll * power * 0.038).toFixed(4)),
+    active: true,
+  };
+}

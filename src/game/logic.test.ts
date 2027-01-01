@@ -1,6 +1,6 @@
 import { computeAdaptiveShadowProfile } from './graphicsConfig';
-import { computeCinematicDollyEase } from './cinematicDirector';
-import { computeTifinaghResonanceHint } from './puzzleLogic';
+import { computeCameraShakeEnvelope, computeCinematicDollyEase } from './cinematicDirector';
+import { computeMirrorBeamAlignmentScore, computeTifinaghResonanceHint } from './puzzleLogic';
 import { computeRegionalCompletionBadge, computeStoryClueCompletionRate } from './questSystem';
 import { computeEchoReverbWetness, computeWindChimeHarmony } from './soundEngine';
 import { computeLanternAvoidanceVector, computePackAlertPropagation } from './creatureAI';
@@ -4273,4 +4273,59 @@ test('computeBrazierFlickerColor sanitizes NaN elapsed time, wind, and phase see
   assert.ok(Number.isFinite(safe.r) && Number.isFinite(safe.g) && Number.isFinite(safe.b));
   assert.ok(safe.intensityScale >= 0.82 && safe.intensityScale <= 1.18);
   assert.ok(safe.emberBlend >= 0 && safe.emberBlend <= 1);
+});
+
+test('computeCameraShakeEnvelope returns inactive zero envelope below threshold and scales quadratically with trauma', () => {
+  const calm = computeCameraShakeEnvelope(0.005, 1.2);
+  const mild = computeCameraShakeEnvelope(0.35, 1.2);
+  const heavy = computeCameraShakeEnvelope(0.9, 1.2);
+  assert.equal(calm.active, false);
+  assert.equal(calm.offsetX, 0);
+  assert.equal(calm.offsetY, 0);
+  assert.equal(calm.rollRad, 0);
+  assert.equal(mild.active, true);
+  assert.equal(heavy.active, true);
+  const mildMag = Math.hypot(mild.offsetX, mild.offsetY);
+  const heavyMag = Math.hypot(heavy.offsetX, heavy.offsetY);
+  assert.ok(heavyMag > mildMag * 3, 'Trauma-squared envelope should grow much stronger at high trauma');
+  assert.ok(Math.abs(heavy.rollRad) <= 0.038);
+});
+
+test('computeCameraShakeEnvelope sanitizes NaN and out-of-range inputs safely', () => {
+  const nanTrauma = computeCameraShakeEnvelope(Number.NaN, 2.0);
+  assert.equal(nanTrauma.active, false);
+  const nanTime = computeCameraShakeEnvelope(0.8, Number.NaN, Number.POSITIVE_INFINITY);
+  assert.equal(nanTime.active, true);
+  assert.ok(Number.isFinite(nanTime.offsetX) && Number.isFinite(nanTime.offsetY) && Number.isFinite(nanTime.rollRad));
+});
+
+test('computeMirrorBeamAlignmentScore awards 100% and full glow when all 3 mirrors match MIRROR_SOLUTION', () => {
+  const solved = computeMirrorBeamAlignmentScore([...MIRROR_SOLUTION]);
+  assert.equal(solved.solved, true);
+  assert.equal(solved.alignedCount, 3);
+  assert.equal(solved.scorePercent, 100);
+  assert.equal(solved.crystalGlow, 1);
+  assert.ok(solved.statusLabel.includes('اشتعل'));
+});
+
+test('computeMirrorBeamAlignmentScore scores partial alignment and 90-degree proximity higher than opposite directions', () => {
+  const opposite = MIRROR_SOLUTION.map((d) => (d + 2) % 4);
+  const nearTwo = [MIRROR_SOLUTION[0], MIRROR_SOLUTION[1], (MIRROR_SOLUTION[2] + 1) % 4];
+  const oppRes = computeMirrorBeamAlignmentScore(opposite);
+  const nearRes = computeMirrorBeamAlignmentScore(nearTwo);
+  assert.equal(oppRes.alignedCount, 0);
+  assert.equal(oppRes.scorePercent, 0);
+  assert.equal(nearRes.alignedCount, 2);
+  assert.equal(nearRes.solved, false);
+  assert.ok(nearRes.scorePercent > 75 && nearRes.scorePercent < 100);
+  assert.ok(nearRes.crystalGlow > oppRes.crystalGlow);
+});
+
+test('computeMirrorBeamAlignmentScore handles negative wrap-around, NaN, and short arrays safely', () => {
+  const wrapped = computeMirrorBeamAlignmentScore(MIRROR_SOLUTION.map((d) => d - 4));
+  assert.equal(wrapped.solved, true);
+  const bad = computeMirrorBeamAlignmentScore([Number.NaN]);
+  assert.equal(bad.solved, false);
+  assert.equal(bad.alignedCount, 0);
+  assert.ok(Number.isFinite(bad.crystalGlow) && bad.scorePercent === 0);
 });

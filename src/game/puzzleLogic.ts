@@ -558,3 +558,63 @@ export function computeTifinaghResonanceHint(slotsRaw: readonly number[]): Tifin
     isSolved,
   };
 }
+
+
+export interface MirrorBeamAlignment {
+  alignedCount: number;
+  totalMirrors: number;
+  scorePercent: number;
+  crystalGlow: number;
+  statusLabel: string;
+  solved: boolean;
+}
+
+/**
+ * Pure, NaN-safe alignment evaluator for the 3 ancient cedar-forest bronze mirrors.
+ * Scores both exact matches and 90-degree proximity (mod 4) to drive real-time crystal shimmer
+ * and clear Arabic guidance without breaking puzzle immersion.
+ */
+export function computeMirrorBeamAlignmentScore(mirrorsRaw: readonly number[]): MirrorBeamAlignment {
+  const totalMirrors = MIRROR_SOLUTION.length;
+  const mirrors = Array.isArray(mirrorsRaw) ? mirrorsRaw : [];
+  let alignedCount = 0;
+  let scoreAccum = 0;
+
+  for (let i = 0; i < totalMirrors; i++) {
+    const raw = mirrors[i];
+    if (typeof raw !== 'number' || !Number.isFinite(raw)) continue;
+    const norm = ((Math.floor(raw) % 4) + 4) % 4;
+    const target = MIRROR_SOLUTION[i];
+    const diff = Math.abs(norm - target);
+    const circularDist = Math.min(diff, 4 - diff);
+    if (circularDist === 0) {
+      alignedCount += 1;
+      scoreAccum += 1.0;
+    } else if (circularDist === 1) {
+      scoreAccum += 0.45;
+    }
+  }
+
+  const ratio = scoreAccum / totalMirrors;
+  const scorePercent = Math.round(ratio * 100);
+  const solved = alignedCount === totalMirrors;
+  const crystalGlow = Number((0.18 + ratio * 0.82).toFixed(3));
+
+  let statusLabel = 'الشعاع مشتّت — أدر المرايا نحو الموشور';
+  if (solved) {
+    statusLabel = 'توحّد شعاع الغسق — اشتعل الموشور العتيق!';
+  } else if (alignedCount === 2) {
+    statusLabel = 'وهجٌ ساطع — مرآة واحدة فقط تحتاج ضبطاً';
+  } else if (alignedCount === 1 || scorePercent >= 45) {
+    statusLabel = 'انعكاسٌ جزئي — الشعاع يقترب من المركز';
+  }
+
+  return {
+    alignedCount,
+    totalMirrors,
+    scorePercent,
+    crystalGlow,
+    statusLabel,
+    solved,
+  };
+}

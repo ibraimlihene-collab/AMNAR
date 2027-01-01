@@ -133,7 +133,7 @@ import {
   SUPPLY_CHESTS,
   TRAIL_BRAZIERS,
 } from './questSystem';
-import { CinematicDirector } from './cinematicDirector';
+import { CinematicDirector, computeCameraShakeEnvelope } from './cinematicDirector';
 import { buildConnectedWorld, BuiltWorld, WorldInteractable } from './worldBuilder';
 
 // Pre-allocated zero-GC scratch vectors
@@ -3040,11 +3040,11 @@ export class AmanarEngine {
     const smooth = 1 - Math.exp(-(this.modalOpen ? 5.5 : 10.5) * dt);
     this.camera.position.lerp(_camDesired, smooth);
 
-    // Decaying trauma^2 camera shake on pulse/damage
-    if (this.trauma > 0.01) {
-      const shake = this.trauma * this.trauma * 0.35;
-      this.camera.position.x += (Math.random() - 0.5) * shake;
-      this.camera.position.y += (Math.random() - 0.5) * shake;
+    // Decaying trauma^2 multi-harmonic camera shake on pulse/damage/lightning
+    const shake = computeCameraShakeEnvelope(this.trauma, this.elapsedSeconds);
+    if (shake.active) {
+      this.camera.position.x += shake.offsetX;
+      this.camera.position.y += shake.offsetY;
     }
 
     _camLook.set(
