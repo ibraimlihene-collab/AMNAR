@@ -890,3 +890,40 @@ export function computeFlashlightDazzleFactor(
   const telegraphSlowScale = Number(Math.max(0.52, 1 - maxTeleDrop * (0.35 + prox * 0.65)).toFixed(3));
   return { speedScale, telegraphSlowScale, dazzled: true };
 }
+
+export interface PackAlertPropagation {
+  propagatedAlert: number;
+  shouldInvestigate: boolean;
+  effectiveRange: number;
+}
+
+/**
+ * Pure, NaN-safe pack coordination & acoustic alert propagation between Middle Atlas creatures.
+ */
+export function computePackAlertPropagation(
+  sourceAlertnessRaw: number,
+  distanceBetweenRaw: number,
+  nightFactorRaw = 0.5,
+  pulseTriggered = false
+): PackAlertPropagation {
+  const srcAlert = Number.isFinite(sourceAlertnessRaw)
+    ? Math.max(0, Math.min(1, sourceAlertnessRaw))
+    : 0;
+  const dist = Number.isFinite(distanceBetweenRaw) ? Math.max(0, distanceBetweenRaw) : 999;
+  const night = Number.isFinite(nightFactorRaw) ? Math.max(0, Math.min(1, nightFactorRaw)) : 0.5;
+
+  const effectiveRange = Number((18 + night * 10 + (pulseTriggered ? 12 : 0)).toFixed(2));
+  if (dist >= effectiveRange || (srcAlert < 0.35 && !pulseTriggered)) {
+    return { propagatedAlert: 0, shouldInvestigate: false, effectiveRange };
+  }
+
+  const falloff = Math.max(0, 1 - dist / effectiveRange);
+  const baseSignal = pulseTriggered ? Math.max(srcAlert, 0.78) : srcAlert;
+  const nightBoost = 0.85 + night * 0.35;
+  const propagatedAlert = Number(Math.min(1, baseSignal * falloff * nightBoost * 0.75).toFixed(3));
+  return {
+    propagatedAlert,
+    shouldInvestigate: propagatedAlert >= 0.24,
+    effectiveRange,
+  };
+}

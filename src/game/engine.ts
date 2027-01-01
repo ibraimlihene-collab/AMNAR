@@ -5,6 +5,7 @@ import {
   computeStealthStatus,
   createInitialCreatures,
   stepCreatures,
+  computePackAlertPropagation,
 } from './creatureAI';
 import {
   advanceTimeOfDay,
@@ -60,7 +61,7 @@ import {
   computeClueBeaconShimmer,
   WORLD_CLUES,
 } from './puzzleLogic';
-import { AmanarSoundEngine, computeFootstepWeatherModulation, computeSubterraneanAcousticProfile, FootstepSurface } from './soundEngine';
+import { AmanarSoundEngine, computeEchoReverbWetness, computeFootstepWeatherModulation, computeSubterraneanAcousticProfile, FootstepSurface } from './soundEngine';
 import { FootstepVfxSystem } from './footstepVfx';
 import {
   applyCreatureDamage,
@@ -2770,6 +2771,16 @@ export class AmanarEngine {
         const rightZ = -Math.sin(this.playerYaw);
         const pan = Math.max(-1, Math.min(1, (dx * rightX + dz * rightZ) / Math.max(1, nearestDist)));
         this.sound.playThreatWhisper(pan, Math.max(0.45, 1 - nearestDist / 32));
+        const nightWeight = this.latestLightSample.lampGlowFactor;
+        for (const mate of this.creatures) {
+          if (mate.id === nearestAlert.id || mate.state === 'chase' || mate.state === 'stunned') continue;
+          const packDist = Math.hypot(mate.x - nearestAlert.x, mate.z - nearestAlert.z);
+          const prop = computePackAlertPropagation(0.88, packDist, nightWeight, this.pulseTimer > 0);
+          if (prop.shouldInvestigate) {
+            mate.state = 'investigate';
+            mate.alertTimer = Math.max(mate.alertTimer, 4.5 * prop.propagatedAlert);
+          }
+        }
       }
     }
     if (aiRes.triggeredTelegraph) {
@@ -2868,7 +2879,8 @@ export class AmanarEngine {
     this.fog.density = THREE.MathUtils.damp(this.fog.density, targetDensity, 2.2, dt);
 
     const threat = this.computeNearbyThreat().level;
-    this.sound.updateAmbience(biome, threat, dt, this.survival.dread, this.weather.windStrength, this.weather.wetness, this.weather.snowIntensity, getAltitudeMeters(this.playerY), this.survival.inSafeZone);
+    const echoProfile = computeEchoReverbWetness(biome, this.indoorBlend, this.activeInterior ? 4 : 14);
+    this.sound.updateAmbience(biome, Math.max(threat, echoProfile.wetness * 0.15), dt, this.survival.dread, this.weather.windStrength, this.weather.wetness, this.weather.snowIntensity, getAltitudeMeters(this.playerY), this.survival.inSafeZone);
 
     // Rhythmic exhaustion & critical-wound breathing driven by computePhysicalExhaustionState
     const physExhaustion = computePhysicalExhaustionState(

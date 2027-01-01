@@ -1,3 +1,5 @@
+import { computeEchoReverbWetness } from './soundEngine';
+import { computePackAlertPropagation } from './creatureAI';
 import { computeAuroraNightIntensity } from './worldLandmarks';
 import { computeWetSurfaceRoughness } from './materials';
 import test from 'node:test';
@@ -3652,4 +3654,48 @@ test('computeDynamicInstancedCount handles zero, negative, and NaN counts safely
   assert.equal(computeDynamicInstancedCount(-10, 'medium', 16.6), 0);
   assert.equal(computeDynamicInstancedCount(Number.NaN, 'high', Number.NaN), 0);
   assert.equal(computeDynamicInstancedCount(1, 'low', 90), 1);
+});
+
+test('computeEchoReverbWetness produces deep stone echo in caves/ancient city and crisp ambience outdoors', () => {
+  const cave = computeEchoReverbWetness('underground_caves', 0, 4);
+  const city = computeEchoReverbWetness('ancient_city', 0, 6);
+  const forest = computeEchoReverbWetness('cedar_forest', 0, 18);
+  assert.ok(cave.wetness > forest.wetness && cave.decaySeconds > 2.0);
+  assert.ok(city.wetness > forest.wetness && city.lowpassHz < forest.lowpassHz);
+  assert.ok(forest.wetness >= 0.05 && forest.wetness <= 0.25);
+});
+
+test('computeEchoReverbWetness blends Kasbah interior reflections and sanitizes NaN', () => {
+  const outside = computeEchoReverbWetness('village', 0, 16);
+  const inside = computeEchoReverbWetness('village', 1, 3);
+  assert.ok(inside.wetness > outside.wetness);
+  assert.ok(inside.lowpassHz < outside.lowpassHz);
+  const safe = computeEchoReverbWetness('village', Number.NaN, Number.POSITIVE_INFINITY);
+  assert.ok(Number.isFinite(safe.wetness) && Number.isFinite(safe.decaySeconds) && Number.isFinite(safe.lowpassHz));
+});
+
+test('computePackAlertPropagation transfers alertness to nearby packmates and drops to zero out of range', () => {
+  const near = computePackAlertPropagation(0.9, 8, 0.8, false);
+  const far = computePackAlertPropagation(0.9, 60, 0.8, false);
+  assert.equal(near.shouldInvestigate, true);
+  assert.ok(near.propagatedAlert > 0.3 && near.propagatedAlert <= 1.0);
+  assert.equal(far.shouldInvestigate, false);
+  assert.equal(far.propagatedAlert, 0);
+});
+
+test('computePackAlertPropagation extends hearing range at night and on defensive pulse', () => {
+  const dayCalm = computePackAlertPropagation(0.8, 22, 0.0, false);
+  const nightPulse = computePackAlertPropagation(0.8, 22, 1.0, true);
+  assert.equal(dayCalm.shouldInvestigate, false);
+  assert.equal(nightPulse.shouldInvestigate, true);
+  assert.ok(nightPulse.effectiveRange > dayCalm.effectiveRange);
+});
+
+test('computePackAlertPropagation sanitizes NaN, negative distances, and low alertness safely', () => {
+  const low = computePackAlertPropagation(0.15, 5, 0.5, false);
+  assert.equal(low.shouldInvestigate, false);
+  assert.equal(low.propagatedAlert, 0);
+  const safe = computePackAlertPropagation(Number.NaN, Number.NaN, Number.NaN, false);
+  assert.equal(safe.propagatedAlert, 0);
+  assert.ok(Number.isFinite(safe.effectiveRange));
 });

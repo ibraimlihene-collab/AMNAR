@@ -1077,3 +1077,61 @@ export class AmanarSoundEngine {
     }
   }
 }
+
+export interface EchoReverbProfile {
+  wetness: number; // 0.05..0.85 acoustic echo mix
+  decaySeconds: number; // 0.35..2.8 tail length
+  lowpassHz: number; // 1400..4600 acoustic damping
+}
+
+/**
+ * Pure, NaN-safe dynamic acoustic echo/reverb profile across Atlas environments.
+ */
+export function computeEchoReverbWetness(
+  biome: BiomeId,
+  indoorBlendRaw: number,
+  wallProximityRaw = 12
+): EchoReverbProfile {
+  const indoor = Number.isFinite(indoorBlendRaw) ? Math.max(0, Math.min(1, indoorBlendRaw)) : 0;
+  const wallDist = Number.isFinite(wallProximityRaw) ? Math.max(0.5, Math.min(40, wallProximityRaw)) : 12;
+
+  let baseWet = 0.14;
+  let baseDecay = 0.55;
+  let baseLp = 4200;
+
+  if (biome === 'underground_caves') {
+    baseWet = 0.72;
+    baseDecay = 2.45;
+    baseLp = 1950;
+  } else if (biome === 'ancient_city') {
+    baseWet = 0.64;
+    baseDecay = 2.15;
+    baseLp = 2250;
+  } else if (biome === 'mountain_ruins') {
+    baseWet = 0.36;
+    baseDecay = 1.25;
+    baseLp = 3100;
+  } else if (biome === 'snow_mountains') {
+    baseWet = 0.22;
+    baseDecay = 0.95;
+    baseLp = 3650;
+  } else if (biome === 'fog_valley') {
+    baseWet = 0.26;
+    baseDecay = 1.05;
+    baseLp = 2900;
+  } else if (biome === 'village') {
+    baseWet = 0.18;
+    baseDecay = 0.68;
+    baseLp = 3850;
+  }
+
+  const wallBoost = Math.max(0, 1 - wallDist / 16) * 0.14;
+  const indoorWet = baseWet + indoor * (0.42 - baseWet) * 0.65 + wallBoost;
+  const wetness = Number(Math.max(0.05, Math.min(0.85, indoorWet)).toFixed(3));
+  const decaySeconds = Number(
+    Math.max(0.35, Math.min(2.8, baseDecay * (1 - indoor * 0.22) + wallBoost * 0.8)).toFixed(3)
+  );
+  const lowpassHz = Math.round(Math.max(1400, Math.min(4600, baseLp - indoor * 650)));
+
+  return { wetness, decaySeconds, lowpassHz };
+}
