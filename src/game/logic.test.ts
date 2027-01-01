@@ -1,3 +1,4 @@
+import { computeAdaptiveShadowProfile } from './graphicsConfig';
 import { computeCinematicDollyEase } from './cinematicDirector';
 import { computeTifinaghResonanceHint } from './puzzleLogic';
 import { computeRegionalCompletionBadge } from './questSystem';
@@ -59,6 +60,7 @@ import {
   computeFrostShiverIntensity,
   computePhysicalExhaustionState,
   computeAltitudeHypothermiaRisk,
+  computeRemedySynergyBonus,
   computeSanctuaryRecoveryBonus,
   computeHeartbeatInterval,
   isLowBatteryWarning,
@@ -4117,4 +4119,50 @@ test('computeSubterraneanFocusProfile responds to Kasbah interior blend and sani
   const safe = computeSubterraneanFocusProfile('village', Number.NaN, false);
   assert.equal(safe.active, false);
   assert.ok(Number.isFinite(safe.bloomScale));
+});
+
+test('computeAdaptiveShadowProfile scales shadow span and cadence by quality, FPS pressure, and fog', () => {
+  const ultraClear = computeAdaptiveShadowProfile('ultra', 16, 1.0);
+  const lowClear = computeAdaptiveShadowProfile('low', 16, 1.0);
+  const stressedFog = computeAdaptiveShadowProfile('high', 44, 0.3);
+  assert.ok(ultraClear.frustumHalfSpan > lowClear.frustumHalfSpan);
+  assert.equal(ultraClear.updateEveryNFrames, 1);
+  assert.equal(lowClear.updateEveryNFrames, 2);
+  assert.equal(stressedFog.updateEveryNFrames, 3);
+  assert.ok(stressedFog.frustumHalfSpan < ultraClear.frustumHalfSpan);
+});
+
+test('computeAdaptiveShadowProfile sanitizes NaN frame time and visibility safely', () => {
+  const safe = computeAdaptiveShadowProfile('medium', Number.NaN, Number.POSITIVE_INFINITY);
+  assert.ok(safe.frustumHalfSpan >= 18 && safe.frustumHalfSpan <= 68);
+  assert.ok(Number.isFinite(safe.bias) && safe.updateEveryNFrames >= 1);
+});
+
+test('computeRemedySynergyBonus is neutral outdoors and boosts recovery inside safe zones', () => {
+  const outdoor = computeRemedySynergyBonus(false, 31.5, 0.8);
+  const hearth = computeRemedySynergyBonus(true, 31.5, 0.8);
+  assert.equal(outdoor.active, false);
+  assert.equal(outdoor.healMultiplier, 1.0);
+  assert.equal(outdoor.dreadRelief, 0);
+  assert.equal(hearth.active, true);
+  assert.ok(hearth.healMultiplier > 1.2);
+  assert.ok(hearth.warmthBonusC > 1.0);
+  assert.ok(hearth.dreadRelief > 0.2);
+});
+
+test('useInventoryConsumable applies hearthside remedy synergy to thyme salve and spiced tea', () => {
+  const inv = createInitialInventory();
+  const coldSafe = { ...createInitialSurvivalState(), inSafeZone: true, health: 40, dread: 0.7, temperature: 32.0 };
+  const salveRes = useInventoryConsumable(coldSafe, inv, 'item_thyme_salve');
+  assert.ok(salveRes.survival.health > 78);
+  assert.ok(salveRes.survival.dread < 0.7);
+  const teaRes = useInventoryConsumable(coldSafe, inv, 'item_spiced_tea');
+  assert.equal(teaRes.survival.temperature, 37.0);
+  assert.ok(teaRes.survival.dread < 0.7);
+});
+
+test('computeRemedySynergyBonus sanitizes NaN temperature and dread safely', () => {
+  const safe = computeRemedySynergyBonus(true, Number.NaN, Number.POSITIVE_INFINITY);
+  assert.equal(safe.active, true);
+  assert.ok(Number.isFinite(safe.healMultiplier) && Number.isFinite(safe.warmthBonusC) && Number.isFinite(safe.dreadRelief));
 });

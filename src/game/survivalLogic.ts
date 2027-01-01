@@ -479,6 +479,37 @@ export function applyCreatureDamage(state: SurvivalState, rawDamage: number): Su
   };
 }
 
+export interface RemedySynergyBonus {
+  healMultiplier: number;
+  warmthBonusC: number;
+  dreadRelief: number;
+  active: boolean;
+}
+
+/**
+ * Pure, NaN-safe hearthside remedy synergy evaluator.
+ * Using Atlas thyme salve or spiced tea inside a warm safe sanctuary amplifies recovery
+ * and soothes lingering psychological dread.
+ */
+export function computeRemedySynergyBonus(
+  inSafeZone: boolean,
+  temperatureRaw: number,
+  dreadRaw = 0
+): RemedySynergyBonus {
+  if (!inSafeZone) {
+    return { healMultiplier: 1.0, warmthBonusC: 0, dreadRelief: 0, active: false };
+  }
+  const temp = Number.isFinite(temperatureRaw) ? Math.max(25, Math.min(42, temperatureRaw)) : 36.8;
+  const dread = Number.isFinite(dreadRaw) ? Math.max(0, Math.min(1, dreadRaw)) : 0;
+
+  const coldNeed = temp < 35.5 ? Math.min(1, (35.5 - temp) / 4.5) : 0;
+  const healMultiplier = Number((1.22 + coldNeed * 0.13).toFixed(3));
+  const warmthBonusC = Number((0.9 + coldNeed * 1.1).toFixed(2));
+  const dreadRelief = Number(Math.min(0.28, 0.12 + dread * 0.16).toFixed(3));
+
+  return { healMultiplier, warmthBonusC, dreadRelief, active: true };
+}
+
 export function useInventoryConsumable(
   survival: SurvivalState,
   inventory: InventoryItem[],
@@ -492,13 +523,30 @@ export function useInventoryConsumable(
   const nextSurvival = { ...survival };
   let message: string | null = null;
 
+  const synergy = computeRemedySynergyBonus(
+    nextSurvival.inSafeZone,
+    nextSurvival.temperature,
+    nextSurvival.dread
+  );
+
   if (itemId === 'item_thyme_salve') {
-    nextSurvival.health = Math.min(nextSurvival.maxHealth, nextSurvival.health + 38);
-    message = 'تمّ استعمال مرهم زعتر الأطلس (+38 صحة).';
+    const healAmt = Math.round(38 * synergy.healMultiplier);
+    nextSurvival.health = Math.min(nextSurvival.maxHealth, nextSurvival.health + healAmt);
+    if (synergy.active) {
+      nextSurvival.dread = Math.max(0, nextSurvival.dread - synergy.dreadRelief);
+    }
+    message = synergy.active
+      ? `تمّ استعمال مرهم زعتر الأطلس قرب الموقد (+${healAmt} صحة، تهدئة الرهبة).`
+      : 'تمّ استعمال مرهم زعتر الأطلس (+38 صحة).';
   } else if (itemId === 'item_spiced_tea') {
-    nextSurvival.temperature = Math.min(37.0, nextSurvival.temperature + 4.5);
-    nextSurvival.stamina = Math.min(nextSurvival.maxStamina, nextSurvival.stamina + 50);
-    message = 'شربتَ من قارورة الشاي الدافئ (+دفء، +طاقة تحمّل).';
+    nextSurvival.temperature = Math.min(37.0, nextSurvival.temperature + 4.5 + synergy.warmthBonusC);
+    nextSurvival.stamina = Math.min(nextSurvival.maxStamina, nextSurvival.stamina + Math.round(50 * synergy.healMultiplier));
+    if (synergy.active) {
+      nextSurvival.dread = Math.max(0, nextSurvival.dread - synergy.dreadRelief);
+    }
+    message = synergy.active
+      ? 'شربتَ الشاي الدافئ قرب الموقد (+دفء مضاعف، +طاقة، تهدئة الرهبة).'
+      : 'شربتَ من قارورة الشاي الدافئ (+دفء، +طاقة تحمّل).';
   } else if (itemId === 'item_cell_charge') {
     nextSurvival.battery = Math.min(100, nextSurvival.battery + 60);
     message = 'تمّ استبدال خلية الشحن (+60% بطارية).';

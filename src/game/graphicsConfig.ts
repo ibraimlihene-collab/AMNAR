@@ -324,3 +324,40 @@ export function computeDynamicInstancedCount(
   const ratio = Math.max(0.25, Math.min(1.0, baseRatio * pressureScale));
   return Math.max(1, Math.min(maxCount, Math.round(maxCount * ratio)));
 }
+
+
+export interface AdaptiveShadowProfile {
+  frustumHalfSpan: number;
+  bias: number;
+  updateEveryNFrames: number;
+}
+
+/**
+ * Pure, NaN-safe adaptive shadow frustum & update-cadence optimizer for PC & mobile GPUs.
+ * Tightens shadow span under dense fog/storms or frame pressure (> 28ms) to keep shadows crisp
+ * without stalling GPU fillrate.
+ */
+export function computeAdaptiveShadowProfile(
+  quality: GraphicsQuality,
+  avgFrameMsRaw = 16.6,
+  weatherVisibilityRaw = 1.0
+): AdaptiveShadowProfile {
+  const frameMs = Number.isFinite(avgFrameMsRaw) && avgFrameMsRaw > 0 ? avgFrameMsRaw : 16.6;
+  const vis = Number.isFinite(weatherVisibilityRaw)
+    ? Math.max(0.2, Math.min(1.0, weatherVisibilityRaw))
+    : 1.0;
+
+  const baseSpan =
+    quality === 'low' ? 28 : quality === 'medium' ? 40 : quality === 'high' ? 54 : 66;
+  const pressureScale = frameMs > 28 ? Math.max(0.68, 1 - ((frameMs - 28) / 36) * 0.32) : 1.0;
+  const visScale = 0.65 + vis * 0.35;
+  const frustumHalfSpan = Math.max(18, Math.min(68, Math.round(baseSpan * pressureScale * visScale)));
+
+  const bias = Number(
+    (quality === 'low' ? -0.00075 : quality === 'medium' ? -0.00055 : -0.00042).toFixed(5)
+  );
+  const updateEveryNFrames =
+    frameMs > 38 ? 3 : quality === 'low' || frameMs > 28 ? 2 : 1;
+
+  return { frustumHalfSpan, bias, updateEveryNFrames };
+}
