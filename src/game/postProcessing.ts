@@ -211,6 +211,41 @@ export interface PostProcessingPipeline {
   dispose: () => void;
 }
 
+export interface PulseChromaticAberration {
+  aberrationStrength: number;
+  threatPulseBoost: number;
+  active: boolean;
+}
+
+/**
+ * Pure, NaN-safe short-lived chromatic aberration & edge-vignette surge evaluator.
+ * Triggers a crisp sensory shockwave when Ayyur unleashes the defensive pulse [F]
+ * or absorbs a creature strike, plus subtle peripheral dread shimmer.
+ */
+export function computePulseChromaticAberration(
+  pulseTimerRaw: number,
+  damageFlashRaw: number,
+  dreadLevelRaw = 0
+): PulseChromaticAberration {
+  const pulse = Number.isFinite(pulseTimerRaw) ? Math.max(0, Math.min(1, pulseTimerRaw / 0.72)) : 0;
+  const dmg = Number.isFinite(damageFlashRaw) ? Math.max(0, Math.min(1, damageFlashRaw)) : 0;
+  const rawDread = Number.isFinite(dreadLevelRaw) ? Math.max(0, dreadLevelRaw) : 0;
+  const dreadNorm = Math.min(1, rawDread > 1 ? rawDread / 100 : rawDread);
+  const dreadEdge = dreadNorm > 0.65 ? (dreadNorm - 0.65) / 0.35 : 0;
+
+  const aberrationStrength = Number(
+    Math.min(1, pulse * 0.75 + dmg * 0.85 + dreadEdge * 0.28).toFixed(3)
+  );
+  const threatPulseBoost = Number(
+    Math.min(0.45, pulse * 0.32 + dmg * 0.38 + dreadEdge * 0.12).toFixed(3)
+  );
+  return {
+    aberrationStrength,
+    threatPulseBoost,
+    active: aberrationStrength > 0.02,
+  };
+}
+
 export function createPostProcessingPipeline(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,

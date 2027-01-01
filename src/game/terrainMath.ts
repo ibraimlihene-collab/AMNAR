@@ -844,3 +844,54 @@ export function computeSlopeMovementProfile(
   }
   return { speedMult: 1.0, staminaCostMult: 1.0, grade };
 }
+
+export interface BiomeTransitionBlend {
+  primaryBiome: BiomeId;
+  secondaryBiome: BiomeId;
+  blendWeight: number;
+}
+
+/**
+ * Pure, NaN-safe biome boundary transition evaluator across the 7 Middle Atlas regions.
+ * Probes cardinal neighbors at sampleOffset meters to return a smooth border blendWeight (0..0.5)
+ * for seamless fog and atmospheric transitions when crossing between regions.
+ */
+export function computeBiomeTransitionBlend(
+  xRaw: number,
+  zRaw: number,
+  sampleOffsetRaw = 8
+): BiomeTransitionBlend {
+  const x = Number.isFinite(xRaw) ? xRaw : 0;
+  const z = Number.isFinite(zRaw) ? zRaw : 0;
+  const offset =
+    Number.isFinite(sampleOffsetRaw) && sampleOffsetRaw > 0
+      ? Math.max(2, Math.min(24, sampleOffsetRaw))
+      : 8;
+
+  const primaryBiome = getBiomeAt(x, z);
+  const neighbors: BiomeId[] = [
+    getBiomeAt(x + offset, z),
+    getBiomeAt(x - offset, z),
+    getBiomeAt(x, z + offset),
+    getBiomeAt(x, z - offset),
+  ];
+
+  const counts = new Map<BiomeId, number>();
+  for (const nb of neighbors) {
+    if (nb !== primaryBiome) {
+      counts.set(nb, (counts.get(nb) ?? 0) + 1);
+    }
+  }
+
+  let secondaryBiome: BiomeId = primaryBiome;
+  let bestCount = 0;
+  counts.forEach((cnt, bId) => {
+    if (cnt > bestCount) {
+      bestCount = cnt;
+      secondaryBiome = bId;
+    }
+  });
+
+  const blendWeight = Number(Math.min(0.5, (bestCount / 4) * 0.5).toFixed(3));
+  return { primaryBiome, secondaryBiome, blendWeight };
+}

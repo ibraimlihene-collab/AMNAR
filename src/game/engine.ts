@@ -41,7 +41,7 @@ import {
   WeatherState,
 } from './graphicsConfig';
 import { createWorldMaterials, WorldMaterialLibrary } from './materials';
-import { computeThermalVignetteTint, createPostProcessingPipeline, PostProcessingPipeline } from './postProcessing';
+import { computePulseChromaticAberration, computeThermalVignetteTint, createPostProcessingPipeline, PostProcessingPipeline } from './postProcessing';
 import { computeSprintLodBias } from './streamingLod';
 import { computeBrazierFlameDynamics, computeLandmarkBeaconGlow, computeShrineResonancePulse, computeWindBannerFlutter } from './worldLandmarks';
 import {
@@ -84,6 +84,7 @@ import {
   findActiveInteriorZone,
   getAltitudeMeters,
   getBiomeAt,
+  computeBiomeTransitionBlend,
   computeSlopeMovementProfile,
   getTerrainSlope,
   getWaterDepthAt,
@@ -2144,7 +2145,16 @@ export class AmanarEngine {
         this.survival.lanternOn,
         hearthGlowPost.warmTintBlend
       );
-      this.postProcessing.updateDynamic(motionBlur, combinedThreat, thermalTint.warmthBoost);
+      const pulseAberration = computePulseChromaticAberration(
+        this.pulseVisualTimer,
+        this.damageFlash,
+        this.survival.dread
+      );
+      this.postProcessing.updateDynamic(
+        motionBlur,
+        Math.min(1, combinedThreat + pulseAberration.threatPulseBoost),
+        thermalTint.warmthBoost
+      );
     }
 
     // Pulse shockwave ring expansion
@@ -2706,8 +2716,15 @@ export class AmanarEngine {
 
     // 9. Dynamic biome fog density & Middle Atlas audio ambience + dread heartbeat
     const bInfo = BIOME_CATALOG[biome];
-    const baseDensity =
+    const biomeBlend = computeBiomeTransitionBlend(this.playerX, this.playerZ, 8);
+    const primaryDensity =
       biome === 'fog_region' && this.survival.maskOn ? 0.019 : bInfo.fogDensity;
+    const secondaryDensity =
+      biomeBlend.secondaryBiome === 'fog_region' && this.survival.maskOn
+        ? 0.019
+        : BIOME_CATALOG[biomeBlend.secondaryBiome].fogDensity;
+    const baseDensity =
+      primaryDensity * (1 - biomeBlend.blendWeight) + secondaryDensity * biomeBlend.blendWeight;
     const targetDensity = Math.min(0.036, baseDensity * this.weather.fogMultiplier);
     this.fog.density = THREE.MathUtils.damp(this.fog.density, targetDensity, 2.2, dt);
 

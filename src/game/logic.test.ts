@@ -5,7 +5,7 @@ import path from 'node:path';
 import * as THREE from 'three';
 import { computeAyyurAnimationWeights, computeAyyurSlopeLeanAngle, computeAyyurVitalPosture, disposeObject3DResources } from './ayyurCharacter';
 import { computeFootstepDustTint, computeFootstepKineticProfile, computeFootstepVfxWeatherProfile, FootstepVfxSystem } from './footstepVfx';
-import { computeThermalVignetteTint, sanitizeBloomStrength, sanitizePostDynamicParams } from './postProcessing';
+import { computePulseChromaticAberration, computeThermalVignetteTint, sanitizeBloomStrength, sanitizePostDynamicParams } from './postProcessing';
 import { computeBrazierFlameDynamics, computeLandmarkBeaconGlow, computeShrineResonancePulse, computeWindBannerFlutter } from './worldLandmarks';
 import {
   clampCameraAgainstWallBoxes,
@@ -24,6 +24,7 @@ import {
   resolveWorldCollisions,
   WATER_LEVEL,
   WORLD_PLAY_RADIUS,
+  computeBiomeTransitionBlend,
 } from './terrainMath';
 import { computeSprintLodBias, computeWeatherLodScale, evaluateStreamingLod, StreamingLodController } from './streamingLod';
 import {
@@ -3544,4 +3545,56 @@ test('Cycle 43: computePuzzleProgressPercent reaches 100% when all puzzles are s
   assert.equal(done.percent, 100);
   assert.equal(done.solvedCount, done.totalCount);
   assert.equal(done.statusLabel, 'اكتملت جميع الأختام والألغاز');
+});
+
+// --- Cycle 44: Pulse chromatic aberration surge & biome border transition blend ---
+test('Cycle 44: computePulseChromaticAberration stays inactive at calm baseline and surges on pulse or damage', () => {
+  const calm = computePulseChromaticAberration(0, 0, 0.2);
+  assert.equal(calm.active, false);
+  assert.equal(calm.aberrationStrength, 0);
+
+  const pulse = computePulseChromaticAberration(0.72, 0, 0.2);
+  const hit = computePulseChromaticAberration(0, 0.9, 0.2);
+  assert.equal(pulse.active, true);
+  assert.ok(pulse.aberrationStrength >= 0.7 && pulse.threatPulseBoost >= 0.3);
+  assert.equal(hit.active, true);
+  assert.ok(hit.aberrationStrength > 0.7 && hit.threatPulseBoost > 0.3);
+});
+
+test('Cycle 44: computePulseChromaticAberration responds to extreme dread and sanitizes NaN/Infinity', () => {
+  const highDread = computePulseChromaticAberration(0, 0, 95);
+  assert.equal(highDread.active, true);
+  assert.ok(highDread.aberrationStrength > 0.15);
+
+  const nanRes = computePulseChromaticAberration(Number.NaN, Number.POSITIVE_INFINITY, Number.NaN);
+  assert.equal(nanRes.active, false);
+  assert.equal(nanRes.aberrationStrength, 0);
+});
+
+test('Cycle 44: computeBiomeTransitionBlend returns zero blend deep inside a region', () => {
+  // Center of village (0, 32)
+  const center = computeBiomeTransitionBlend(0, 32, 6);
+  assert.equal(center.primaryBiome, 'village');
+  assert.equal(center.secondaryBiome, 'village');
+  assert.equal(center.blendWeight, 0);
+});
+
+test('Cycle 44: computeBiomeTransitionBlend detects smooth border blend between adjacent Atlas regions', () => {
+  // Find a genuine border coordinate between village and cedar_forest along x < 0
+  let foundBorder = false;
+  for (let x = -5; x >= -45; x -= 2) {
+    const res = computeBiomeTransitionBlend(x, 20, 8);
+    if (res.blendWeight > 0 && res.secondaryBiome !== res.primaryBiome) {
+      assert.ok(res.blendWeight > 0 && res.blendWeight <= 0.5);
+      foundBorder = true;
+      break;
+    }
+  }
+  assert.equal(foundBorder, true);
+});
+
+test('Cycle 44: computeBiomeTransitionBlend sanitizes NaN, Infinity, and negative sampleOffset safely', () => {
+  const nanRes = computeBiomeTransitionBlend(Number.NaN, Number.POSITIVE_INFINITY, -10);
+  assert.ok(typeof nanRes.primaryBiome === 'string');
+  assert.ok(Number.isFinite(nanRes.blendWeight) && nanRes.blendWeight >= 0 && nanRes.blendWeight <= 0.5);
 });
