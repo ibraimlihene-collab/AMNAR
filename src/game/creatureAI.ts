@@ -927,3 +927,60 @@ export function computePackAlertPropagation(
     effectiveRange,
   };
 }
+
+
+export interface LanternAvoidanceVector {
+  steerX: number;
+  steerZ: number;
+  avoidWeight: number;
+  active: boolean;
+}
+
+/**
+ * Pure, NaN-safe light-cone & brazier flanking avoidance vector for Middle Atlas shadow creatures.
+ * Blends radial repulsion with a tangential flanking stride so creatures circle warily around
+ * active lantern light and lit braziers rather than stalling rigidly in place.
+ */
+export function computeLanternAvoidanceVector(
+  creatureXRaw: number,
+  creatureZRaw: number,
+  lightXRaw: number,
+  lightZRaw: number,
+  lightRadiusRaw: number,
+  lightActive: boolean
+): LanternAvoidanceVector {
+  if (
+    !lightActive ||
+    !Number.isFinite(creatureXRaw) ||
+    !Number.isFinite(creatureZRaw) ||
+    !Number.isFinite(lightXRaw) ||
+    !Number.isFinite(lightZRaw) ||
+    !Number.isFinite(lightRadiusRaw) ||
+    lightRadiusRaw <= 0.25
+  ) {
+    return { steerX: 0, steerZ: 0, avoidWeight: 0, active: false };
+  }
+
+  const radius = Math.min(28, lightRadiusRaw);
+  const dx = creatureXRaw - lightXRaw;
+  const dz = creatureZRaw - lightZRaw;
+  const dist = Math.hypot(dx, dz);
+  if (dist >= radius) {
+    return { steerX: 0, steerZ: 0, avoidWeight: 0, active: false };
+  }
+
+  const safeDist = Math.max(0.05, dist);
+  const nx = dist < 0.05 ? 1 : dx / safeDist;
+  const nz = dist < 0.05 ? 0 : dz / safeDist;
+  const rx = nx * 0.72 - nz * 0.694;
+  const rz = nz * 0.72 + nx * 0.694;
+  const len = Math.hypot(rx, rz) || 1;
+  const avoidWeight = Number(Math.max(0, Math.min(1, 1 - dist / radius)).toFixed(3));
+
+  return {
+    steerX: Number(((rx / len) * avoidWeight).toFixed(4)),
+    steerZ: Number(((rz / len) * avoidWeight).toFixed(4)),
+    avoidWeight,
+    active: avoidWeight > 0.02,
+  };
+}

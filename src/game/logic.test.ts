@@ -2,7 +2,7 @@ import { computeCinematicDollyEase } from './cinematicDirector';
 import { computeTifinaghResonanceHint } from './puzzleLogic';
 import { computeRegionalCompletionBadge } from './questSystem';
 import { computeEchoReverbWetness, computeWindChimeHarmony } from './soundEngine';
-import { computePackAlertPropagation } from './creatureAI';
+import { computeLanternAvoidanceVector, computePackAlertPropagation } from './creatureAI';
 import { computeAuroraNightIntensity, computeInscriptionGlow } from './worldLandmarks';
 import { computeMossCoverageBlend, computeWetSurfaceRoughness } from './materials';
 import test from 'node:test';
@@ -12,7 +12,7 @@ import path from 'node:path';
 import * as THREE from 'three';
 import { computeAyyurAnimationWeights, computeAyyurSlopeLeanAngle, computeAyyurVitalPosture, computeWindCloakSway, disposeObject3DResources } from './ayyurCharacter';
 import { computeFootstepDustTint, computeFootstepKineticProfile, computeFootstepVfxWeatherProfile, computeStreamSplashProfile, FootstepVfxSystem } from './footstepVfx';
-import { computePulseChromaticAberration, computeThermalVignetteTint, sanitizeBloomStrength, sanitizePostDynamicParams } from './postProcessing';
+import { computePulseChromaticAberration, computeSubterraneanFocusProfile, computeThermalVignetteTint, sanitizeBloomStrength, sanitizePostDynamicParams } from './postProcessing';
 import { computeBrazierFlameDynamics, computeLandmarkBeaconGlow, computeShrineResonancePulse, computeWindBannerFlutter } from './worldLandmarks';
 import {
   clampCameraAgainstWallBoxes,
@@ -4073,4 +4073,48 @@ test('computeWindChimeHarmony sanitizes NaN and negative chime indices safely', 
   const negIdx = computeWindChimeHarmony(Number.NaN, Number.POSITIVE_INFINITY, -1);
   assert.equal(negIdx.fundamentalHz, 587.33);
   assert.ok(Number.isFinite(negIdx.sustainSeconds) && Number.isFinite(negIdx.gain));
+});
+
+test('computeLanternAvoidanceVector returns zero when light is off or creature is outside radius', () => {
+  const off = computeLanternAvoidanceVector(2, 0, 0, 0, 10, false);
+  const far = computeLanternAvoidanceVector(15, 0, 0, 0, 10, true);
+  assert.equal(off.active, false);
+  assert.equal(off.avoidWeight, 0);
+  assert.equal(far.active, false);
+  assert.equal(far.steerX, 0);
+});
+
+test('computeLanternAvoidanceVector steers creatures tangentially away from active lantern light', () => {
+  const close = computeLanternAvoidanceVector(2, 0, 0, 0, 10, true);
+  const edge = computeLanternAvoidanceVector(8, 0, 0, 0, 10, true);
+  assert.equal(close.active, true);
+  assert.ok(close.avoidWeight > edge.avoidWeight);
+  assert.ok(close.steerX > 0 && close.steerZ !== 0);
+});
+
+test('computeLanternAvoidanceVector sanitizes NaN and zero-radius inputs safely', () => {
+  const safe = computeLanternAvoidanceVector(Number.NaN, 0, 0, 0, 10, true);
+  assert.equal(safe.active, false);
+  const zeroRad = computeLanternAvoidanceVector(0, 0, 0, 0, 0, true);
+  assert.equal(zeroRad.active, false);
+});
+
+test('computeSubterraneanFocusProfile deepens darkness in caves/ancient city and eases with lantern', () => {
+  const caveDark = computeSubterraneanFocusProfile('underground_caves', 0, false);
+  const caveLantern = computeSubterraneanFocusProfile('underground_caves', 0, true);
+  const forest = computeSubterraneanFocusProfile('cedar_forest', 0, false);
+  assert.equal(caveDark.active, true);
+  assert.ok(caveDark.vignetteDarken > caveLantern.vignetteDarken);
+  assert.ok(caveDark.bloomScale < 1.0);
+  assert.equal(forest.active, false);
+  assert.equal(forest.vignetteDarken, 0);
+});
+
+test('computeSubterraneanFocusProfile responds to Kasbah interior blend and sanitizes NaN', () => {
+  const inside = computeSubterraneanFocusProfile('village', 1.0, false);
+  assert.equal(inside.active, true);
+  assert.ok(inside.vignetteDarken > 0 && inside.contrastBoost > 0);
+  const safe = computeSubterraneanFocusProfile('village', Number.NaN, false);
+  assert.equal(safe.active, false);
+  assert.ok(Number.isFinite(safe.bloomScale));
 });

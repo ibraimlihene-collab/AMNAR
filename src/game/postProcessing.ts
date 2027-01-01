@@ -355,3 +355,41 @@ export function createPostProcessingPipeline(
     },
   };
 }
+
+
+export interface SubterraneanFocusProfile {
+  vignetteDarken: number;
+  contrastBoost: number;
+  bloomScale: number;
+  active: boolean;
+}
+
+/**
+ * Pure, NaN-safe atmospheric vignette & contrast tuner for subterranean caves, ancient city vaults,
+ * and dim Kasbah interiors. Carrying an active lantern softens edge darkness so light carves cleanly through gloom.
+ */
+export function computeSubterraneanFocusProfile(
+  biome: string,
+  indoorBlendRaw: number,
+  lanternOn: boolean
+): SubterraneanFocusProfile {
+  const indoor = Number.isFinite(indoorBlendRaw) ? Math.max(0, Math.min(1, indoorBlendRaw)) : 0;
+  const isDeep = biome === 'underground_caves' || biome === 'ancient_city';
+  const depthFactor = isDeep ? (biome === 'underground_caves' ? 1.0 : 0.85) : indoor * 0.62;
+
+  if (depthFactor <= 0.05) {
+    return { vignetteDarken: 0, contrastBoost: 0, bloomScale: 1.0, active: false };
+  }
+
+  const lanternRelief = lanternOn ? 0.74 : 1.0;
+  const vignetteDarken = Number(Math.min(0.45, depthFactor * 0.36 * lanternRelief).toFixed(3));
+  const contrastBoost = Number(Math.min(0.18, depthFactor * 0.14).toFixed(3));
+  const bloomScale = Number(Math.max(0.72, 1.0 - depthFactor * 0.18).toFixed(3));
+
+  return {
+    vignetteDarken,
+    contrastBoost,
+    bloomScale,
+    active: true,
+  };
+}

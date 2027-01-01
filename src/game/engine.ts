@@ -46,7 +46,7 @@ import {
   WeatherState,
 } from './graphicsConfig';
 import { createWorldMaterials, WorldMaterialLibrary } from './materials';
-import { computePulseChromaticAberration, computeThermalVignetteTint, createPostProcessingPipeline, PostProcessingPipeline } from './postProcessing';
+import { computePulseChromaticAberration, computeSubterraneanFocusProfile, computeThermalVignetteTint, createPostProcessingPipeline, PostProcessingPipeline } from './postProcessing';
 import { computeMemoryBudgetLodBias, computeSprintLodBias } from './streamingLod';
 import { computeAuroraNightIntensity, computeBrazierFlameDynamics, computeLandmarkBeaconGlow, computeShrineResonancePulse, computeWindBannerFlutter } from './worldLandmarks';
 import {
@@ -2304,9 +2304,14 @@ export class AmanarEngine {
         this.damageFlash,
         this.survival.dread
       );
+      const subFocus = computeSubterraneanFocusProfile(
+        getBiomeAt(this.playerX, this.playerZ),
+        this.indoorBlend,
+        this.survival.lanternOn
+      );
       this.postProcessing.updateDynamic(
         motionBlur,
-        Math.min(1, combinedThreat + pulseAberration.threatPulseBoost),
+        Math.min(1, combinedThreat + pulseAberration.threatPulseBoost + subFocus.vignetteDarken * 0.25),
         thermalTint.warmthBoost
       );
     }
