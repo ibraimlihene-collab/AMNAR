@@ -88,6 +88,7 @@ export interface BuiltWorld {
   mistSprites: THREE.Sprite[];
   waterfallSpraySprites: THREE.Sprite[];
   lodObjects: THREE.LOD[];
+  scalableInstances: { mesh: THREE.InstancedMesh; maxCount: number }[];
   landmarks: WorldLandmarksResult;
   dispose: () => void;
 }
@@ -2820,6 +2821,18 @@ export function buildConnectedWorld(
     mistSprites,
     waterfallSpraySprites,
     lodObjects,
+    scalableInstances: [
+      { mesh: instGrass, maxCount: grassCount },
+      { mesh: instShrubs, maxCount: shrubCount },
+      { mesh: instCobbles, maxCount: cobblePositions.length },
+      { mesh: instRoots, maxCount: rootTreeLimit * 3 },
+      { mesh: instBranches, maxCount: rootTreeLimit * 2 },
+      { mesh: instReeds, maxCount: Math.max(1, reedPositions.length) },
+      { mesh: instLilies, maxCount: Math.max(1, lilyPositions.length) },
+      { mesh: instLotuses, maxCount: Math.max(1, lotusPositions.length) },
+      { mesh: instPebbles, maxCount: Math.max(1, pebblePositions.length) },
+      { mesh: instRocks, maxCount: rockCoords.length },
+    ],
     landmarks,
     dispose: (() => {
       let worldDisposed = false;

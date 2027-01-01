@@ -1,3 +1,5 @@
+import { computeAuroraNightIntensity } from './worldLandmarks';
+import { computeWetSurfaceRoughness } from './materials';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -94,6 +96,7 @@ import {
   computeWeatherVisibilityFactor,
   createInitialWeatherState,
   getWeatherDisplayName,
+  computeDynamicInstancedCount,
   GRAPHICS_PRESETS,
   recommendGraphicsQuality,
   stepWeatherState,
@@ -3597,4 +3600,56 @@ test('Cycle 44: computeBiomeTransitionBlend sanitizes NaN, Infinity, and negativ
   const nanRes = computeBiomeTransitionBlend(Number.NaN, Number.POSITIVE_INFINITY, -10);
   assert.ok(typeof nanRes.primaryBiome === 'string');
   assert.ok(Number.isFinite(nanRes.blendWeight) && nanRes.blendWeight >= 0 && nanRes.blendWeight <= 0.5);
+});
+
+test('computeWetSurfaceRoughness lowers roughness physically on wet rock/stone/wood and sanitizes NaN', () => {
+  const dryRock = computeWetSurfaceRoughness(0.84, 0, 'rock');
+  const wetRock = computeWetSurfaceRoughness(0.84, 1.0, 'rock');
+  const wetWood = computeWetSurfaceRoughness(0.82, 1.0, 'wood');
+  assert.equal(dryRock, 0.84);
+  assert.ok(wetRock < dryRock && wetRock >= 0.22);
+  assert.ok(wetWood < 0.82 && wetWood >= 0.34);
+  assert.ok(wetRock < wetWood);
+  const safe = computeWetSurfaceRoughness(Number.NaN, Number.POSITIVE_INFINITY, 'stone');
+  assert.ok(Number.isFinite(safe) && safe >= 0.22 && safe <= 1.0);
+});
+
+test('computeAuroraNightIntensity is zero in daytime/heavy fog and strengthens on clear nights with braziers', () => {
+  assert.equal(computeAuroraNightIntensity(13.0, 1.0, 4, 5), 0);
+  assert.equal(computeAuroraNightIntensity(23.0, 0.15, 4, 5), 0);
+  const baseNight = computeAuroraNightIntensity(23.0, 0.95, 0, 2.0);
+  const litNight = computeAuroraNightIntensity(23.0, 0.95, 4, 2.0);
+  assert.ok(baseNight > 0 && baseNight <= 1.0);
+  assert.ok(litNight > baseNight && litNight <= 1.0);
+});
+
+test('computeAuroraNightIntensity sanitizes NaN and out-of-range hours safely', () => {
+  const v = computeAuroraNightIntensity(Number.NaN, Number.NaN, -3, Number.NaN);
+  assert.ok(Number.isFinite(v) && v >= 0 && v <= 1.0);
+  const wrap = computeAuroraNightIntensity(47.0, 0.9, 2, 1.0);
+  assert.ok(wrap > 0);
+});
+
+test('computeDynamicInstancedCount scales foliage/prop counts monotonically by quality preset', () => {
+  const low = computeDynamicInstancedCount(520, 'low', 16.6);
+  const med = computeDynamicInstancedCount(520, 'medium', 16.6);
+  const high = computeDynamicInstancedCount(520, 'high', 16.6);
+  const ultra = computeDynamicInstancedCount(520, 'ultra', 16.6);
+  assert.ok(low < med && med < high && high < ultra);
+  assert.equal(ultra, 520);
+  assert.ok(low >= 120 && low <= 210);
+});
+
+test('computeDynamicInstancedCount reduces instance count further under high frame time pressure', () => {
+  const smoothMed = computeDynamicInstancedCount(400, 'medium', 16.6);
+  const stressedMed = computeDynamicInstancedCount(400, 'medium', 65.0);
+  assert.ok(stressedMed < smoothMed);
+  assert.ok(stressedMed >= 100);
+});
+
+test('computeDynamicInstancedCount handles zero, negative, and NaN counts safely', () => {
+  assert.equal(computeDynamicInstancedCount(0, 'low', 16.6), 0);
+  assert.equal(computeDynamicInstancedCount(-10, 'medium', 16.6), 0);
+  assert.equal(computeDynamicInstancedCount(Number.NaN, 'high', Number.NaN), 0);
+  assert.equal(computeDynamicInstancedCount(1, 'low', 90), 1);
 });

@@ -819,3 +819,33 @@ export function computeShrineResonancePulse(
     spinSpeedMult: Number(Math.min(1.85, 1.0 + intensity * 0.68).toFixed(3)),
   };
 }
+
+/**
+ * Pure, NaN-safe Atlas night aurora ribbon intensity scaler.
+ */
+export function computeAuroraNightIntensity(
+  timeOfDayRaw: number,
+  weatherVisibilityRaw: number,
+  litBraziersRaw: number,
+  elapsedRaw = 0
+): number {
+  const hour = Number.isFinite(timeOfDayRaw) ? ((timeOfDayRaw % 24) + 24) % 24 : 22;
+  const vis = Number.isFinite(weatherVisibilityRaw) ? Math.max(0, Math.min(1, weatherVisibilityRaw)) : 0.8;
+  const braziers = Number.isFinite(litBraziersRaw) ? Math.max(0, Math.min(10, Math.floor(litBraziersRaw))) : 0;
+  const elapsed = Number.isFinite(elapsedRaw) ? elapsedRaw : 0;
+
+  let nightWeight = 0;
+  if (hour >= 21.2 || hour <= 4.0) {
+    nightWeight = 1.0;
+  } else if (hour > 20.0 && hour < 21.2) {
+    nightWeight = (hour - 20.0) / 1.2;
+  } else if (hour > 4.0 && hour < 5.0) {
+    nightWeight = (5.0 - hour) / 1.0;
+  }
+  if (nightWeight <= 0.001 || vis <= 0.25) return 0;
+
+  const clarity = Math.max(0, Math.min(1, (vis - 0.25) / 0.75));
+  const brazierBonus = 1.0 + Math.min(5, braziers) * 0.14;
+  const shimmer = 0.82 + 0.18 * Math.sin(elapsed * 0.95);
+  return Number(Math.min(1.0, nightWeight * clarity * 0.56 * brazierBonus * shimmer).toFixed(3));
+}

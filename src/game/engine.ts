@@ -33,6 +33,7 @@ import {
 } from './entities3d';
 import {
   computeWeatherVisibilityFactor,
+  computeDynamicInstancedCount,
   createInitialWeatherState,
   getDefaultGraphicsQuality,
   isTouchOrMobileViewport,
@@ -45,7 +46,7 @@ import {
 import { createWorldMaterials, WorldMaterialLibrary } from './materials';
 import { computePulseChromaticAberration, computeThermalVignetteTint, createPostProcessingPipeline, PostProcessingPipeline } from './postProcessing';
 import { computeSprintLodBias } from './streamingLod';
-import { computeBrazierFlameDynamics, computeLandmarkBeaconGlow, computeShrineResonancePulse, computeWindBannerFlutter } from './worldLandmarks';
+import { computeAuroraNightIntensity, computeBrazierFlameDynamics, computeLandmarkBeaconGlow, computeShrineResonancePulse, computeWindBannerFlutter } from './worldLandmarks';
 import {
   checkChimesSolved,
   checkMirrorsSolved,
@@ -452,6 +453,10 @@ export class AmanarEngine {
     // 5. Materials, Connected 7-Region World, Player, NPCs, Creatures
     this.materials = createWorldMaterials(this.renderer);
     this.world = buildConnectedWorld(this.materials, this.isSoftwareGl);
+    for (let i = 0; i < this.world.scalableInstances.length; i++) {
+      const entry = this.world.scalableInstances[i];
+      entry.mesh.count = computeDynamicInstancedCount(entry.maxCount, this.activePreset.id, 16.6);
+    }
     this.scene.add(this.world.group);
 
     this.playerY = groundHeightAt(this.playerX, this.playerZ);
@@ -968,6 +973,12 @@ export class AmanarEngine {
         }
       }
       this.postProcessing?.applyPreset(preset, w, h, pr);
+      if (this.world?.scalableInstances) {
+        for (let i = 0; i < this.world.scalableInstances.length; i++) {
+          const entry = this.world.scalableInstances[i];
+          entry.mesh.count = computeDynamicInstancedCount(entry.maxCount, preset.id, this.avgFrameMs);
+        }
+      }
     }
   }
 

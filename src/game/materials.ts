@@ -1682,3 +1682,29 @@ export function createWorldMaterials(renderer: THREE.WebGLRenderer): WorldMateri
     },
   };
 }
+
+export type WetSurfaceKind = 'rock' | 'stone' | 'wood' | 'terrain';
+
+/**
+ * Pure, NaN-safe physically-inspired surface roughness modulation under Atlas rain & snowmelt.
+ */
+export function computeWetSurfaceRoughness(
+  baseRoughnessRaw: number,
+  wetnessRaw: number,
+  surfaceKind: WetSurfaceKind = 'rock'
+): number {
+  const base = Number.isFinite(baseRoughnessRaw) ? Math.max(0.08, Math.min(1.0, baseRoughnessRaw)) : 0.82;
+  const wet = Number.isFinite(wetnessRaw) ? Math.max(0, Math.min(1, wetnessRaw)) : 0;
+  if (wet <= 0.001) return Number(base.toFixed(3));
+  const dropMult =
+    surfaceKind === 'rock'
+      ? 0.48
+      : surfaceKind === 'stone'
+        ? 0.42
+        : surfaceKind === 'wood'
+          ? 0.34
+          : 0.28;
+  const minFloor = surfaceKind === 'rock' || surfaceKind === 'stone' ? 0.22 : 0.34;
+  const next = Math.max(minFloor, base * (1 - wet * dropMult));
+  return Number(next.toFixed(3));
+}

@@ -305,3 +305,22 @@ export function isTouchOrMobileViewport(): boolean {
 export function getDefaultGraphicsQuality(): GraphicsQuality {
   return isTouchOrMobileViewport() ? 'low' : 'medium';
 }
+
+/**
+ * Pure, NaN-safe dynamic InstancedMesh instance-count scaler for PC & mobile GPUs.
+ */
+export function computeDynamicInstancedCount(
+  maxCountRaw: number,
+  quality: GraphicsQuality,
+  avgFrameMsRaw = 16.6
+): number {
+  const maxCount = Number.isFinite(maxCountRaw) ? Math.max(0, Math.floor(maxCountRaw)) : 0;
+  if (maxCount <= 1) return maxCount;
+  const frameMs = Number.isFinite(avgFrameMsRaw) && avgFrameMsRaw > 0 ? avgFrameMsRaw : 16.6;
+
+  const baseRatio =
+    quality === 'low' ? 0.36 : quality === 'medium' ? 0.68 : quality === 'high' ? 0.88 : 1.0;
+  const pressureScale = frameMs > 32 ? Math.max(0.55, 1 - ((frameMs - 32) / 48) * 0.45) : 1.0;
+  const ratio = Math.max(0.25, Math.min(1.0, baseRatio * pressureScale));
+  return Math.max(1, Math.min(maxCount, Math.round(maxCount * ratio)));
+}
