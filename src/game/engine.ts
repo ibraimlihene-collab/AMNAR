@@ -41,7 +41,7 @@ import {
 } from './graphicsConfig';
 import { createWorldMaterials, WorldMaterialLibrary } from './materials';
 import { computeThermalVignetteTint, createPostProcessingPipeline, PostProcessingPipeline } from './postProcessing';
-import { computeBrazierFlameDynamics, computeLandmarkBeaconGlow, computeWindBannerFlutter } from './worldLandmarks';
+import { computeBrazierFlameDynamics, computeLandmarkBeaconGlow, computeShrineResonancePulse, computeWindBannerFlutter } from './worldLandmarks';
 import {
   checkChimesSolved,
   checkMirrorsSolved,
@@ -259,6 +259,7 @@ export class AmanarEngine {
   private avgFrameMs = 16.6;
   private lastNearestFireDist = Number.POSITIVE_INFINITY;
   private lastSanctuaryRadius = 5.8;
+  private lastSlopeStaminaMult = 1.0;
   private hudEmitAccum = 0;
   private resizeObserver: ResizeObserver | null = null;
 
@@ -1940,13 +1941,17 @@ export class AmanarEngine {
       this.world.landmarks.shrines.forEach((sv, idx) => {
         const dist = Math.hypot(sv.x - this.playerX, sv.z - this.playerZ);
         const beacon = computeLandmarkBeaconGlow(dist, landmarkVis, nightFactor, sv.activated);
-        sv.orb.rotation.y += dt * (sv.activated ? 2.1 : 0.85);
-        sv.orb.position.y = 1.48 + Math.sin(t * beacon.pulseSpeed + idx.length) * 0.12;
+        const resPulse = computeShrineResonancePulse(dist, sv.activated, this.survival.detectorOn, t);
+        sv.orb.rotation.y += dt * (sv.activated ? 2.1 : 0.85) * resPulse.spinSpeedMult;
+        sv.orb.position.y = 1.48 + Math.sin(t * beacon.pulseSpeed + idx.length) * resPulse.bobAmplitude;
         const orbMat = sv.orb.material as THREE.MeshStandardMaterial;
-        orbMat.emissiveIntensity = beacon.emissiveIntensity;
+        orbMat.emissiveIntensity = beacon.emissiveIntensity + resPulse.emissiveBoost;
         const haloMat = sv.halo.material as THREE.SpriteMaterial;
         haloMat.opacity = beacon.haloOpacity;
-        const hScale = beacon.haloScale * (1 + Math.sin(t * beacon.pulseSpeed + idx.length) * 0.06);
+        const hScale =
+          beacon.haloScale *
+          resPulse.haloScaleMult *
+          (1 + Math.sin(t * beacon.pulseSpeed + idx.length) * 0.06);
         sv.halo.scale.set(hScale, hScale, 1);
         if (sv.activated) {
           const s = 0.92 + Math.sin(t * 10.5) * 0.12;
@@ -2211,6 +2216,7 @@ export class AmanarEngine {
         const slopeProfile = this.activeInterior
           ? { speedMult: 1.0, staminaCostMult: 1.0, grade: 0 }
           : computeSlopeMovementProfile(getTerrainSlope(this.playerX, this.playerZ), dx, dz);
+        this.lastSlopeStaminaMult = slopeProfile.staminaCostMult;
         desiredVx = dx * baseSpeed * slopeProfile.speedMult;
         desiredVz = dz * baseSpeed * slopeProfile.speedMult;
 
@@ -2223,6 +2229,7 @@ export class AmanarEngine {
         const rawTurnVel = THREE.MathUtils.clamp((this.playerYaw - prevYaw) / Math.max(dt, 0.004), -6, 6);
         this.playerTurnVelocity = THREE.MathUtils.damp(this.playerTurnVelocity, rawTurnVel, 9, dt);
       } else {
+        this.lastSlopeStaminaMult = 1.0;
         this.playerTurnVelocity = THREE.MathUtils.damp(this.playerTurnVelocity, 0, 11, dt);
       }
 
@@ -2511,6 +2518,7 @@ export class AmanarEngine {
       nearbyThreatLevel: preThreat,
       litBrazierCount,
       distanceToFire: Number.isFinite(nearestFireDist) ? nearestFireDist : undefined,
+      slopeStaminaMult: this.lastSlopeStaminaMult,
     });
     if (
       !this.lowBatteryWarned &&

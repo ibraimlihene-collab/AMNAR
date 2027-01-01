@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { computeAyyurAnimationWeights, computeAyyurVitalPosture, disposeObject3DResources } from './ayyurCharacter';
 import { computeFootstepKineticProfile, computeFootstepVfxWeatherProfile, FootstepVfxSystem } from './footstepVfx';
 import { computeThermalVignetteTint, sanitizeBloomStrength, sanitizePostDynamicParams } from './postProcessing';
-import { computeBrazierFlameDynamics, computeLandmarkBeaconGlow, computeWindBannerFlutter } from './worldLandmarks';
+import { computeBrazierFlameDynamics, computeLandmarkBeaconGlow, computeShrineResonancePulse, computeWindBannerFlutter } from './worldLandmarks';
 import {
   clampCameraAgainstWallBoxes,
   computeSlopeMovement,
@@ -3145,4 +3145,101 @@ test('Cycle 37: computeWindAltitudePitch sanitizes NaN, Infinity, and negative i
   const neg = computeWindAltitudePitch(-500, -2, false);
   assert.equal(neg.freqMult, 1.0);
   assert.equal(neg.gainMult, 1.0);
+});
+
+// --- Cycle 38: Slope sprint stamina effort & secret shrine resonance pulse ---
+test('Cycle 38: stepSurvival drains more stamina sprinting uphill than flat and slightly less downhill', () => {
+  const baseState = { ...createInitialSurvivalState(), stamina: 80, inSafeZone: false };
+  const flat = stepSurvival(baseState, {
+    dt: 0.1,
+    biome: 'snow_mountains',
+    inSafeZone: false,
+    isMoving: true,
+    isSprinting: true,
+    isCrouching: false,
+    slopeStaminaMult: 1.0,
+  });
+  const uphill = stepSurvival(baseState, {
+    dt: 0.1,
+    biome: 'snow_mountains',
+    inSafeZone: false,
+    isMoving: true,
+    isSprinting: true,
+    isCrouching: false,
+    slopeStaminaMult: 1.35,
+  });
+  const downhill = stepSurvival(baseState, {
+    dt: 0.1,
+    biome: 'snow_mountains',
+    inSafeZone: false,
+    isMoving: true,
+    isSprinting: true,
+    isCrouching: false,
+    slopeStaminaMult: 0.92,
+  });
+
+  assert.ok(uphill.stamina < flat.stamina);
+  assert.ok(downhill.stamina > flat.stamina);
+});
+
+test('Cycle 38: stepSurvival sanitizes NaN/Infinity/negative slopeStaminaMult safely', () => {
+  const baseState = { ...createInitialSurvivalState(), stamina: 70, inSafeZone: false };
+  const nanRes = stepSurvival(baseState, {
+    dt: 0.1,
+    biome: 'cedar_forest',
+    inSafeZone: false,
+    isMoving: true,
+    isSprinting: true,
+    isCrouching: false,
+    slopeStaminaMult: Number.NaN,
+  });
+  const negRes = stepSurvival(baseState, {
+    dt: 0.1,
+    biome: 'cedar_forest',
+    inSafeZone: false,
+    isMoving: true,
+    isSprinting: true,
+    isCrouching: false,
+    slopeStaminaMult: -5,
+  });
+  assert.ok(Number.isFinite(nanRes.stamina) && nanRes.stamina < 70);
+  assert.ok(Number.isFinite(negRes.stamina) && negRes.stamina < 70);
+});
+
+test('Cycle 38: computeShrineResonancePulse stays baseline far away and amplifies near a shrine', () => {
+  const far = computeShrineResonancePulse(45, false, true, 1.0);
+  assert.equal(far.emissiveBoost, 0);
+  assert.equal(far.haloScaleMult, 1.0);
+  assert.equal(far.bobAmplitude, 0.12);
+  assert.equal(far.spinSpeedMult, 1.0);
+
+  const close = computeShrineResonancePulse(3, false, false, 1.0);
+  assert.ok(close.emissiveBoost > 0.4);
+  assert.ok(close.haloScaleMult > 1.12);
+  assert.ok(close.bobAmplitude > 0.15);
+  assert.ok(close.spinSpeedMult > 1.25);
+});
+
+test('Cycle 38: computeShrineResonancePulse resonates stronger for undiscovered shrines when Relic Detector is active', () => {
+  const off = computeShrineResonancePulse(10, false, false, 0.3);
+  const on = computeShrineResonancePulse(10, false, true, 0.3);
+  const midRangeOff = computeShrineResonancePulse(24, false, false, 0.3);
+  const midRangeOn = computeShrineResonancePulse(24, false, true, 0.3);
+
+  assert.ok(on.emissiveBoost > off.emissiveBoost);
+  assert.ok(on.haloScaleMult > off.haloScaleMult);
+  assert.equal(midRangeOff.emissiveBoost, 0);
+  assert.ok(midRangeOn.emissiveBoost > 0);
+});
+
+test('Cycle 38: computeShrineResonancePulse sanitizes NaN, Infinity, and negative inputs cleanly', () => {
+  const nanRes = computeShrineResonancePulse(Number.NaN, false, true, Number.POSITIVE_INFINITY);
+  assert.equal(nanRes.emissiveBoost, 0);
+  assert.equal(nanRes.haloScaleMult, 1.0);
+
+  const negRes = computeShrineResonancePulse(-12, false, true, 0.25);
+  assert.ok(negRes.emissiveBoost > 0 && negRes.emissiveBoost <= 1.4);
+  assert.ok(negRes.haloScaleMult >= 1.0 && negRes.haloScaleMult <= 1.42);
+  assert.ok(negRes.bobAmplitude >= 0.12 && negRes.bobAmplitude <= 0.24);
+  assert.ok(negRes.spinSpeedMult >= 1.0 && negRes.spinSpeedMult <= 1.85);
 });

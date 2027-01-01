@@ -176,6 +176,7 @@ export interface SurvivalStepInput {
   nearbyThreatLevel?: number;
   litBrazierCount?: number;
   distanceToFire?: number;
+  slopeStaminaMult?: number;
 }
 
 export interface BatteryStepResult {
@@ -323,9 +324,12 @@ export function stepSurvival(state: SurvivalState, input: SurvivalStepInput): Su
     next.pulseCooldown = Math.max(0, next.pulseCooldown - dt);
   }
 
-  // Stamina drain / recovery
+  // Stamina drain / recovery (scales with Atlas uphill slope effort)
+  const slopeStaminaMult = Number.isFinite(input.slopeStaminaMult)
+    ? Math.max(0.85, Math.min(1.45, input.slopeStaminaMult as number))
+    : 1.0;
   if (input.isSprinting && input.isMoving && !input.isCrouching) {
-    next.stamina = Math.max(0, next.stamina - 22 * dt);
+    next.stamina = Math.max(0, next.stamina - 22 * slopeStaminaMult * dt);
   } else {
     const recovery = input.inSafeZone ? 28 * sanctuary.staminaRecoveryMult : input.isMoving ? 14 : 22;
     next.stamina = Math.min(next.maxStamina, next.stamina + recovery * dt);

@@ -775,3 +775,47 @@ export function buildWorldLandmarks(
     dispose,
   };
 }
+
+export interface ShrineResonancePulse {
+  emissiveBoost: number;
+  haloScaleMult: number;
+  bobAmplitude: number;
+  spinSpeedMult: number;
+}
+
+/**
+ * Pure, NaN-safe resonance evaluator for secret Atlas shrines.
+ * Amplifies crystal glow, halo size, levitation bob, and spin as Ayyur nears a shrine
+ * or scans with the Relic Detector.
+ */
+export function computeShrineResonancePulse(
+  distanceRaw: number,
+  discovered: boolean,
+  detectorOn: boolean,
+  elapsedRaw = 0
+): ShrineResonancePulse {
+  const dist = Number.isFinite(distanceRaw) ? Math.max(0, distanceRaw) : 999;
+  const elapsed = Number.isFinite(elapsedRaw) ? elapsedRaw : 0;
+  const range = detectorOn ? 32 : 18;
+
+  if (dist >= range) {
+    return {
+      emissiveBoost: 0,
+      haloScaleMult: 1.0,
+      bobAmplitude: 0.12,
+      spinSpeedMult: 1.0,
+    };
+  }
+
+  const proximity = Math.max(0, Math.min(1, 1 - dist / range));
+  const detectorWeight = detectorOn && !discovered ? 1.25 : detectorOn ? 1.05 : 0.85;
+  const wave = 0.78 + 0.22 * Math.sin(elapsed * (discovered ? 3.2 : 5.4));
+  const intensity = proximity * detectorWeight * wave;
+
+  return {
+    emissiveBoost: Number(Math.min(1.4, intensity * 1.12).toFixed(3)),
+    haloScaleMult: Number(Math.min(1.42, 1.0 + intensity * 0.34).toFixed(3)),
+    bobAmplitude: Number(Math.min(0.24, 0.12 + intensity * 0.095).toFixed(3)),
+    spinSpeedMult: Number(Math.min(1.85, 1.0 + intensity * 0.68).toFixed(3)),
+  };
+}
