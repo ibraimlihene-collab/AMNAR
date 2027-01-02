@@ -933,3 +933,56 @@ export function computeWaterfallMistDensity(
 
   return { opacityScale, spreadScale, sunlitGlint, driftSpeed };
 }
+
+
+export interface RuinsDustMoteProfile {
+  driftSpeed: number;
+  sparkleOpacity: number;
+  buoyancyY: number;
+  densityScale: number;
+}
+
+/**
+ * Pure, NaN-safe volumetric dust-mote atmospheric evaluator for ancient Amazigh ruins,
+ * Kasbah halls, and subterranean sanctuaries lit by sunbeams or Ayyur's lantern.
+ */
+export function computeRuinsDustMoteDrift(
+  lightIntensityRaw: number,
+  draftWindRaw: number,
+  elapsedSecRaw = 0,
+  isIndoorOrRuins = true
+): RuinsDustMoteProfile {
+  const light = Number.isFinite(lightIntensityRaw)
+    ? Math.max(0, Math.min(1.5, lightIntensityRaw))
+    : 0.5;
+  const draft = Number.isFinite(draftWindRaw) ? Math.max(0, Math.min(2.0, draftWindRaw)) : 0.2;
+  const elapsed = Number.isFinite(elapsedSecRaw) ? elapsedSecRaw : 0;
+
+  if (!isIndoorOrRuins) {
+    return {
+      driftSpeed: 0.12,
+      sparkleOpacity: 0.08,
+      buoyancyY: 0.02,
+      densityScale: 0.35,
+    };
+  }
+
+  const shimmer = 0.5 + 0.5 * Math.sin(elapsed * 2.1 + light * 1.4);
+  const driftSpeed = Number(Math.max(0.15, Math.min(1.25, 0.22 + draft * 0.42)).toFixed(3));
+  const sparkleOpacity = Number(
+    Math.max(0.12, Math.min(0.92, 0.18 + Math.min(1, light) * 0.58 + shimmer * 0.16)).toFixed(3)
+  );
+  const buoyancyY = Number(
+    Math.max(-0.12, Math.min(0.24, 0.05 + Math.cos(elapsed * 1.3) * 0.08 + Math.min(1, light) * 0.07)).toFixed(3)
+  );
+  const densityScale = Number(
+    Math.max(0.45, Math.min(1.4, 0.65 + Math.min(1, light) * 0.45 + Math.min(1, draft) * 0.22)).toFixed(3)
+  );
+
+  return {
+    driftSpeed,
+    sparkleOpacity,
+    buoyancyY,
+    densityScale,
+  };
+}

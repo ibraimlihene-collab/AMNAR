@@ -703,3 +703,60 @@ export function computeBrazierFlickerColor(
     emberBlend: Number(emberBlend.toFixed(3)),
   };
 }
+
+
+export interface MoonlightShadowProfile {
+  elevationDeg: number;
+  shadowStretch: number;
+  tintR: number;
+  tintG: number;
+  tintB: number;
+  isMoonlit: boolean;
+}
+
+/**
+ * Pure, NaN-safe nocturnal moonlight & ridge shadow evaluator for the Middle Atlas night sky.
+ * Computes lunar arc elevation, elongated mountain shadow stretch, and cool silver-blue tint
+ * while attenuating gracefully under dense storm cloud cover or during daytime hours.
+ */
+export function computeMoonlightShadowShift(
+  timeOfDayRaw: number,
+  cloudCoverRaw = 0.2
+): MoonlightShadowProfile {
+  const hour = Number.isFinite(timeOfDayRaw) ? ((timeOfDayRaw % 24) + 24) % 24 : 0;
+  const cloud = Number.isFinite(cloudCoverRaw) ? Math.max(0, Math.min(1, cloudCoverRaw)) : 0.2;
+
+  // Moon rises around 19:00 and sets around 05:00, peaking near 00:00
+  const nightProgress =
+    hour >= 19 ? (hour - 19) / 10 : hour <= 5 ? (hour + 5) / 10 : -1;
+
+  if (nightProgress < 0 || nightProgress > 1) {
+    return {
+      elevationDeg: 0,
+      shadowStretch: 1.0,
+      tintR: 0.72,
+      tintG: 0.78,
+      tintB: 0.9,
+      isMoonlit: false,
+    };
+  }
+
+  const arc = Math.sin(nightProgress * Math.PI);
+  const elevationDeg = Number(Math.max(8, Math.min(68, 8 + arc * 60)).toFixed(2));
+  const rawStretch = 1.05 + (1 - arc) * 1.45;
+  const shadowStretch = Number(Math.max(1.0, Math.min(2.6, rawStretch * (1 - cloud * 0.25))).toFixed(3));
+  const clarity = 1 - cloud * 0.55;
+
+  const tintR = Number((0.64 + 0.14 * arc * clarity).toFixed(3));
+  const tintG = Number((0.74 + 0.14 * arc * clarity).toFixed(3));
+  const tintB = Number((0.92 + 0.08 * arc * clarity).toFixed(3));
+
+  return {
+    elevationDeg,
+    shadowStretch,
+    tintR,
+    tintG,
+    tintB,
+    isMoonlit: arc > 0.04 && cloud < 0.95,
+  };
+}

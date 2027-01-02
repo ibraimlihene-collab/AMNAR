@@ -4,7 +4,7 @@ import { computeMirrorBeamAlignmentScore, computeTifinaghResonanceHint } from '.
 import { computeExpeditionReadinessBanner, computeRegionalCompletionBadge, computeStoryClueCompletionRate } from './questSystem';
 import { computeCaveReverbMix, computeCreatureHeartbeatMix, computeEchoReverbWetness, computeWindChimeHarmony } from './soundEngine';
 import { computeAmbushStalkPace, computeLanternAvoidanceVector, computePackAlertPropagation, computeSoundDecoyDistraction } from './creatureAI';
-import { computeAuroraNightIntensity, computeInscriptionGlow, computeWaterfallMistDensity } from './worldLandmarks';
+import { computeAuroraNightIntensity, computeInscriptionGlow, computeRuinsDustMoteDrift, computeWaterfallMistDensity } from './worldLandmarks';
 import { computeCaveBioluminescence, computeMossCoverageBlend, computeWetSurfaceRoughness } from './materials';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -51,6 +51,7 @@ import {
   computeMoonbeamMistGlint,
   computeAlpenglowRimTint,
   computeBrazierFlickerColor,
+  computeMoonlightShadowShift,
 } from './dynamicLighting';
 import {
   applyCreatureDamage,
@@ -4666,4 +4667,49 @@ test('computeCaveReverbMix sanitizes NaN depth, openness, and indoor blend safel
   assert.ok(safe.wetMix >= 0.08 && safe.wetMix <= 0.78);
   assert.ok(safe.decaySec >= 0.6 && safe.decaySec <= 4.8);
   assert.ok(safe.lowPassHz >= 1800 && safe.lowPassHz <= 6500);
+});
+
+test('computeMoonlightShadowShift peaks at midnight with high elevation and stretches shadows near moonrise', () => {
+  const day = computeMoonlightShadowShift(12, 0.1);
+  const moonrise = computeMoonlightShadowShift(19.5, 0.1);
+  const midnight = computeMoonlightShadowShift(0, 0.1);
+  assert.equal(day.isMoonlit, false);
+  assert.equal(day.elevationDeg, 0);
+  assert.equal(midnight.isMoonlit, true);
+  assert.ok(midnight.elevationDeg > moonrise.elevationDeg);
+  assert.ok(moonrise.shadowStretch > midnight.shadowStretch);
+  assert.ok(midnight.tintB > midnight.tintR);
+});
+
+test('computeMoonlightShadowShift attenuates under heavy cloud cover and sanitizes NaN safely', () => {
+  const overcast = computeMoonlightShadowShift(0, 0.98);
+  const safe = computeMoonlightShadowShift(Number.NaN, Number.POSITIVE_INFINITY);
+  assert.equal(overcast.isMoonlit, false);
+  assert.ok(Number.isFinite(safe.elevationDeg) && safe.elevationDeg >= 0);
+  assert.ok(safe.shadowStretch >= 1.0 && safe.shadowStretch <= 2.6);
+});
+
+test('computeRuinsDustMoteDrift boosts sparkle opacity and density in lit ruins vs open outdoors', () => {
+  const outdoor = computeRuinsDustMoteDrift(1.0, 0.5, 1.0, false);
+  const dimRuins = computeRuinsDustMoteDrift(0.15, 0.2, 1.0, true);
+  const litRuins = computeRuinsDustMoteDrift(1.1, 0.8, 1.0, true);
+  assert.ok(litRuins.sparkleOpacity > dimRuins.sparkleOpacity);
+  assert.ok(litRuins.sparkleOpacity > outdoor.sparkleOpacity);
+  assert.ok(litRuins.driftSpeed > dimRuins.driftSpeed);
+  assert.ok(litRuins.densityScale > outdoor.densityScale);
+});
+
+test('computeRuinsDustMoteDrift keeps buoyancy and opacity within safe visual bounds across time', () => {
+  const t0 = computeRuinsDustMoteDrift(0.8, 0.4, 0, true);
+  const t1 = computeRuinsDustMoteDrift(0.8, 0.4, 2.4, true);
+  assert.ok(t0.buoyancyY >= -0.12 && t0.buoyancyY <= 0.24);
+  assert.ok(t1.buoyancyY >= -0.12 && t1.buoyancyY <= 0.24);
+  assert.ok(t0.sparkleOpacity >= 0.12 && t0.sparkleOpacity <= 0.92);
+});
+
+test('computeRuinsDustMoteDrift sanitizes NaN light, draft wind, and elapsed time safely', () => {
+  const safe = computeRuinsDustMoteDrift(Number.NaN, Number.POSITIVE_INFINITY, Number.NaN, true);
+  assert.ok(safe.driftSpeed >= 0.15 && safe.driftSpeed <= 1.25);
+  assert.ok(safe.sparkleOpacity >= 0.12 && safe.sparkleOpacity <= 0.92);
+  assert.ok(safe.densityScale >= 0.45 && safe.densityScale <= 1.4);
 });
