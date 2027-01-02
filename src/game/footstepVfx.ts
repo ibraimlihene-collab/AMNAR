@@ -605,3 +605,59 @@ export class FootstepVfxSystem {
     this.puffs.forEach((p) => p.mat.dispose());
   }
 }
+
+
+export interface SplashRippleProfile {
+  ringRadiusMeters: number;
+  sprayCount: number;
+  rippleOpacity: number;
+  ringDurationSec: number;
+  active: boolean;
+}
+
+/**
+ * Pure, NaN-safe water-puddle and waterfall-basin footstep splash ripple evaluator.
+ * Scales expanding ring radius, droplet spray count, and opacity with landing speed and wetness.
+ */
+export function computeSplashRippleProfile(
+  landingSpeedRaw: number,
+  wetnessRaw: number,
+  isShallowWater = false
+): SplashRippleProfile {
+  const speed = Number.isFinite(landingSpeedRaw) ? Math.max(0, Math.min(12, landingSpeedRaw)) : 0;
+  const wet = Number.isFinite(wetnessRaw) ? Math.max(0, Math.min(1, wetnessRaw)) : 0;
+
+  if (!isShallowWater && wet < 0.35) {
+    return {
+      ringRadiusMeters: 0,
+      sprayCount: 0,
+      rippleOpacity: 0,
+      ringDurationSec: 0,
+      active: false,
+    };
+  }
+
+  const waterStrength = isShallowWater ? 1.0 : (wet - 0.35) / 0.65;
+  const impactRatio = Math.max(0.15, Math.min(1, speed / 8.0));
+  const ringRadiusMeters = Number(
+    Math.max(0.28, Math.min(1.35, 0.32 + impactRatio * 0.72 * waterStrength + (isShallowWater ? 0.25 : 0))).toFixed(3)
+  );
+  const sprayCount = Math.max(
+    2,
+    Math.min(12, Math.round(2 + impactRatio * 7 * waterStrength + (isShallowWater ? 3 : 0)))
+  );
+  const rippleOpacity = Number(
+    Math.max(0.18, Math.min(0.88, 0.22 + impactRatio * 0.44 * waterStrength + (isShallowWater ? 0.18 : 0))).toFixed(3)
+  );
+  const ringDurationSec = Number(
+    Math.max(0.35, Math.min(1.15, 0.42 + impactRatio * 0.52 + (isShallowWater ? 0.18 : 0))).toFixed(3)
+  );
+
+  return {
+    ringRadiusMeters,
+    sprayCount,
+    rippleOpacity,
+    ringDurationSec,
+    active: true,
+  };
+}

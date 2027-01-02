@@ -5,14 +5,14 @@ import { computeExpeditionReadinessBanner, computeRegionalCompletionBadge, compu
 import { computeCaveReverbMix, computeCreatureHeartbeatMix, computeEchoReverbWetness, computeWindChimeHarmony } from './soundEngine';
 import { computeAmbushStalkPace, computeLanternAvoidanceVector, computePackAlertPropagation, computeSoundDecoyDistraction } from './creatureAI';
 import { computeAuroraNightIntensity, computeInscriptionGlow, computeRuinsDustMoteDrift, computeWaterfallMistDensity } from './worldLandmarks';
-import { computeCaveBioluminescence, computeMossCoverageBlend, computeWetSurfaceRoughness } from './materials';
+import { computeCaveBioluminescence, computeFrostRimRoughness, computeMossCoverageBlend, computeWetSurfaceRoughness } from './materials';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
 import { computeAyyurAnimationWeights, computeAyyurSlopeLeanAngle, computeAyyurVitalPosture, computeWindCloakSway, computeFootprintSinkOffset, computeLanternArmStabilization, disposeObject3DResources } from './ayyurCharacter';
-import { computeFootstepDustTint, computeFootstepKineticProfile, computeFootstepVfxWeatherProfile, computeSnowFootprintDecay, computeStreamSplashProfile, FootstepVfxSystem } from './footstepVfx';
+import { computeFootstepDustTint, computeFootstepKineticProfile, computeFootstepVfxWeatherProfile, computeSnowFootprintDecay, computeSplashRippleProfile, computeStreamSplashProfile, FootstepVfxSystem } from './footstepVfx';
 import { computeLightningAfterimageGrade, computePulseChromaticAberration, computeSubterraneanFocusProfile, computeThermalVignetteTint, sanitizeBloomStrength, sanitizePostDynamicParams } from './postProcessing';
 import { computeBrazierFlameDynamics, computeLandmarkBeaconGlow, computeShrineResonancePulse, computeWindBannerFlutter } from './worldLandmarks';
 import {
@@ -4757,4 +4757,48 @@ test('computeAncientDialHarmonic handles empty arrays, NaN angles, and invalid t
   assert.equal(empty.totalRings, 0);
   assert.equal(bad.isSolved, false);
   assert.ok(bad.harmonicGain >= 0.08 && bad.harmonicGain <= 1);
+});
+
+test('computeFrostRimRoughness lowers roughness and boosts frostSheen in freezing snowstorms vs warm dry rock', () => {
+  const warmDry = computeFrostRimRoughness(0.82, 0, 18, 0);
+  const freezingStorm = computeFrostRimRoughness(0.82, 0.9, -10, 0.4);
+  assert.equal(warmDry.isFrosted, false);
+  assert.equal(warmDry.frostSheen, 0);
+  assert.equal(warmDry.roughness, 0.82);
+  assert.equal(freezingStorm.isFrosted, true);
+  assert.ok(freezingStorm.frostSheen > 0.5 && freezingStorm.frostSheen <= 0.85);
+  assert.ok(freezingStorm.roughness < warmDry.roughness);
+  assert.equal(freezingStorm.rimTintHex, 0xd8ecff);
+});
+
+test('computeFrostRimRoughness sanitizes NaN roughness, snow, temperature, and wetness safely', () => {
+  const safe = computeFrostRimRoughness(Number.NaN, Number.POSITIVE_INFINITY, Number.NaN, Number.NaN);
+  assert.ok(safe.roughness >= 0.18 && safe.roughness <= 0.96);
+  assert.ok(safe.frostSheen >= 0 && safe.frostSheen <= 0.85);
+});
+
+test('computeSplashRippleProfile scales ring radius and spray count with landing speed in shallow water', () => {
+  const walk = computeSplashRippleProfile(1.8, 0.2, true);
+  const jumpLand = computeSplashRippleProfile(8.0, 0.2, true);
+  assert.equal(walk.active, true);
+  assert.equal(jumpLand.active, true);
+  assert.ok(jumpLand.ringRadiusMeters > walk.ringRadiusMeters && jumpLand.ringRadiusMeters <= 1.35);
+  assert.ok(jumpLand.sprayCount > walk.sprayCount && jumpLand.sprayCount <= 12);
+  assert.ok(jumpLand.ringDurationSec > walk.ringDurationSec);
+});
+
+test('computeSplashRippleProfile stays inactive on dry ground and activates on wet rain-soaked paths', () => {
+  const dry = computeSplashRippleProfile(5.0, 0.15, false);
+  const wet = computeSplashRippleProfile(5.0, 0.85, false);
+  assert.equal(dry.active, false);
+  assert.equal(dry.sprayCount, 0);
+  assert.equal(wet.active, true);
+  assert.ok(wet.ringRadiusMeters >= 0.28 && wet.rippleOpacity >= 0.18);
+});
+
+test('computeSplashRippleProfile sanitizes NaN landing speed and wetness safely', () => {
+  const safe = computeSplashRippleProfile(Number.NaN, Number.POSITIVE_INFINITY, true);
+  assert.equal(safe.active, true);
+  assert.ok(safe.ringRadiusMeters >= 0.28 && safe.ringRadiusMeters <= 1.35);
+  assert.ok(safe.sprayCount >= 2 && safe.sprayCount <= 12);
 });

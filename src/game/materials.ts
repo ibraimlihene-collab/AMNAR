@@ -1798,3 +1798,50 @@ export function computeCaveBioluminescence(
     active: true,
   };
 }
+
+
+export interface FrostRimRoughnessProfile {
+  roughness: number;
+  frostSheen: number;
+  rimTintHex: number;
+  isFrosted: boolean;
+}
+
+/**
+ * Pure, NaN-safe alpine frost-crystal sheen & glazed-stone roughness evaluator.
+ * Blends freezing storm frost coating over Middle Atlas stonework and cedar bark
+ * while keeping warm dry surfaces at their authored base roughness.
+ */
+export function computeFrostRimRoughness(
+  baseRoughnessRaw: number,
+  snowIntensityRaw: number,
+  temperatureCRaw: number,
+  wetnessRaw = 0
+): FrostRimRoughnessProfile {
+  const baseRough = Number.isFinite(baseRoughnessRaw)
+    ? Math.max(0.18, Math.min(0.96, baseRoughnessRaw))
+    : 0.78;
+  const snow = Number.isFinite(snowIntensityRaw)
+    ? Math.max(0, Math.min(1, snowIntensityRaw))
+    : 0;
+  const tempC = Number.isFinite(temperatureCRaw)
+    ? Math.max(-25, Math.min(40, temperatureCRaw))
+    : 12;
+  const wet = Number.isFinite(wetnessRaw) ? Math.max(0, Math.min(1, wetnessRaw)) : 0;
+
+  const freezeFactor = tempC < 2 ? Math.max(0, Math.min(1, (2 - tempC) / 14)) : 0;
+  const frostCover = Math.max(0, Math.min(1, freezeFactor * (0.45 + snow * 0.55 + wet * 0.25)));
+  const isFrosted = frostCover >= 0.18;
+
+  const glazeDrop = frostCover * 0.26 + wet * 0.14;
+  const roughness = Number(Math.max(0.18, Math.min(0.96, baseRough - glazeDrop)).toFixed(3));
+  const frostSheen = Number(Math.max(0, Math.min(0.85, frostCover * 0.85)).toFixed(3));
+  const rimTintHex = isFrosted ? 0xd8ecff : wet > 0.35 ? 0xb8d4e8 : 0xffffff;
+
+  return {
+    roughness,
+    frostSheen,
+    rimTintHex,
+    isFrosted,
+  };
+}
