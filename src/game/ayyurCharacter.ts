@@ -435,3 +435,71 @@ export function computeFootprintSinkOffset(
 
   return { sinkOffsetY: 0, strideDragFactor: 1, surfaceType: 'firm' };
 }
+
+
+export interface LanternArmStabilizationProfile {
+  pitchOffsetRad: number;
+  rollOffsetRad: number;
+  bobDampFactor: number;
+  stabilityScore: number;
+}
+
+/**
+ * Pure, NaN-safe compensatory lantern-arm stabilizer for Ayyur.
+ * Counter-pitches the held lantern on steep climbs/descents and vertical jumps while damping
+ * stride bobbing so illumination stays legible across rugged Atlas terrain.
+ */
+export function computeLanternArmStabilization(
+  horizontalSpeedRaw: number,
+  verticalVelRaw: number,
+  slopeDegRaw: number,
+  lanternActive: boolean,
+  timeSecRaw = 0
+): LanternArmStabilizationProfile {
+  if (!lanternActive) {
+    return {
+      pitchOffsetRad: 0,
+      rollOffsetRad: 0,
+      bobDampFactor: 1.0,
+      stabilityScore: 1.0,
+    };
+  }
+
+  const speed = Number.isFinite(horizontalSpeedRaw)
+    ? Math.max(0, Math.min(12, horizontalSpeedRaw))
+    : 0;
+  const vy = Number.isFinite(verticalVelRaw)
+    ? Math.max(-15, Math.min(15, verticalVelRaw))
+    : 0;
+  const slopeDeg = Number.isFinite(slopeDegRaw)
+    ? Math.max(-45, Math.min(45, slopeDegRaw))
+    : 0;
+  const timeSec = Number.isFinite(timeSecRaw) ? timeSecRaw : 0;
+
+  const slopeComp = (-slopeDeg / 45) * 0.24;
+  const jumpComp = Math.max(-0.18, Math.min(0.18, -vy * 0.022));
+  const pitchOffsetRad = Number(
+    Math.max(-0.35, Math.min(0.35, slopeComp + jumpComp)).toFixed(4)
+  );
+
+  const strideRatio = Math.min(1, speed / 6.5);
+  const swayAmp = 0.03 + strideRatio * 0.11;
+  const rollOffsetRad = Number(
+    Math.max(-0.22, Math.min(0.22, Math.sin(timeSec * (4.2 + strideRatio * 3.8)) * swayAmp)).toFixed(4)
+  );
+
+  const airtimePenalty = Math.min(1, Math.abs(vy) / 8.0);
+  const bobDampFactor = Number(
+    Math.max(0.42, Math.min(0.92, 0.92 - strideRatio * 0.34 - airtimePenalty * 0.16)).toFixed(3)
+  );
+  const stabilityScore = Number(
+    Math.max(0.35, Math.min(1.0, 1.0 - strideRatio * 0.28 - airtimePenalty * 0.22 - (Math.abs(slopeDeg) / 45) * 0.15)).toFixed(3)
+  );
+
+  return {
+    pitchOffsetRad,
+    rollOffsetRad,
+    bobDampFactor,
+    stabilityScore,
+  };
+}

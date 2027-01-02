@@ -1016,3 +1016,72 @@ export function computeSnowDriftDepth(
     isDeepDrift: depthMeters >= 0.36,
   };
 }
+
+
+export interface CliffEdgeWarningProfile {
+  dropMeters: number;
+  dangerIntensity: number;
+  isNearCliff: boolean;
+  severity: 'safe' | 'caution' | 'critical';
+  warningLabel: string;
+}
+
+/**
+ * Pure, NaN-safe cliff-edge lookahead detector for Middle Atlas mountain trails.
+ * Probes terrain height ahead of Ayyur's travel vector to trigger early visual/tactile warnings
+ * before stepping off steep gorges or alpine ledges.
+ */
+export function computeCliffEdgeWarning(
+  rawX: number,
+  rawZ: number,
+  dirXRaw: number,
+  dirZRaw: number,
+  probeDistRaw = 2.4
+): CliffEdgeWarningProfile {
+  const x = Number.isFinite(rawX) ? rawX : 0;
+  const z = Number.isFinite(rawZ) ? rawZ : 0;
+  const dx = Number.isFinite(dirXRaw) ? dirXRaw : 0;
+  const dz = Number.isFinite(dirZRaw) ? dirZRaw : 0;
+  const len = Math.hypot(dx, dz);
+  if (len < 1e-4) {
+    return {
+      dropMeters: 0,
+      dangerIntensity: 0,
+      isNearCliff: false,
+      severity: 'safe',
+      warningLabel: '',
+    };
+  }
+
+  const nx = dx / len;
+  const nz = dz / len;
+  const probeDist = Number.isFinite(probeDistRaw)
+    ? Math.max(0.8, Math.min(5.0, probeDistRaw))
+    : 2.4;
+
+  const hNow = groundHeightAt(x, z);
+  const hMid = groundHeightAt(x + nx * probeDist * 0.55, z + nz * probeDist * 0.55);
+  const hFar = groundHeightAt(x + nx * probeDist, z + nz * probeDist);
+  const minAhead = Math.min(hMid, hFar);
+  const dropMeters = Number(Math.max(0, hNow - minAhead).toFixed(3));
+  const dangerIntensity = Number(
+    Math.max(0, Math.min(1, (dropMeters - 1.8) / 5.2)).toFixed(3)
+  );
+  const isNearCliff = dropMeters >= 2.2;
+  const severity: 'safe' | 'caution' | 'critical' =
+    dropMeters >= 4.5 ? 'critical' : isNearCliff ? 'caution' : 'safe';
+  const warningLabel =
+    severity === 'critical'
+      ? 'حافة هاوية خطرة!'
+      : severity === 'caution'
+        ? 'منحدر حاد أمامك'
+        : '';
+
+  return {
+    dropMeters,
+    dangerIntensity,
+    isNearCliff,
+    severity,
+    warningLabel,
+  };
+}

@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
-import { computeAyyurAnimationWeights, computeAyyurSlopeLeanAngle, computeAyyurVitalPosture, computeWindCloakSway, computeFootprintSinkOffset, disposeObject3DResources } from './ayyurCharacter';
+import { computeAyyurAnimationWeights, computeAyyurSlopeLeanAngle, computeAyyurVitalPosture, computeWindCloakSway, computeFootprintSinkOffset, computeLanternArmStabilization, disposeObject3DResources } from './ayyurCharacter';
 import { computeFootstepDustTint, computeFootstepKineticProfile, computeFootstepVfxWeatherProfile, computeSnowFootprintDecay, computeStreamSplashProfile, FootstepVfxSystem } from './footstepVfx';
 import { computeLightningAfterimageGrade, computePulseChromaticAberration, computeSubterraneanFocusProfile, computeThermalVignetteTint, sanitizeBloomStrength, sanitizePostDynamicParams } from './postProcessing';
 import { computeBrazierFlameDynamics, computeLandmarkBeaconGlow, computeShrineResonancePulse, computeWindBannerFlutter } from './worldLandmarks';
@@ -35,6 +35,7 @@ import {
   computeBiomeTransitionBlend,
   computeNearestSanctuaryBearing,
   computeSnowDriftDepth,
+  computeCliffEdgeWarning,
 } from './terrainMath';
 import { computeBiomeTransitionPreloadRadius, computeMemoryBudgetLodBias, computeSprintLodBias, computeWeatherLodScale, evaluateStreamingLod, StreamingLodController } from './streamingLod';
 import {
@@ -4573,4 +4574,51 @@ test('computeDynamicResolutionScale sanitizes NaN scale and negative frame time 
   const safe = computeDynamicResolutionScale(Number.NaN, -10, 'medium', false);
   assert.ok(safe.scale >= 0.72 && safe.scale <= 1.0);
   assert.ok(typeof safe.shouldResize === 'boolean');
+});
+
+test('computeCliffEdgeWarning returns safe for zero direction and bounded metrics on terrain probes', () => {
+  const idle = computeCliffEdgeWarning(0, 0, 0, 0, 2.4);
+  const flat = computeCliffEdgeWarning(0, 0, 1, 0, 2.4);
+  assert.equal(idle.dropMeters, 0);
+  assert.equal(idle.isNearCliff, false);
+  assert.equal(idle.severity, 'safe');
+  assert.equal(idle.warningLabel, '');
+  assert.ok(flat.dropMeters >= 0 && Number.isFinite(flat.dropMeters));
+  assert.ok(flat.dangerIntensity >= 0 && flat.dangerIntensity <= 1);
+});
+
+test('computeCliffEdgeWarning sanitizes NaN coordinates, direction, and probe distance safely', () => {
+  const safe = computeCliffEdgeWarning(Number.NaN, Number.POSITIVE_INFINITY, 1, Number.NaN, -5);
+  assert.ok(Number.isFinite(safe.dropMeters) && safe.dropMeters >= 0);
+  assert.ok(safe.dangerIntensity >= 0 && safe.dangerIntensity <= 1);
+  assert.ok(safe.severity === 'safe' || safe.severity === 'caution' || safe.severity === 'critical');
+});
+
+test('computeLanternArmStabilization stays neutral when lantern is off and stabilizes during sprint and jump', () => {
+  const off = computeLanternArmStabilization(6.0, 5.0, 25, false, 1.2);
+  const walk = computeLanternArmStabilization(2.0, 0, 0, true, 1.0);
+  const sprintJump = computeLanternArmStabilization(6.5, 6.0, 18, true, 1.0);
+  assert.equal(off.pitchOffsetRad, 0);
+  assert.equal(off.rollOffsetRad, 0);
+  assert.equal(off.bobDampFactor, 1.0);
+  assert.equal(off.stabilityScore, 1.0);
+  assert.ok(sprintJump.bobDampFactor < walk.bobDampFactor);
+  assert.ok(sprintJump.stabilityScore < walk.stabilityScore);
+  assert.ok(sprintJump.bobDampFactor >= 0.42 && sprintJump.bobDampFactor <= 0.92);
+});
+
+test('computeLanternArmStabilization counter-pitches uphill vs downhill slopes cleanly', () => {
+  const uphill = computeLanternArmStabilization(2.5, 0, 30, true, 0.5);
+  const downhill = computeLanternArmStabilization(2.5, 0, -30, true, 0.5);
+  assert.ok(uphill.pitchOffsetRad < 0);
+  assert.ok(downhill.pitchOffsetRad > 0);
+  assert.ok(Math.abs(uphill.rollOffsetRad) <= 0.22);
+});
+
+test('computeLanternArmStabilization sanitizes NaN velocity, slope, and time safely', () => {
+  const safe = computeLanternArmStabilization(Number.NaN, Number.POSITIVE_INFINITY, Number.NaN, true, Number.NaN);
+  assert.ok(Number.isFinite(safe.pitchOffsetRad) && Math.abs(safe.pitchOffsetRad) <= 0.35);
+  assert.ok(Number.isFinite(safe.rollOffsetRad) && Math.abs(safe.rollOffsetRad) <= 0.22);
+  assert.ok(safe.bobDampFactor >= 0.42 && safe.bobDampFactor <= 0.92);
+  assert.ok(safe.stabilityScore >= 0.35 && safe.stabilityScore <= 1.0);
 });
