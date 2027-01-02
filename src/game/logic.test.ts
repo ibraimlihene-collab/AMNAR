@@ -13,7 +13,7 @@ import path from 'node:path';
 import * as THREE from 'three';
 import { computeAyyurAnimationWeights, computeAyyurSlopeLeanAngle, computeAyyurVitalPosture, computeWindCloakSway, computeFootprintSinkOffset, computeLanternArmStabilization, disposeObject3DResources } from './ayyurCharacter';
 import { computeFootstepDustTint, computeFootstepKineticProfile, computeFootstepVfxWeatherProfile, computeSnowFootprintDecay, computeSplashRippleProfile, computeStreamSplashProfile, FootstepVfxSystem } from './footstepVfx';
-import { computeLightningAfterimageGrade, computePulseChromaticAberration, computeSubterraneanFocusProfile, computeThermalVignetteTint, sanitizeBloomStrength, sanitizePostDynamicParams } from './postProcessing';
+import { computeFrostVignetteOverlay, computeLightningAfterimageGrade, computePulseChromaticAberration, computeSubterraneanFocusProfile, computeThermalVignetteTint, sanitizeBloomStrength, sanitizePostDynamicParams } from './postProcessing';
 import { computeBrazierFlameDynamics, computeLandmarkBeaconGlow, computeShrineResonancePulse, computeWindBannerFlutter } from './worldLandmarks';
 import {
   clampCameraAgainstWallBoxes,
@@ -37,7 +37,7 @@ import {
   computeSnowDriftDepth,
   computeCliffEdgeWarning,
 } from './terrainMath';
-import { computeBiomeTransitionPreloadRadius, computeMemoryBudgetLodBias, computeSprintLodBias, computeWeatherLodScale, evaluateStreamingLod, StreamingLodController } from './streamingLod';
+import { computeBiomeTransitionPreloadRadius, computeMemoryBudgetLodBias, computePropCullDistance, computeSprintLodBias, computeWeatherLodScale, evaluateStreamingLod, StreamingLodController } from './streamingLod';
 import {
   advanceTimeOfDay,
   formatClockHours,
@@ -4801,4 +4801,46 @@ test('computeSplashRippleProfile sanitizes NaN landing speed and wetness safely'
   assert.equal(safe.active, true);
   assert.ok(safe.ringRadiusMeters >= 0.28 && safe.ringRadiusMeters <= 1.35);
   assert.ok(safe.sprayCount >= 2 && safe.sprayCount <= 12);
+});
+
+test('computePropCullDistance trims foliage and rock draw distances under dense fog and low quality', () => {
+  const clearHigh = computePropCullDistance(0.05, 'high', 'cedar_forest', 16.6);
+  const foggyHigh = computePropCullDistance(0.9, 'high', 'fog_region', 16.6);
+  const lowClear = computePropCullDistance(0.05, 'low', 'cedar_forest', 16.6);
+  assert.ok(foggyHigh.foliageCullMeters < clearHigh.foliageCullMeters);
+  assert.ok(foggyHigh.rockCullMeters < clearHigh.rockCullMeters);
+  assert.ok(lowClear.foliageCullMeters < clearHigh.foliageCullMeters);
+  assert.ok(foggyHigh.fogTrimRatio >= 0.55 && foggyHigh.fogTrimRatio < 1.0);
+});
+
+test('computePropCullDistance scales up on ultra quality in clear air and sanitizes NaN safely', () => {
+  const ultra = computePropCullDistance(0, 'ultra', 'snow_mountains', 14);
+  const safe = computePropCullDistance(Number.NaN, 'medium', 'village', -5);
+  assert.ok(ultra.foliageCullMeters >= 110 && ultra.rockCullMeters >= 140);
+  assert.ok(safe.foliageCullMeters >= 26 && safe.foliageCullMeters <= 125);
+  assert.ok(safe.shadowFadeMeters >= 18 && safe.shadowFadeMeters <= 85);
+});
+
+test('computeFrostVignetteOverlay stays off in safe zones or warm states and intensifies under hypothermia', () => {
+  const safeZone = computeFrostVignetteOverlay(10, 1.0, true);
+  const warm = computeFrostVignetteOverlay(70, 0.8, false);
+  const freezing = computeFrostVignetteOverlay(12, 0.5, false);
+  assert.equal(safeZone.active, false);
+  assert.equal(warm.active, false);
+  assert.equal(freezing.active, true);
+  assert.ok(freezing.frostIntensity > 0.4 && freezing.frostIntensity <= 0.85);
+  assert.ok(freezing.desaturationShift > 0.15 && freezing.desaturationShift <= 0.38);
+});
+
+test('computeFrostVignetteOverlay amplifies crystal edge spread during heavy snowstorms', () => {
+  const calmCold = computeFrostVignetteOverlay(20, 0.0, false);
+  const stormCold = computeFrostVignetteOverlay(20, 1.0, false);
+  assert.ok(stormCold.crystalEdgeSpread > calmCold.crystalEdgeSpread);
+  assert.ok(stormCold.frostIntensity > calmCold.frostIntensity);
+});
+
+test('computeFrostVignetteOverlay sanitizes NaN warmth and snow intensity safely', () => {
+  const safe = computeFrostVignetteOverlay(Number.NaN, Number.POSITIVE_INFINITY, false);
+  assert.equal(safe.active, false);
+  assert.equal(safe.frostIntensity, 0);
 });

@@ -429,3 +429,51 @@ export function computeLightningAfterimageGrade(
     active: shaped > 0.02,
   };
 }
+
+
+export interface FrostVignetteOverlayProfile {
+  frostIntensity: number;
+  crystalEdgeSpread: number;
+  desaturationShift: number;
+  active: boolean;
+}
+
+/**
+ * Pure, NaN-safe hypothermia screen-edge frost vignette evaluator.
+ * Creeps crystalline frost inward when Ayyur's body warmth drops below 45% in freezing peaks,
+ * clearing cleanly inside safe hearth sanctuaries.
+ */
+export function computeFrostVignetteOverlay(
+  bodyWarmthRaw: number,
+  snowIntensityRaw: number,
+  inSafeZone: boolean
+): FrostVignetteOverlayProfile {
+  if (inSafeZone) {
+    return { frostIntensity: 0, crystalEdgeSpread: 0, desaturationShift: 0, active: false };
+  }
+  const warmth = Number.isFinite(bodyWarmthRaw) ? Math.max(0, Math.min(100, bodyWarmthRaw)) : 60;
+  if (warmth >= 45) {
+    return { frostIntensity: 0, crystalEdgeSpread: 0, desaturationShift: 0, active: false };
+  }
+
+  const snow = Number.isFinite(snowIntensityRaw) ? Math.max(0, Math.min(1, snowIntensityRaw)) : 0;
+  const coldRatio = (45 - warmth) / 45;
+  const stormBoost = 1 + snow * 0.25;
+
+  const frostIntensity = Number(
+    Math.max(0, Math.min(0.85, Math.pow(coldRatio, 1.15) * 0.72 * stormBoost)).toFixed(3)
+  );
+  const crystalEdgeSpread = Number(
+    Math.max(0, Math.min(0.62, coldRatio * 0.52 * stormBoost)).toFixed(3)
+  );
+  const desaturationShift = Number(
+    Math.max(0, Math.min(0.38, coldRatio * 0.34)).toFixed(3)
+  );
+
+  return {
+    frostIntensity,
+    crystalEdgeSpread,
+    desaturationShift,
+    active: frostIntensity > 0.02,
+  };
+}

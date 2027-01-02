@@ -363,3 +363,53 @@ export function computeBiomeTransitionPreloadRadius(
     active: preloadRadiusBoost > 1.01,
   };
 }
+
+
+export interface PropCullDistanceProfile {
+  foliageCullMeters: number;
+  rockCullMeters: number;
+  shadowFadeMeters: number;
+  fogTrimRatio: number;
+}
+
+/**
+ * Pure, NaN-safe dynamic prop culling horizon evaluator for Middle Atlas biomes.
+ * Pulls foliage and rock cull distances inward when dense mountain fog or subterranean walls
+ * occlude distant silhouettes, preserving smooth frame pacing without visible pop-in.
+ */
+export function computePropCullDistance(
+  fogDensityRaw: number,
+  quality: 'low' | 'medium' | 'high' | 'ultra',
+  biome: string,
+  avgFrameMsRaw = 16.6
+): PropCullDistanceProfile {
+  const fog = Number.isFinite(fogDensityRaw) ? Math.max(0, Math.min(1, fogDensityRaw)) : 0.25;
+  const frameMs = Number.isFinite(avgFrameMsRaw) && avgFrameMsRaw > 0 ? avgFrameMsRaw : 16.6;
+
+  const baseFoliage =
+    quality === 'low' ? 48 : quality === 'medium' ? 72 : quality === 'high' ? 96 : 120;
+  const baseRock =
+    quality === 'low' ? 62 : quality === 'medium' ? 92 : quality === 'high' ? 120 : 148;
+
+  const biomeScale =
+    biome === 'underground_caves' || biome === 'ancient_city'
+      ? 0.62
+      : biome === 'fog_region'
+        ? 0.78
+        : 1.0;
+
+  const fogTrimRatio = Number(Math.max(0.55, Math.min(1.0, 1.0 - fog * 0.42)).toFixed(3));
+  const frameThrottle = frameMs > 24 ? Math.max(0.72, 1.0 - ((frameMs - 24) / 36) * 0.28) : 1.0;
+  const combined = biomeScale * fogTrimRatio * frameThrottle;
+
+  const foliageCullMeters = Math.max(26, Math.min(125, Math.round(baseFoliage * combined)));
+  const rockCullMeters = Math.max(34, Math.min(150, Math.round(baseRock * combined)));
+  const shadowFadeMeters = Math.max(18, Math.min(85, Math.round(foliageCullMeters * 0.68)));
+
+  return {
+    foliageCullMeters,
+    rockCullMeters,
+    shadowFadeMeters,
+    fogTrimRatio,
+  };
+}
