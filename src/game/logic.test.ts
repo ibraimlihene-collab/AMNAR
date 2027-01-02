@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import { computeAyyurAnimationWeights, computeAyyurSlopeLeanAngle, computeAyyurVitalPosture, computeWindCloakSway, computeBreathVaporProfile, computeFootprintSinkOffset, computeLanternArmStabilization, disposeObject3DResources } from './ayyurCharacter';
 import { computeCreatureEyeGlowPulse } from './entities3d';
 import { computeFootstepDustTint, computeFootstepKineticProfile, computeFootstepVfxWeatherProfile, computeMudSplatDragProfile, computeSnowFootprintDecay, computeSplashRippleProfile, computeStreamSplashProfile, FootstepVfxSystem } from './footstepVfx';
-import { computeFrostVignetteOverlay, computeLightningAfterimageGrade, computePulseChromaticAberration, computeSubterraneanFocusProfile, computeThermalVignetteTint, sanitizeBloomStrength, sanitizePostDynamicParams } from './postProcessing';
+import { computeDreadHeartbeatVignette, computeFrostVignetteOverlay, computeLightningAfterimageGrade, computePulseChromaticAberration, computeSubterraneanFocusProfile, computeThermalVignetteTint, sanitizeBloomStrength, sanitizePostDynamicParams } from './postProcessing';
 import { computeBrazierFlameDynamics, computeLandmarkBeaconGlow, computeShrineResonancePulse, computeWindBannerFlutter } from './worldLandmarks';
 import {
   clampCameraAgainstWallBoxes,
@@ -39,7 +39,7 @@ import {
   computeCliffEdgeWarning,
   computeAvalancheZoneRisk,
 } from './terrainMath';
-import { computeBiomeTransitionPreloadRadius, computeMemoryBudgetLodBias, computePropCullDistance, computeSprintLodBias, computeWeatherLodScale, evaluateStreamingLod, StreamingLodController } from './streamingLod';
+import { computeBiomeTransitionPreloadRadius, computeMemoryBudgetLodBias, computePropCullDistance, computeShadowCascadeBudget, computeSprintLodBias, computeWeatherLodScale, evaluateStreamingLod, StreamingLodController } from './streamingLod';
 import {
   advanceTimeOfDay,
   formatClockHours,
@@ -5164,4 +5164,51 @@ test('computeMudSplatDragProfile sanitizes NaN wetness and speed safely', () => 
   const safe = computeMudSplatDragProfile(Number.NaN, true, Number.POSITIVE_INFINITY);
   assert.equal(safe.active, false);
   assert.equal(safe.speedDragMult, 1.0);
+});
+
+test('computeShadowCascadeBudget scales cascades and map size across presets and throttles on frame spikes', () => {
+  const low = computeShadowCascadeBudget('low', 16.0, false);
+  const ultra = computeShadowCascadeBudget('ultra', 16.0, false);
+  const spiked = computeShadowCascadeBudget('ultra', 34.0, false);
+  assert.equal(low.cascades, 1);
+  assert.equal(low.mapSize, 512);
+  assert.equal(ultra.cascades, 3);
+  assert.equal(ultra.mapSize, 2048);
+  assert.equal(ultra.throttled, false);
+  assert.equal(spiked.throttled, true);
+  assert.ok(spiked.cascades < ultra.cascades);
+  assert.ok(spiked.mapSize < ultra.mapSize);
+});
+
+test('computeShadowCascadeBudget respects mobile budget and sanitizes NaN frame times safely', () => {
+  const mobileUltra = computeShadowCascadeBudget('ultra', 16.0, true);
+  const safe = computeShadowCascadeBudget('high', Number.NaN, false);
+  assert.equal(mobileUltra.cascades, 2);
+  assert.equal(safe.throttled, false);
+  assert.ok(safe.mapSize === 2048);
+});
+
+test('computeDreadHeartbeatVignette stays off in safe zones or low dread and pulses under high terror', () => {
+  const safeZone = computeDreadHeartbeatVignette(0.95, 0.2, true);
+  const calm = computeDreadHeartbeatVignette(0.15, 0.2, false);
+  const terror = computeDreadHeartbeatVignette(0.9, 0.14, false);
+  assert.equal(safeZone.active, false);
+  assert.equal(calm.active, false);
+  assert.equal(terror.active, true);
+  assert.ok(terror.vignetteAlpha > 0.3 && terror.vignetteAlpha <= 0.78);
+  assert.ok(terror.crimsonMix > 0.4 && terror.crimsonMix <= 0.85);
+});
+
+test('computeDreadHeartbeatVignette accelerates BPM and crimson mix as dread approaches maximum', () => {
+  const mid = computeDreadHeartbeatVignette(0.45, 0.1, false);
+  const peak = computeDreadHeartbeatVignette(1.0, 0.1, false);
+  assert.ok(peak.beatBpm > mid.beatBpm && peak.beatBpm <= 148);
+  assert.ok(peak.crimsonMix > mid.crimsonMix);
+});
+
+test('computeDreadHeartbeatVignette sanitizes NaN dread and elapsed time safely', () => {
+  const safe = computeDreadHeartbeatVignette(Number.NaN, Number.POSITIVE_INFINITY, false);
+  assert.equal(safe.active, false);
+  assert.equal(safe.vignetteAlpha, 0);
+  assert.equal(safe.beatBpm, 62);
 });

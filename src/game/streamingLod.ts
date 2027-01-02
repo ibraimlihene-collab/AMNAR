@@ -413,3 +413,50 @@ export function computePropCullDistance(
     fogTrimRatio,
   };
 }
+
+
+export interface ShadowCascadeBudgetProfile {
+  cascades: 1 | 2 | 3;
+  mapSize: 512 | 1024 | 2048;
+  shadowBias: number;
+  throttled: boolean;
+}
+
+/**
+ * Pure, NaN-safe directional shadow cascade & resolution budget evaluator.
+ * Steps down cascade count and shadow map resolution smoothly under GPU frame-time spikes
+ * or mobile constraints to keep Middle Atlas shadows flicker-free and fluid.
+ */
+export function computeShadowCascadeBudget(
+  quality: 'low' | 'medium' | 'high' | 'ultra',
+  avgFrameMsRaw: number,
+  isMobile = false
+): ShadowCascadeBudgetProfile {
+  const frameMs = Number.isFinite(avgFrameMsRaw) && avgFrameMsRaw > 0 ? avgFrameMsRaw : 16.6;
+  const heavySpike = frameMs > 28;
+  const mildSpike = frameMs > 22;
+
+  let tier: 0 | 1 | 2 | 3 =
+    quality === 'low' ? 0 : quality === 'medium' ? 1 : quality === 'high' ? 2 : 3;
+
+  if (isMobile && tier > 1) {
+    tier = (tier - 1) as 0 | 1 | 2 | 3;
+  }
+  if (heavySpike && tier > 0) {
+    tier = Math.max(0, tier - 2) as 0 | 1 | 2 | 3;
+  } else if (mildSpike && tier > 0) {
+    tier = (tier - 1) as 0 | 1 | 2 | 3;
+  }
+
+  const cascades: 1 | 2 | 3 = tier >= 3 ? 3 : tier >= 1 ? 2 : 1;
+  const mapSize: 512 | 1024 | 2048 = tier >= 2 ? 2048 : tier === 1 ? 1024 : 512;
+  const shadowBias = mapSize === 2048 ? -0.0004 : mapSize === 1024 ? -0.0007 : -0.0012;
+  const throttled = heavySpike || mildSpike;
+
+  return {
+    cascades,
+    mapSize,
+    shadowBias,
+    throttled,
+  };
+}

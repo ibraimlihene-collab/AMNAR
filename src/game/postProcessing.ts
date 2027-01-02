@@ -477,3 +477,53 @@ export function computeFrostVignetteOverlay(
     active: frostIntensity > 0.02,
   };
 }
+
+
+export interface DreadHeartbeatVignetteProfile {
+  vignetteAlpha: number;
+  crimsonMix: number;
+  beatBpm: number;
+  active: boolean;
+}
+
+/**
+ * Pure, NaN-safe dread-synced crimson heartbeat vignette evaluator.
+ * Pulses dark crimson screen-edge framing in sync with Ayyur's accelerating heartbeat
+ * during Atlas shadow encounters, clearing immediately inside safe sanctuaries.
+ */
+export function computeDreadHeartbeatVignette(
+  dreadLevelRaw: number,
+  elapsedSecRaw = 0,
+  inSafeZone = false
+): DreadHeartbeatVignetteProfile {
+  if (inSafeZone) {
+    return { vignetteAlpha: 0, crimsonMix: 0, beatBpm: 62, active: false };
+  }
+  const dread = Number.isFinite(dreadLevelRaw) ? Math.max(0, Math.min(1, dreadLevelRaw)) : 0;
+  if (dread < 0.25) {
+    return { vignetteAlpha: 0, crimsonMix: 0, beatBpm: 62, active: false };
+  }
+
+  const elapsed = Number.isFinite(elapsedSecRaw) ? Math.max(0, elapsedSecRaw) : 0;
+  const dreadNorm = (dread - 0.25) / 0.75;
+  const beatBpm = Math.round(72 + dreadNorm * 76);
+  const beatPhase = (elapsed * (beatBpm / 60)) % 1;
+  // Double-thump heartbeat envelope (lub-dub)
+  const lub = Math.exp(-Math.pow((beatPhase - 0.14) / 0.06, 2));
+  const dub = 0.65 * Math.exp(-Math.pow((beatPhase - 0.3) / 0.055, 2));
+  const pulse = Math.min(1, lub + dub);
+
+  const vignetteAlpha = Number(
+    Math.max(0, Math.min(0.78, (0.16 + dreadNorm * 0.42) * (0.78 + pulse * 0.45))).toFixed(3)
+  );
+  const crimsonMix = Number(
+    Math.max(0, Math.min(0.85, (0.2 + dreadNorm * 0.55) * (0.85 + pulse * 0.25))).toFixed(3)
+  );
+
+  return {
+    vignetteAlpha,
+    crimsonMix,
+    beatBpm,
+    active: vignetteAlpha > 0.02,
+  };
+}
