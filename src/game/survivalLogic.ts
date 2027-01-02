@@ -748,3 +748,55 @@ export function computeCampfireWarmthRecovery(
     statusLabel,
   };
 }
+
+
+export interface StaminaExhaustionRecoveryProfile {
+  regenPerSec: number;
+  resumeDelaySec: number;
+  isExhausted: boolean;
+  statusLabel: string;
+}
+
+/**
+ * Pure, NaN-safe stamina exhaustion & recovery pace evaluator.
+ * Modulates Ayyur's stamina regeneration rate and breathing recovery delay across
+ * full sprint exhaustion, deep snow wading, and warm village hearths.
+ */
+export function computeStaminaExhaustionRecovery(
+  staminaPctRaw: number,
+  nearHearth = false,
+  inDeepSnow = false
+): StaminaExhaustionRecoveryProfile {
+  const stamina = Number.isFinite(staminaPctRaw) ? Math.max(0, Math.min(100, staminaPctRaw)) : 50;
+  const isExhausted = stamina <= 15;
+
+  let regen = isExhausted ? 10.5 : 16.5;
+  let delay = isExhausted ? 2.1 : 0.85;
+
+  if (nearHearth) {
+    regen += 9.5;
+    delay -= 0.45;
+  }
+  if (inDeepSnow && !nearHearth) {
+    regen -= 4.0;
+    delay += 0.5;
+  }
+
+  const regenPerSec = Number(Math.max(6.5, Math.min(28.0, regen)).toFixed(2));
+  const resumeDelaySec = Number(Math.max(0.4, Math.min(2.6, delay)).toFixed(2));
+
+  const statusLabel = nearHearth
+    ? 'استراحة دافئة قرب الموقد'
+    : isExhausted
+      ? 'إرهاق شديد — التقط أنفاسك'
+      : inDeepSnow
+        ? 'ثقل الثلج يبطئ استعادة طاقتك'
+        : 'استعادة طاقة طبيعية';
+
+  return {
+    regenPerSec,
+    resumeDelaySec,
+    isExhausted,
+    statusLabel,
+  };
+}

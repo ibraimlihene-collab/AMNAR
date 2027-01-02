@@ -1,3 +1,5 @@
+import { computeStaminaExhaustionRecovery } from './survivalLogic';
+import { computeStreamCrossingDepth } from './terrainMath';
 import { computeAdaptiveShadowProfile, computeDynamicResolutionScale, computeParticleBudgetScale } from './graphicsConfig';
 import { computeBossIntroFraming, computeCameraShakeEnvelope, computeCinematicDollyEase, computeSanctuaryArrivalPan } from './cinematicDirector';
 import { computeAncientDialHarmonic, computeMirrorBeamAlignmentScore, computeRuneSequenceHintProgress, computeTifinaghResonanceHint } from './puzzleLogic';
@@ -5266,4 +5268,52 @@ test('computeBiomeDiscoveryReward ignores duplicate or unknown biome IDs safely'
   assert.equal(unknown.isNewDiscovery, false);
   assert.equal(unknown.discoveredCount, 1);
   assert.equal(unknown.xpBonus, 0);
+});
+
+test('computeStaminaExhaustionRecovery slows recovery when exhausted in deep snow and boosts it near a hearth', () => {
+  const snowExhausted = computeStaminaExhaustionRecovery(8, false, true);
+  const normal = computeStaminaExhaustionRecovery(60, false, false);
+  const hearth = computeStaminaExhaustionRecovery(40, true, false);
+  assert.equal(snowExhausted.isExhausted, true);
+  assert.ok(snowExhausted.regenPerSec < normal.regenPerSec);
+  assert.ok(snowExhausted.resumeDelaySec > normal.resumeDelaySec);
+  assert.ok(hearth.regenPerSec > normal.regenPerSec && hearth.regenPerSec <= 28);
+  assert.ok(hearth.resumeDelaySec < normal.resumeDelaySec);
+  assert.equal(hearth.statusLabel, 'استراحة دافئة قرب الموقد');
+});
+
+test('computeStaminaExhaustionRecovery sanitizes NaN and out-of-range stamina percentages safely', () => {
+  const safe = computeStaminaExhaustionRecovery(Number.NaN, false, false);
+  const neg = computeStaminaExhaustionRecovery(-40, false, false);
+  assert.equal(safe.isExhausted, false);
+  assert.equal(neg.isExhausted, true);
+  assert.ok(safe.regenPerSec >= 6.5 && safe.regenPerSec <= 28);
+});
+
+test('computeStreamCrossingDepth peaks depth, current push, and slip risk at the channel center', () => {
+  const center = computeStreamCrossingDepth(0, 4.0, 0);
+  const edge = computeStreamCrossingDepth(3.2, 4.0, 0);
+  assert.equal(center.inStream, true);
+  assert.ok(center.depthMeters > edge.depthMeters);
+  assert.ok(center.currentPushN > edge.currentPushN);
+  assert.ok(center.wadeSpeedMult < edge.wadeSpeedMult);
+  assert.ok(center.slipRisk > edge.slipRisk);
+});
+
+test('computeStreamCrossingDepth increases depth and current push during storm runoff and clears outside banks', () => {
+  const dryFlow = computeStreamCrossingDepth(0.5, 4.0, 0);
+  const stormFlow = computeStreamCrossingDepth(0.5, 4.0, 0.9);
+  const bank = computeStreamCrossingDepth(10.0, 4.0, 0.5);
+  assert.ok(stormFlow.depthMeters > dryFlow.depthMeters && stormFlow.depthMeters <= 1.35);
+  assert.ok(stormFlow.currentPushN > dryFlow.currentPushN && stormFlow.currentPushN <= 42);
+  assert.equal(bank.inStream, false);
+  assert.equal(bank.depthMeters, 0);
+  assert.equal(bank.wadeSpeedMult, 1.0);
+});
+
+test('computeStreamCrossingDepth sanitizes NaN distances and invalid widths safely', () => {
+  const safe = computeStreamCrossingDepth(Number.NaN, -3, Number.POSITIVE_INFINITY);
+  assert.equal(safe.inStream, false);
+  assert.equal(safe.depthMeters, 0);
+  assert.equal(safe.wadeSpeedMult, 1.0);
 });

@@ -1155,3 +1155,65 @@ export function computeAvalancheZoneRisk(
     warningLabel,
   };
 }
+
+
+export interface StreamCrossingDepthProfile {
+  depthMeters: number;
+  currentPushN: number;
+  wadeSpeedMult: number;
+  slipRisk: number;
+  inStream: boolean;
+}
+
+/**
+ * Pure, NaN-safe mountain stream wading depth, current pushback, and slippery-stone risk evaluator.
+ * Models parabolic Middle Atlas stream beds that swell and quicken during heavy rain runoff.
+ */
+export function computeStreamCrossingDepth(
+  distFromChannelCenterRaw: number,
+  channelHalfWidthRaw = 4.2,
+  stormFlowFactorRaw = 0
+): StreamCrossingDepthProfile {
+  const halfWidth =
+    Number.isFinite(channelHalfWidthRaw) && channelHalfWidthRaw > 0.5 ? channelHalfWidthRaw : 4.2;
+  const dist = Number.isFinite(distFromChannelCenterRaw)
+    ? Math.abs(distFromChannelCenterRaw)
+    : halfWidth + 5;
+  const storm = Number.isFinite(stormFlowFactorRaw)
+    ? Math.max(0, Math.min(1, stormFlowFactorRaw))
+    : 0;
+
+  const effectiveHalfWidth = halfWidth * (1 + storm * 0.25);
+  if (dist >= effectiveHalfWidth) {
+    return {
+      depthMeters: 0,
+      currentPushN: 0,
+      wadeSpeedMult: 1.0,
+      slipRisk: 0,
+      inStream: false,
+    };
+  }
+
+  const norm = dist / effectiveHalfWidth;
+  const profile = Math.max(0, 1 - norm * norm);
+  const depthMeters = Number(
+    Math.max(0.05, Math.min(1.35, profile * (0.78 + storm * 0.52))).toFixed(3)
+  );
+  const currentPushN = Number(
+    Math.max(0, Math.min(42, profile * (16 + storm * 26))).toFixed(2)
+  );
+  const wadeSpeedMult = Number(
+    Math.max(0.52, Math.min(0.98, 1 - depthMeters * 0.36)).toFixed(3)
+  );
+  const slipRisk = Number(
+    Math.max(0, Math.min(0.85, profile * (0.32 + storm * 0.48))).toFixed(3)
+  );
+
+  return {
+    depthMeters,
+    currentPushN,
+    wadeSpeedMult,
+    slipRisk,
+    inStream: true,
+  };
+}
