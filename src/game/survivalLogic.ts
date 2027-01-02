@@ -642,3 +642,54 @@ export function deserializeSavePayload(raw: string | null): SavePayload | null {
     return null;
   }
 }
+
+
+export interface WindChillProfile {
+  chillMultiplier: number;
+  apparentDropC: number;
+  severityLabel: string;
+}
+
+/**
+ * Pure, NaN-safe alpine wind-chill evaluator for Middle Atlas mountain peaks.
+ * Amplifies body-heat loss during snowy gales while staying neutral indoors or in safe hearth zones.
+ */
+export function computeWindChillFactor(
+  biome: BiomeId,
+  windStrengthRaw: number,
+  snowIntensityRaw: number,
+  inSafeZone: boolean,
+  indoorBlendRaw = 0
+): WindChillProfile {
+  if (inSafeZone) {
+    return { chillMultiplier: 1.0, apparentDropC: 0, severityLabel: 'ملاذ دافئ' };
+  }
+  const indoor = Number.isFinite(indoorBlendRaw) ? Math.max(0, Math.min(1, indoorBlendRaw)) : 0;
+  if (indoor >= 0.7 || biome === 'underground_caves' || biome === 'ancient_city') {
+    return { chillMultiplier: 1.0, apparentDropC: 0, severityLabel: 'محمي من الرياح' };
+  }
+
+  const wind = Number.isFinite(windStrengthRaw) ? Math.max(0, Math.min(2.0, windStrengthRaw)) : 0.3;
+  const snow = Number.isFinite(snowIntensityRaw) ? Math.max(0, Math.min(1.0, snowIntensityRaw)) : 0;
+  const outdoorScale = 1 - indoor;
+  const biomeCold =
+    biome === 'snow_mountains'
+      ? 1.0
+      : biome === 'fog_region'
+        ? 0.55
+        : biome === 'cedar_forest'
+          ? 0.35
+          : 0.2;
+
+  const chillEnergy = (wind * 0.55 + snow * 0.65) * biomeCold * outdoorScale;
+  const chillMultiplier = Number(Math.max(1.0, Math.min(1.85, 1.0 + chillEnergy * 0.52)).toFixed(3));
+  const apparentDropC = Number(Math.max(0, Math.min(8.5, chillEnergy * 5.2)).toFixed(2));
+  const severityLabel =
+    chillMultiplier >= 1.5
+      ? 'زمهرير عاصف'
+      : chillMultiplier >= 1.22
+        ? 'رياح قارسة'
+        : 'نسيم جبلي بارد';
+
+  return { chillMultiplier, apparentDropC, severityLabel };
+}

@@ -361,3 +361,43 @@ export function computeAdaptiveShadowProfile(
 
   return { frustumHalfSpan, bias, updateEveryNFrames };
 }
+
+
+export interface DynamicResolutionProfile {
+  scale: number;
+  shouldResize: boolean;
+  tier: 'native' | 'balanced' | 'performance';
+}
+
+/**
+ * Pure, NaN-safe dynamic resolution scaler (DRS) for PC and mobile WebGL viewports.
+ * Smoothly steps render scale between 0.72x and 1.0x with hysteresis to keep frame pacing steady
+ * without constant render-target reallocation.
+ */
+export function computeDynamicResolutionScale(
+  currentScaleRaw: number,
+  avgFrameMsRaw: number,
+  quality: GraphicsQuality,
+  isMobile = false
+): DynamicResolutionProfile {
+  const current = Number.isFinite(currentScaleRaw) ? Math.max(0.72, Math.min(1.0, currentScaleRaw)) : 1.0;
+  const frameMs = Number.isFinite(avgFrameMsRaw) && avgFrameMsRaw > 0 ? avgFrameMsRaw : 16.6;
+  const targetMs = isMobile ? 22.0 : quality === 'ultra' ? 18.0 : 16.6;
+
+  let next = current;
+  if (frameMs > targetMs * 1.35) {
+    next = Math.max(0.72, current - 0.06);
+  } else if (frameMs > targetMs * 1.15) {
+    next = Math.max(0.78, current - 0.04);
+  } else if (frameMs < targetMs * 0.92 && current < 1.0) {
+    next = Math.min(1.0, current + 0.04);
+  }
+
+  const maxCap = quality === 'low' ? 0.88 : 1.0;
+  const scale = Number(Math.max(0.72, Math.min(maxCap, next)).toFixed(3));
+  const shouldResize = Math.abs(scale - current) >= 0.035;
+  const tier: 'native' | 'balanced' | 'performance' =
+    scale >= 0.96 ? 'native' : scale >= 0.84 ? 'balanced' : 'performance';
+
+  return { scale, shouldResize, tier };
+}

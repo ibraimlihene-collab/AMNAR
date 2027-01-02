@@ -1,4 +1,4 @@
-import { computeAdaptiveShadowProfile } from './graphicsConfig';
+import { computeAdaptiveShadowProfile, computeDynamicResolutionScale } from './graphicsConfig';
 import { computeCameraShakeEnvelope, computeCinematicDollyEase } from './cinematicDirector';
 import { computeMirrorBeamAlignmentScore, computeTifinaghResonanceHint } from './puzzleLogic';
 import { computeExpeditionReadinessBanner, computeRegionalCompletionBadge, computeStoryClueCompletionRate } from './questSystem';
@@ -57,6 +57,7 @@ import {
   createInitialInventory,
   createInitialSurvivalState,
   deserializeSavePayload,
+  computeWindChillFactor,
   serializeSavePayload,
   computeAmuletWardBonus,
   computeFrostShiverIntensity,
@@ -4526,4 +4527,50 @@ test('computeExpeditionReadinessBanner sanitizes NaN and out-of-range survival p
   });
   assert.ok(Number.isFinite(safe.score) && safe.score >= 0 && safe.score <= 100);
   assert.equal(safe.readyForCaves, false);
+});
+
+test('computeWindChillFactor amplifies heat loss in snow_mountains blizzards and stays neutral in safe zones or indoors', () => {
+  const safe = computeWindChillFactor('snow_mountains', 1.8, 1.0, true, 0);
+  const indoor = computeWindChillFactor('snow_mountains', 1.8, 1.0, false, 0.85);
+  const blizzard = computeWindChillFactor('snow_mountains', 1.6, 0.9, false, 0);
+  const village = computeWindChillFactor('village', 0.4, 0.0, false, 0);
+  assert.equal(safe.chillMultiplier, 1.0);
+  assert.equal(safe.apparentDropC, 0);
+  assert.equal(indoor.chillMultiplier, 1.0);
+  assert.ok(blizzard.chillMultiplier >= 1.5 && blizzard.chillMultiplier <= 1.85);
+  assert.ok(blizzard.apparentDropC > 5.0);
+  assert.equal(blizzard.severityLabel, 'زمهرير عاصف');
+  assert.ok(blizzard.chillMultiplier > village.chillMultiplier);
+});
+
+test('computeWindChillFactor sanitizes NaN wind, snow, and indoor blend safely', () => {
+  const safe = computeWindChillFactor('snow_mountains', Number.NaN, Number.POSITIVE_INFINITY, false, Number.NaN);
+  assert.ok(safe.chillMultiplier >= 1.0 && safe.chillMultiplier <= 1.85);
+  assert.ok(Number.isFinite(safe.apparentDropC) && safe.apparentDropC >= 0);
+});
+
+test('computeDynamicResolutionScale steps down under heavy frame pressure and recovers when smooth', () => {
+  const steady = computeDynamicResolutionScale(1.0, 16.6, 'high', false);
+  const heavy = computeDynamicResolutionScale(1.0, 32.0, 'high', false);
+  const recover = computeDynamicResolutionScale(0.84, 12.0, 'high', false);
+  assert.equal(steady.scale, 1.0);
+  assert.equal(steady.shouldResize, false);
+  assert.equal(steady.tier, 'native');
+  assert.ok(heavy.scale < 1.0 && heavy.scale >= 0.72);
+  assert.equal(heavy.shouldResize, true);
+  assert.ok(recover.scale > 0.84 && recover.shouldResize === true);
+});
+
+test('computeDynamicResolutionScale enforces low-quality cap and mobile frame target cleanly', () => {
+  const lowCap = computeDynamicResolutionScale(1.0, 12.0, 'low', false);
+  const mobileOk = computeDynamicResolutionScale(0.92, 23.0, 'medium', true);
+  assert.equal(lowCap.scale, 0.88);
+  assert.equal(lowCap.tier, 'balanced');
+  assert.equal(mobileOk.shouldResize, false);
+});
+
+test('computeDynamicResolutionScale sanitizes NaN scale and negative frame time safely', () => {
+  const safe = computeDynamicResolutionScale(Number.NaN, -10, 'medium', false);
+  assert.ok(safe.scale >= 0.72 && safe.scale <= 1.0);
+  assert.ok(typeof safe.shouldResize === 'boolean');
 });
