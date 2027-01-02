@@ -49,7 +49,7 @@ import {
 } from './graphicsConfig';
 import { createWorldMaterials, WorldMaterialLibrary } from './materials';
 import { computePulseChromaticAberration, computeSubterraneanFocusProfile, computeThermalVignetteTint, createPostProcessingPipeline, PostProcessingPipeline } from './postProcessing';
-import { computeMemoryBudgetLodBias, computeSprintLodBias } from './streamingLod';
+import { computeBiomeTransitionPreloadRadius, computeMemoryBudgetLodBias, computeSprintLodBias } from './streamingLod';
 import { computeAuroraNightIntensity, computeBrazierFlameDynamics, computeLandmarkBeaconGlow, computeShrineResonancePulse, computeWaterfallMistDensity, computeWindBannerFlutter } from './worldLandmarks';
 import {
   checkChimesSolved,
@@ -1917,10 +1917,18 @@ export class AmanarEngine {
       this.avgFrameMs,
       this.settings.graphicsQuality
     );
+    const biomeBorderBlend = computeBiomeTransitionBlend(this.playerX, this.playerZ).blend;
+    const borderPreload = computeBiomeTransitionPreloadRadius(
+      biomeBorderBlend,
+      this.currentSpeed,
+      this.avgFrameMs
+    );
     const effectiveLodMult =
       (this.settings.graphicsQuality === 'low'
         ? this.activePreset.lodDistanceMult * 0.72
-        : this.activePreset.lodDistanceMult) * memBudgetBias;
+        : this.activePreset.lodDistanceMult) *
+      memBudgetBias *
+      borderPreload.preloadRadiusBoost;
     this.world.streamingLod.update(
       this.camera,
       effectiveLodMult,

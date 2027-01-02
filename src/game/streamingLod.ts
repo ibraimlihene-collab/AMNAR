@@ -323,3 +323,43 @@ export function computeMemoryBudgetLodBias(
   const bias = Math.min(qualityCap, 1.0 - densityPenalty - framePenalty);
   return Number(Math.max(0.55, Math.min(1.0, bias)).toFixed(3));
 }
+
+
+export interface BiomePreloadProfile {
+  preloadRadiusBoost: number;
+  extraGraceFrames: number;
+  active: boolean;
+}
+
+/**
+ * Pure, NaN-safe biome-border streaming preload evaluator.
+ * Expands LOD preload radius smoothly when Ayyur nears the boundary between any of AMANAR's 7 biomes
+ * (transitionBlend > 0.1) while staying bounded under high frame-time pressure.
+ */
+export function computeBiomeTransitionPreloadRadius(
+  transitionBlendRaw: number,
+  horizontalSpeedRaw: number,
+  avgFrameMsRaw = 16.6
+): BiomePreloadProfile {
+  const blend = Number.isFinite(transitionBlendRaw) ? Math.max(0, Math.min(1, transitionBlendRaw)) : 0;
+  const speed = Number.isFinite(horizontalSpeedRaw) ? Math.max(0, Math.min(12, horizontalSpeedRaw)) : 0;
+  const frameMs = Number.isFinite(avgFrameMsRaw) ? Math.max(0, avgFrameMsRaw) : 16.6;
+
+  if (blend <= 0.1 || frameMs > 36) {
+    return { preloadRadiusBoost: 1.0, extraGraceFrames: 0, active: false };
+  }
+
+  const normBlend = (blend - 0.1) / 0.9;
+  const speedBonus = Math.min(1, speed / 6.5) * 0.12;
+  const frameThrottle = frameMs > 24 ? Math.max(0.35, 1 - (frameMs - 24) / 18) : 1.0;
+  const preloadRadiusBoost = Number(
+    Math.min(1.28, 1.0 + (normBlend * 0.16 + speedBonus) * frameThrottle).toFixed(3)
+  );
+  const extraGraceFrames = Math.min(3, Math.round(normBlend * 2.5 * frameThrottle));
+
+  return {
+    preloadRadiusBoost,
+    extraGraceFrames,
+    active: preloadRadiusBoost > 1.01,
+  };
+}

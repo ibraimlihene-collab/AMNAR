@@ -3,7 +3,7 @@ import { computeCameraShakeEnvelope, computeCinematicDollyEase } from './cinemat
 import { computeMirrorBeamAlignmentScore, computeTifinaghResonanceHint } from './puzzleLogic';
 import { computeRegionalCompletionBadge, computeStoryClueCompletionRate } from './questSystem';
 import { computeCreatureHeartbeatMix, computeEchoReverbWetness, computeWindChimeHarmony } from './soundEngine';
-import { computeLanternAvoidanceVector, computePackAlertPropagation } from './creatureAI';
+import { computeAmbushStalkPace, computeLanternAvoidanceVector, computePackAlertPropagation } from './creatureAI';
 import { computeAuroraNightIntensity, computeInscriptionGlow, computeWaterfallMistDensity } from './worldLandmarks';
 import { computeCaveBioluminescence, computeMossCoverageBlend, computeWetSurfaceRoughness } from './materials';
 import test from 'node:test';
@@ -36,7 +36,7 @@ import {
   computeNearestSanctuaryBearing,
   computeSnowDriftDepth,
 } from './terrainMath';
-import { computeMemoryBudgetLodBias, computeSprintLodBias, computeWeatherLodScale, evaluateStreamingLod, StreamingLodController } from './streamingLod';
+import { computeBiomeTransitionPreloadRadius, computeMemoryBudgetLodBias, computeSprintLodBias, computeWeatherLodScale, evaluateStreamingLod, StreamingLodController } from './streamingLod';
 import {
   advanceTimeOfDay,
   formatClockHours,
@@ -4414,4 +4414,51 @@ test('computeSnowFootprintDecay sanitizes NaN weather inputs safely across surfa
   assert.ok(safeSnow.lifetimeSeconds >= 3.6 && safeSnow.lifetimeSeconds <= 15.0);
   assert.equal(safeStone.lifetimeSeconds, 3.8);
   assert.equal(safeStone.fadeRateMultiplier, 1.0);
+});
+
+test('computeAmbushStalkPace creeps slowly in fog/cover and surges into pounce within 7.5m', () => {
+  const creep = computeAmbushStalkPace(14, 0.35, false, 'fog_shadow');
+  const openStalk = computeAmbushStalkPace(18, 0.9, true, 'fog_shadow');
+  const pounce = computeAmbushStalkPace(4.2, 0.4, true, 'fog_shadow');
+  assert.equal(creep.phase, 'creep');
+  assert.ok(creep.speedMultiplier >= 0.38 && creep.speedMultiplier < 0.76);
+  assert.ok(creep.whisperThreatBoost > openStalk.whisperThreatBoost);
+  assert.equal(openStalk.phase, 'stalk');
+  assert.equal(openStalk.speedMultiplier, 1.0);
+  assert.equal(pounce.phase, 'pounce');
+  assert.ok(pounce.speedMultiplier > 1.15 && pounce.speedMultiplier <= 1.32);
+});
+
+test('computeAmbushStalkPace sanitizes NaN distance and fog visibility safely', () => {
+  const safe = computeAmbushStalkPace(Number.NaN, Number.POSITIVE_INFINITY, false);
+  assert.equal(safe.phase, 'stalk');
+  assert.ok(Number.isFinite(safe.speedMultiplier) && Number.isFinite(safe.whisperThreatBoost));
+});
+
+test('computeBiomeTransitionPreloadRadius expands LOD radius near biome borders and stays idle well inside a biome', () => {
+  const interior = computeBiomeTransitionPreloadRadius(0.05, 5.0, 16.6);
+  const borderWalk = computeBiomeTransitionPreloadRadius(0.75, 3.2, 16.6);
+  const borderSprint = computeBiomeTransitionPreloadRadius(0.9, 6.5, 16.6);
+  assert.equal(interior.active, false);
+  assert.equal(interior.preloadRadiusBoost, 1.0);
+  assert.equal(borderWalk.active, true);
+  assert.ok(borderWalk.preloadRadiusBoost > 1.08 && borderWalk.preloadRadiusBoost <= 1.28);
+  assert.ok(borderSprint.preloadRadiusBoost > borderWalk.preloadRadiusBoost);
+  assert.ok(borderSprint.extraGraceFrames >= 2);
+});
+
+test('computeBiomeTransitionPreloadRadius backs off under heavy frame-time pressure (> 36ms)', () => {
+  const smooth = computeBiomeTransitionPreloadRadius(0.85, 6.0, 16.6);
+  const stressed = computeBiomeTransitionPreloadRadius(0.85, 6.0, 42.0);
+  assert.equal(smooth.active, true);
+  assert.equal(stressed.active, false);
+  assert.equal(stressed.preloadRadiusBoost, 1.0);
+  assert.equal(stressed.extraGraceFrames, 0);
+});
+
+test('computeBiomeTransitionPreloadRadius sanitizes NaN inputs safely', () => {
+  const safe = computeBiomeTransitionPreloadRadius(Number.NaN, Number.POSITIVE_INFINITY, Number.NaN);
+  assert.equal(safe.active, false);
+  assert.equal(safe.preloadRadiusBoost, 1.0);
+  assert.equal(safe.extraGraceFrames, 0);
 });

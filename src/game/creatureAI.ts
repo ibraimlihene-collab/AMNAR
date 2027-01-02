@@ -984,3 +984,58 @@ export function computeLanternAvoidanceVector(
     active: avoidWeight > 0.02,
   };
 }
+
+
+export interface AmbushStalkPace {
+  speedMultiplier: number;
+  phase: 'creep' | 'stalk' | 'pounce';
+  whisperThreatBoost: number;
+}
+
+/**
+ * Pure, NaN-safe predator ambush pacing evaluator for shadow & fog stalkers.
+ * Slows creature approach to an eerie creep in mist/cover (7.5..22m) before bursting into
+ * a sudden pounce (< 7.5m) when closing in on Ayyur.
+ */
+export function computeAmbushStalkPace(
+  distToPlayerRaw: number,
+  fogVisibilityRaw: number,
+  playerHasLineOfSight: boolean,
+  archetype: CreatureArchetype = 'fog_shadow'
+): AmbushStalkPace {
+  const dist = Number.isFinite(distToPlayerRaw) ? Math.max(0, distToPlayerRaw) : 25;
+  const vis = Number.isFinite(fogVisibilityRaw) ? Math.max(0.15, Math.min(1, fogVisibilityRaw)) : 0.7;
+  const stealthBonus = archetype === 'fog_shadow' || archetype === 'cave_dweller' ? 1.0 : 0.82;
+
+  if (dist < 7.5) {
+    const closeness = 1 - dist / 7.5;
+    const speedMultiplier = Number(Math.min(1.32, 1.14 + closeness * 0.18).toFixed(3));
+    return {
+      speedMultiplier,
+      phase: 'pounce',
+      whisperThreatBoost: Number((0.28 * stealthBonus).toFixed(3)),
+    };
+  }
+
+  if (dist <= 22 && (!playerHasLineOfSight || vis < 0.55)) {
+    const fogFactor = Math.max(0, Math.min(1, (0.75 - vis) / 0.6));
+    const coverSlow = !playerHasLineOfSight ? 0.08 : 0;
+    const speedMultiplier = Number(
+      Math.max(0.38, Math.min(0.76, 0.68 - fogFactor * 0.24 - coverSlow)).toFixed(3)
+    );
+    const whisperThreatBoost = Number(
+      Math.min(0.35, (0.18 + fogFactor * 0.17) * stealthBonus).toFixed(3)
+    );
+    return {
+      speedMultiplier,
+      phase: 'creep',
+      whisperThreatBoost,
+    };
+  }
+
+  return {
+    speedMultiplier: 1.0,
+    phase: 'stalk',
+    whisperThreatBoost: 0.06,
+  };
+}
