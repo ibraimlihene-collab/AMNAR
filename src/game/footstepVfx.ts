@@ -305,6 +305,46 @@ export function computeStreamSplashProfile(
   return { dropletCount, upwardVelocity, rippleRadius, foamOpacity };
 }
 
+
+export interface SnowFootprintDecay {
+  lifetimeSeconds: number;
+  fadeRateMultiplier: number;
+  initialOpacityBoost: number;
+}
+
+/**
+ * Pure, NaN-safe footprint persistence & weather erasure solver for Ayyur's tracks in snow and mud.
+ * Heavy snowfall and mountain gales rapidly fill and erase snow prints, while calm frost preserves them.
+ */
+export function computeSnowFootprintDecay(
+  surface: FootstepSurface,
+  snowIntensityRaw = 0,
+  windStrengthRaw = 0,
+  wetnessRaw = 0
+): SnowFootprintDecay {
+  const snow = Number.isFinite(snowIntensityRaw) ? Math.max(0, Math.min(1, snowIntensityRaw)) : 0;
+  const wind = Number.isFinite(windStrengthRaw) ? Math.max(0, Math.min(2, windStrengthRaw)) : 0;
+  const wet = Number.isFinite(wetnessRaw) ? Math.max(0, Math.min(1, wetnessRaw)) : 0;
+
+  if (surface === 'snow') {
+    const blizzardFactor = snow * 0.65 + Math.min(1.5, wind) * 0.42;
+    const fadeRateMultiplier = Number(Math.max(0.85, Math.min(2.6, 1.0 + blizzardFactor)).toFixed(3));
+    const lifetimeSeconds = Number(Math.max(3.6, Math.min(15.0, 12.5 / fadeRateMultiplier)).toFixed(2));
+    const initialOpacityBoost = Number(Math.max(0.88, Math.min(1.22, 1.08 - snow * 0.14)).toFixed(3));
+    return { lifetimeSeconds, fadeRateMultiplier, initialOpacityBoost };
+  }
+
+  if (surface === 'dirt') {
+    const mudHold = wet * 0.35;
+    const fadeRateMultiplier = Number(Math.max(0.72, Math.min(1.5, 1.0 - mudHold + wind * 0.12)).toFixed(3));
+    const lifetimeSeconds = Number(Math.max(4.5, Math.min(11.0, 7.2 / fadeRateMultiplier)).toFixed(2));
+    const initialOpacityBoost = Number(Math.max(0.95, Math.min(1.25, 1.0 + wet * 0.22)).toFixed(3));
+    return { lifetimeSeconds, fadeRateMultiplier, initialOpacityBoost };
+  }
+
+  return { lifetimeSeconds: 3.8, fadeRateMultiplier: 1.0, initialOpacityBoost: 1.0 };
+}
+
 export class FootstepVfxSystem {
   public readonly group = new THREE.Group();
   private readonly printGeo: THREE.PlaneGeometry;
@@ -409,7 +449,13 @@ export class FootstepVfxSystem {
 
       slot.active = true;
       slot.age = 0;
-      slot.maxAge = (surface === 'snow' ? 11.0 : surface === 'dirt' ? 7.0 : 3.8) * weatherProfile.printDurationMult;
+      const decayProfile = computeSnowFootprintDecay(
+        surface,
+        weather?.snowIntensity ?? 0,
+        weather?.windStrength ?? 0,
+        weather?.wetness ?? 0
+      );
+      slot.maxAge = decayProfile.lifetimeSeconds * weatherProfile.printDurationMult;
       slot.baseOpacity =
         surface === 'snow'
           ? Math.min(0.74, 0.58 * intensity)

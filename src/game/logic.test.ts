@@ -5,14 +5,14 @@ import { computeRegionalCompletionBadge, computeStoryClueCompletionRate } from '
 import { computeCreatureHeartbeatMix, computeEchoReverbWetness, computeWindChimeHarmony } from './soundEngine';
 import { computeLanternAvoidanceVector, computePackAlertPropagation } from './creatureAI';
 import { computeAuroraNightIntensity, computeInscriptionGlow, computeWaterfallMistDensity } from './worldLandmarks';
-import { computeMossCoverageBlend, computeWetSurfaceRoughness } from './materials';
+import { computeCaveBioluminescence, computeMossCoverageBlend, computeWetSurfaceRoughness } from './materials';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
 import { computeAyyurAnimationWeights, computeAyyurSlopeLeanAngle, computeAyyurVitalPosture, computeWindCloakSway, computeFootprintSinkOffset, disposeObject3DResources } from './ayyurCharacter';
-import { computeFootstepDustTint, computeFootstepKineticProfile, computeFootstepVfxWeatherProfile, computeStreamSplashProfile, FootstepVfxSystem } from './footstepVfx';
+import { computeFootstepDustTint, computeFootstepKineticProfile, computeFootstepVfxWeatherProfile, computeSnowFootprintDecay, computeStreamSplashProfile, FootstepVfxSystem } from './footstepVfx';
 import { computePulseChromaticAberration, computeSubterraneanFocusProfile, computeThermalVignetteTint, sanitizeBloomStrength, sanitizePostDynamicParams } from './postProcessing';
 import { computeBrazierFlameDynamics, computeLandmarkBeaconGlow, computeShrineResonancePulse, computeWindBannerFlutter } from './worldLandmarks';
 import {
@@ -4371,4 +4371,47 @@ test('computeWaterfallMistDensity sanitizes NaN wind, rain, and time-of-day safe
   assert.ok(safe.spreadScale >= 0.85 && safe.spreadScale <= 1.4);
   assert.ok(safe.sunlitGlint >= 0.18 && safe.sunlitGlint <= 1.0);
   assert.ok(safe.driftSpeed >= 0.4 && safe.driftSpeed <= 1.15);
+});
+
+test('computeCaveBioluminescence stays inactive outdoors and glows inside underground_caves and ancient_city', () => {
+  const village = computeCaveBioluminescence('village', 4, 0.5, 1.0);
+  const caveFar = computeCaveBioluminescence('underground_caves', 28, 0, 1.0);
+  const caveNear = computeCaveBioluminescence('underground_caves', 4, 0, 1.0);
+  const cityPulse = computeCaveBioluminescence('ancient_city', 6, 0.9, 1.0);
+  assert.equal(village.active, false);
+  assert.equal(village.emissiveIntensity, 0);
+  assert.equal(caveFar.active, true);
+  assert.ok(caveNear.emissiveIntensity > caveFar.emissiveIntensity);
+  assert.ok(cityPulse.emissiveIntensity > caveNear.emissiveIntensity);
+  assert.equal(cityPulse.tintHex, 0x6ef3d6);
+});
+
+test('computeCaveBioluminescence sanitizes NaN distance, pulseFlash, and elapsed time', () => {
+  const safe = computeCaveBioluminescence('underground_caves', Number.NaN, Number.POSITIVE_INFINITY, Number.NaN);
+  assert.equal(safe.active, true);
+  assert.ok(safe.emissiveIntensity >= 0.08 && safe.emissiveIntensity <= 1.65);
+  assert.ok(Number.isFinite(safe.pulseWave));
+});
+
+test('computeSnowFootprintDecay erases snow tracks much faster during heavy blizzards than calm frost', () => {
+  const calm = computeSnowFootprintDecay('snow', 0, 0.1, 0);
+  const blizzard = computeSnowFootprintDecay('snow', 0.95, 1.6, 0.2);
+  assert.ok(calm.lifetimeSeconds > 10);
+  assert.ok(blizzard.lifetimeSeconds < calm.lifetimeSeconds * 0.6);
+  assert.ok(blizzard.fadeRateMultiplier > calm.fadeRateMultiplier * 1.8);
+});
+
+test('computeSnowFootprintDecay preserves wet mud tracks longer with stronger contrast than dry dirt', () => {
+  const dry = computeSnowFootprintDecay('dirt', 0, 0.2, 0.0);
+  const muddy = computeSnowFootprintDecay('dirt', 0, 0.2, 0.9);
+  assert.ok(muddy.lifetimeSeconds > dry.lifetimeSeconds);
+  assert.ok(muddy.initialOpacityBoost > dry.initialOpacityBoost);
+});
+
+test('computeSnowFootprintDecay sanitizes NaN weather inputs safely across surfaces', () => {
+  const safeSnow = computeSnowFootprintDecay('snow', Number.NaN, Number.POSITIVE_INFINITY, Number.NaN);
+  const safeStone = computeSnowFootprintDecay('stone', Number.NaN, Number.NaN, Number.NaN);
+  assert.ok(safeSnow.lifetimeSeconds >= 3.6 && safeSnow.lifetimeSeconds <= 15.0);
+  assert.equal(safeStone.lifetimeSeconds, 3.8);
+  assert.equal(safeStone.fadeRateMultiplier, 1.0);
 });

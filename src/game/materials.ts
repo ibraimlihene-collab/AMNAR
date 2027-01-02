@@ -1752,3 +1752,49 @@ export function computeMossCoverageBlend(
 
   return { mossFactor, tintHex, roughnessDelta };
 }
+
+
+export interface CaveBioluminescence {
+  emissiveIntensity: number;
+  tintHex: number;
+  pulseWave: number;
+  active: boolean;
+}
+
+/**
+ * Pure, NaN-safe subterranean bioluminescence evaluator for glowing cave fungi & ancient crystal veins.
+ * Awakens softly inside underground_caves and ancient_city as Ayyur approaches, surging when Amanar's
+ * defensive pulse ripples across the cavern walls.
+ */
+export function computeCaveBioluminescence(
+  biome: string,
+  distanceToPlayerRaw: number,
+  pulseFlashRaw = 0,
+  elapsedRaw = 0
+): CaveBioluminescence {
+  if (biome !== 'underground_caves' && biome !== 'ancient_city') {
+    return { emissiveIntensity: 0, tintHex: 0x000000, pulseWave: 0, active: false };
+  }
+  const dist = Number.isFinite(distanceToPlayerRaw) ? Math.max(0, distanceToPlayerRaw) : 25;
+  const pulseFlash = Number.isFinite(pulseFlashRaw) ? Math.max(0, Math.min(1, pulseFlashRaw)) : 0;
+  const elapsed = Number.isFinite(elapsedRaw) ? elapsedRaw : 0;
+
+  const prox = dist < 24 ? Math.max(0, Math.min(1, 1 - dist / 24)) : 0;
+  const breath = 0.85 + 0.15 * Math.sin(elapsed * 2.1);
+  const baseGlow = (0.14 + prox * 0.56) * breath;
+  const pulseBoost = pulseFlash * 0.88;
+  const emissiveIntensity = Number(Math.max(0.08, Math.min(1.65, baseGlow + pulseBoost)).toFixed(3));
+  const tintHex =
+    pulseFlash > 0.35
+      ? 0x6ef3d6
+      : biome === 'ancient_city'
+        ? 0x3ec8b8
+        : 0x2ea69a;
+
+  return {
+    emissiveIntensity,
+    tintHex,
+    pulseWave: Number(breath.toFixed(3)),
+    active: true,
+  };
+}
