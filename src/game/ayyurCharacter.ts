@@ -503,3 +503,55 @@ export function computeLanternArmStabilization(
     stabilityScore,
   };
 }
+
+
+export interface BreathVaporProfile {
+  puffOpacity: number;
+  puffScale: number;
+  cadenceSec: number;
+  active: boolean;
+}
+
+/**
+ * Pure, NaN-safe cold-air exhalation vapor evaluator for Ayyur.
+ * Emits visible frost breath puffs in chilly Middle Atlas air (<= 6C) outdoors,
+ * quickening breathing cadence and puff volume when stamina is depleted from sprinting.
+ */
+export function computeBreathVaporProfile(
+  ambientTempCRaw: number,
+  staminaRatioRaw: number,
+  indoorBlendRaw = 0
+): BreathVaporProfile {
+  const tempC = Number.isFinite(ambientTempCRaw)
+    ? Math.max(-25, Math.min(40, ambientTempCRaw))
+    : 12;
+  const stamina = Number.isFinite(staminaRatioRaw)
+    ? Math.max(0, Math.min(1, staminaRatioRaw))
+    : 1;
+  const indoor = Number.isFinite(indoorBlendRaw) ? Math.max(0, Math.min(1, indoorBlendRaw)) : 0;
+
+  if (tempC > 6 || indoor >= 0.75) {
+    return { puffOpacity: 0, puffScale: 0, cadenceSec: 3.2, active: false };
+  }
+
+  const coldRatio = Math.max(0, Math.min(1, (6 - tempC) / 18));
+  const exhaustion = 1 - stamina;
+  const outdoorScale = 1 - indoor * 0.65;
+
+  const puffOpacity = Number(
+    Math.max(0.12, Math.min(0.78, (0.18 + coldRatio * 0.44 + exhaustion * 0.18) * outdoorScale)).toFixed(3)
+  );
+  const puffScale = Number(
+    Math.max(0.55, Math.min(1.35, 0.62 + coldRatio * 0.36 + exhaustion * 0.37)).toFixed(3)
+  );
+  const cadenceSec = Number(
+    Math.max(1.05, Math.min(3.2, 2.9 - exhaustion * 1.65 - coldRatio * 0.2)).toFixed(2)
+  );
+
+  return {
+    puffOpacity,
+    puffScale,
+    cadenceSec,
+    active: true,
+  };
+}

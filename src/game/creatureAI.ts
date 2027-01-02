@@ -1107,3 +1107,51 @@ export function computeSoundDecoyDistraction(
     priorityScore,
   };
 }
+
+
+export interface TerritoryPatrolSpeedProfile {
+  speedMultiplier: number;
+  alertnessBias: number;
+  mode: 'recovering' | 'prowl' | 'aggressive_patrol';
+}
+
+/**
+ * Pure, NaN-safe territory patrol pace modulator for Atlas shadow creatures.
+ * Slows creatures recovering from an Amanar defensive pulse stun, while heightening
+ * patrol speed and alertness during deep night darkness and elevated player dread.
+ */
+export function computeTerritoryPatrolSpeed(
+  darknessRaw: number,
+  dreadRaw: number,
+  stunRecoverySecRaw = 0
+): TerritoryPatrolSpeedProfile {
+  const darkness = Number.isFinite(darknessRaw) ? Math.max(0, Math.min(1, darknessRaw)) : 0.3;
+  const dread = Number.isFinite(dreadRaw) ? Math.max(0, Math.min(1, dreadRaw)) : 0;
+  const stun = Number.isFinite(stunRecoverySecRaw) ? Math.max(0, Math.min(10, stunRecoverySecRaw)) : 0;
+
+  if (stun > 0.05) {
+    const stunNorm = Math.min(1, stun / 4.0);
+    const speedMultiplier = Number(Math.max(0.45, Math.min(0.85, 0.85 - stunNorm * 0.4)).toFixed(3));
+    const alertnessBias = Number(Math.max(0.4, Math.min(0.8, 0.8 - stunNorm * 0.4)).toFixed(3));
+    return {
+      speedMultiplier,
+      alertnessBias,
+      mode: 'recovering',
+    };
+  }
+
+  const speedMultiplier = Number(
+    Math.max(0.85, Math.min(1.35, 0.88 + darkness * 0.25 + dread * 0.22)).toFixed(3)
+  );
+  const alertnessBias = Number(
+    Math.max(0.85, Math.min(1.45, 0.9 + darkness * 0.3 + dread * 0.25)).toFixed(3)
+  );
+  const mode: 'prowl' | 'aggressive_patrol' =
+    speedMultiplier >= 1.16 ? 'aggressive_patrol' : 'prowl';
+
+  return {
+    speedMultiplier,
+    alertnessBias,
+    mode,
+  };
+}

@@ -3,7 +3,7 @@ import { computeBossIntroFraming, computeCameraShakeEnvelope, computeCinematicDo
 import { computeAncientDialHarmonic, computeMirrorBeamAlignmentScore, computeTifinaghResonanceHint } from './puzzleLogic';
 import { computeExpeditionReadinessBanner, computeObjectiveCompassBearing, computeRegionalCompletionBadge, computeStoryClueCompletionRate } from './questSystem';
 import { computeBlizzardHowlPitch, computeCaveReverbMix, computeCreatureHeartbeatMix, computeEchoReverbWetness, computeWindChimeHarmony } from './soundEngine';
-import { computeAmbushStalkPace, computeLanternAvoidanceVector, computePackAlertPropagation, computeSoundDecoyDistraction } from './creatureAI';
+import { computeAmbushStalkPace, computeLanternAvoidanceVector, computePackAlertPropagation, computeSoundDecoyDistraction, computeTerritoryPatrolSpeed } from './creatureAI';
 import { computeAuroraNightIntensity, computeInscriptionGlow, computeKasbahTorchSync, computeRuinsDustMoteDrift, computeWaterfallMistDensity } from './worldLandmarks';
 import { computeCaveBioluminescence, computeFrostRimRoughness, computeMossCoverageBlend, computeWetSurfaceRoughness } from './materials';
 import test from 'node:test';
@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
-import { computeAyyurAnimationWeights, computeAyyurSlopeLeanAngle, computeAyyurVitalPosture, computeWindCloakSway, computeFootprintSinkOffset, computeLanternArmStabilization, disposeObject3DResources } from './ayyurCharacter';
+import { computeAyyurAnimationWeights, computeAyyurSlopeLeanAngle, computeAyyurVitalPosture, computeWindCloakSway, computeBreathVaporProfile, computeFootprintSinkOffset, computeLanternArmStabilization, disposeObject3DResources } from './ayyurCharacter';
 import { computeFootstepDustTint, computeFootstepKineticProfile, computeFootstepVfxWeatherProfile, computeSnowFootprintDecay, computeSplashRippleProfile, computeStreamSplashProfile, FootstepVfxSystem } from './footstepVfx';
 import { computeFrostVignetteOverlay, computeLightningAfterimageGrade, computePulseChromaticAberration, computeSubterraneanFocusProfile, computeThermalVignetteTint, sanitizeBloomStrength, sanitizePostDynamicParams } from './postProcessing';
 import { computeBrazierFlameDynamics, computeLandmarkBeaconGlow, computeShrineResonancePulse, computeWindBannerFlutter } from './worldLandmarks';
@@ -4986,4 +4986,44 @@ test('computeParticleBudgetScale sanitizes NaN and negative frame times safely',
   const neg = computeParticleBudgetScale('medium', -20, false);
   assert.equal(safe.scaleFactor, neg.scaleFactor);
   assert.ok(safe.snowMax >= 120 && safe.snowMax <= 900);
+});
+
+test('computeTerritoryPatrolSpeed slows creatures during Amanar pulse stun recovery and accelerates in deep darkness', () => {
+  const stunned = computeTerritoryPatrolSpeed(0.9, 0.8, 3.0);
+  const daylight = computeTerritoryPatrolSpeed(0.1, 0.0, 0);
+  const midnightDread = computeTerritoryPatrolSpeed(0.95, 0.85, 0);
+  assert.equal(stunned.mode, 'recovering');
+  assert.ok(stunned.speedMultiplier < daylight.speedMultiplier);
+  assert.equal(midnightDread.mode, 'aggressive_patrol');
+  assert.ok(midnightDread.speedMultiplier > daylight.speedMultiplier && midnightDread.speedMultiplier <= 1.35);
+  assert.ok(midnightDread.alertnessBias > daylight.alertnessBias);
+});
+
+test('computeTerritoryPatrolSpeed sanitizes NaN darkness, dread, and stun recovery safely', () => {
+  const safe = computeTerritoryPatrolSpeed(Number.NaN, Number.POSITIVE_INFINITY, Number.NaN);
+  assert.ok(safe.speedMultiplier >= 0.45 && safe.speedMultiplier <= 1.35);
+  assert.ok(safe.alertnessBias >= 0.4 && safe.alertnessBias <= 1.45);
+});
+
+test('computeBreathVaporProfile stays off in warm weather or indoors and activates in freezing peaks', () => {
+  const warm = computeBreathVaporProfile(18, 0.5, 0);
+  const indoor = computeBreathVaporProfile(-6, 0.3, 0.9);
+  const cold = computeBreathVaporProfile(-8, 0.8, 0);
+  assert.equal(warm.active, false);
+  assert.equal(indoor.active, false);
+  assert.equal(cold.active, true);
+  assert.ok(cold.puffOpacity >= 0.12 && cold.puffOpacity <= 0.78);
+});
+
+test('computeBreathVaporProfile accelerates breathing cadence and puff scale under sprint exhaustion', () => {
+  const rested = computeBreathVaporProfile(-5, 1.0, 0);
+  const exhausted = computeBreathVaporProfile(-5, 0.1, 0);
+  assert.ok(exhausted.cadenceSec < rested.cadenceSec && exhausted.cadenceSec >= 1.05);
+  assert.ok(exhausted.puffScale > rested.puffScale && exhausted.puffScale <= 1.35);
+});
+
+test('computeBreathVaporProfile sanitizes NaN temperature, stamina, and indoor blend safely', () => {
+  const safe = computeBreathVaporProfile(Number.NaN, Number.POSITIVE_INFINITY, Number.NaN);
+  assert.equal(safe.active, false);
+  assert.equal(safe.puffOpacity, 0);
 });
