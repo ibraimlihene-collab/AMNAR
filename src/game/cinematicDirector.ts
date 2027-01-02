@@ -399,3 +399,57 @@ export function computeCameraShakeEnvelope(
     active: true,
   };
 }
+
+
+export interface BossIntroFramingProfile {
+  cameraDistanceMeters: number;
+  pitchUpDeg: number;
+  fovDeg: number;
+  dutchRollDeg: number;
+  vignetteBoost: number;
+}
+
+/**
+ * Pure, NaN-safe cinematic framing evaluator for the ancient boss first-reveal sequence
+ * inside the subterranean Amazigh city. Sweeps low-angle pitch, focal FOV compression,
+ * and subtle dread Dutch roll smoothly across normalized progress [0..1].
+ */
+export function computeBossIntroFraming(
+  progressRaw: number,
+  bossHeightMetersRaw = 4.2,
+  dreadRaw = 0.7
+): BossIntroFramingProfile {
+  const t = Number.isFinite(progressRaw) ? Math.max(0, Math.min(1, progressRaw)) : 0;
+  const height = Number.isFinite(bossHeightMetersRaw)
+    ? Math.max(2.0, Math.min(9.0, bossHeightMetersRaw))
+    : 4.2;
+  const dread = Number.isFinite(dreadRaw) ? Math.max(0, Math.min(1, dreadRaw)) : 0.7;
+
+  const smooth = t * t * (3 - 2 * t);
+  const apex = Math.sin(smooth * Math.PI);
+  const heightScale = Math.max(0.6, Math.min(1.5, height / 4.2));
+
+  const cameraDistanceMeters = Number(
+    Math.max(4.2, Math.min(11.5, 9.6 - apex * 3.8 + smooth * 0.9)).toFixed(3)
+  );
+  const pitchUpDeg = Number(
+    Math.max(4, Math.min(24, (6.5 + apex * 11.5) * heightScale)).toFixed(2)
+  );
+  const fovDeg = Number(
+    Math.max(46, Math.min(64, 62 - apex * 13)).toFixed(2)
+  );
+  const dutchRollDeg = Number(
+    Math.max(-4.5, Math.min(4.5, Math.sin(smooth * Math.PI * 1.5) * 3.6 * dread)).toFixed(3)
+  );
+  const vignetteBoost = Number(
+    Math.max(0, Math.min(0.45, apex * (0.2 + dread * 0.25))).toFixed(3)
+  );
+
+  return {
+    cameraDistanceMeters,
+    pitchUpDeg,
+    fovDeg,
+    dutchRollDeg,
+    vignetteBoost,
+  };
+}

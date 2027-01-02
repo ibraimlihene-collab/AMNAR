@@ -1,6 +1,6 @@
 import { computeAdaptiveShadowProfile, computeDynamicResolutionScale } from './graphicsConfig';
-import { computeCameraShakeEnvelope, computeCinematicDollyEase } from './cinematicDirector';
-import { computeMirrorBeamAlignmentScore, computeTifinaghResonanceHint } from './puzzleLogic';
+import { computeBossIntroFraming, computeCameraShakeEnvelope, computeCinematicDollyEase } from './cinematicDirector';
+import { computeAncientDialHarmonic, computeMirrorBeamAlignmentScore, computeTifinaghResonanceHint } from './puzzleLogic';
 import { computeExpeditionReadinessBanner, computeRegionalCompletionBadge, computeStoryClueCompletionRate } from './questSystem';
 import { computeCaveReverbMix, computeCreatureHeartbeatMix, computeEchoReverbWetness, computeWindChimeHarmony } from './soundEngine';
 import { computeAmbushStalkPace, computeLanternAvoidanceVector, computePackAlertPropagation, computeSoundDecoyDistraction } from './creatureAI';
@@ -4712,4 +4712,49 @@ test('computeRuinsDustMoteDrift sanitizes NaN light, draft wind, and elapsed tim
   assert.ok(safe.driftSpeed >= 0.15 && safe.driftSpeed <= 1.25);
   assert.ok(safe.sparkleOpacity >= 0.12 && safe.sparkleOpacity <= 0.92);
   assert.ok(safe.densityScale >= 0.45 && safe.densityScale <= 1.4);
+});
+
+test('computeBossIntroFraming sweeps dramatic pitch, FOV, and vignette across reveal progress', () => {
+  const start = computeBossIntroFraming(0, 4.2, 0.8);
+  const apex = computeBossIntroFraming(0.5, 4.2, 0.8);
+  assert.ok(apex.cameraDistanceMeters < start.cameraDistanceMeters);
+  assert.ok(apex.pitchUpDeg > start.pitchUpDeg);
+  assert.ok(apex.fovDeg < start.fovDeg);
+  assert.ok(apex.vignetteBoost > start.vignetteBoost && apex.vignetteBoost <= 0.45);
+});
+
+test('computeBossIntroFraming scales upward tilt with boss height and sanitizes NaN safely', () => {
+  const shortBoss = computeBossIntroFraming(0.5, 2.5, 0.5);
+  const tallBoss = computeBossIntroFraming(0.5, 7.5, 0.5);
+  const safe = computeBossIntroFraming(Number.NaN, Number.POSITIVE_INFINITY, Number.NaN);
+  assert.ok(tallBoss.pitchUpDeg > shortBoss.pitchUpDeg);
+  assert.ok(safe.cameraDistanceMeters >= 4.2 && safe.cameraDistanceMeters <= 11.5);
+  assert.ok(safe.fovDeg >= 46 && safe.fovDeg <= 64);
+});
+
+test('computeAncientDialHarmonic detects solved concentric rings with wrap-around 355 vs 2 degrees', () => {
+  const solved = computeAncientDialHarmonic([355, 92, 184], [2, 90, 180], 12);
+  assert.equal(solved.isSolved, true);
+  assert.equal(solved.alignedRings, 3);
+  assert.equal(solved.proximityRatio, 1);
+  assert.equal(solved.harmonicGain, 1);
+  assert.equal(solved.hintLabel, 'تطابق القرص الأمازيغي — انفتح الختم!');
+});
+
+test('computeAncientDialHarmonic increases harmonicGain and ringGlow as rings approach target alignment', () => {
+  const far = computeAncientDialHarmonic([180, 270, 0], [0, 90, 180], 10);
+  const close = computeAncientDialHarmonic([15, 85, 172], [0, 90, 180], 10);
+  assert.equal(far.isSolved, false);
+  assert.ok(close.proximityRatio > far.proximityRatio);
+  assert.ok(close.harmonicGain > far.harmonicGain);
+  assert.ok(close.ringGlow > far.ringGlow);
+});
+
+test('computeAncientDialHarmonic handles empty arrays, NaN angles, and invalid tolerance safely', () => {
+  const empty = computeAncientDialHarmonic([], [], -10);
+  const bad = computeAncientDialHarmonic([Number.NaN, 90], [0, Number.POSITIVE_INFINITY], Number.NaN);
+  assert.equal(empty.isSolved, false);
+  assert.equal(empty.totalRings, 0);
+  assert.equal(bad.isSolved, false);
+  assert.ok(bad.harmonicGain >= 0.08 && bad.harmonicGain <= 1);
 });

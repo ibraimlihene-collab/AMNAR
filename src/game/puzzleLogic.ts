@@ -618,3 +618,88 @@ export function computeMirrorBeamAlignmentScore(mirrorsRaw: readonly number[]): 
     solved,
   };
 }
+
+
+export interface AncientDialHarmonicProfile {
+  proximityRatio: number;
+  alignedRings: number;
+  totalRings: number;
+  harmonicGain: number;
+  ringGlow: number;
+  isSolved: boolean;
+  hintLabel: string;
+}
+
+/**
+ * Pure, NaN-safe concentric Amazigh stone-dial harmonic evaluator.
+ * Measures circular angular proximity of each rotating ring to its target alignment
+ * and drives progressive audio resonance and carved-glyph luminescence cues.
+ */
+export function computeAncientDialHarmonic(
+  currentAnglesDegRaw: readonly number[],
+  targetAnglesDegRaw: readonly number[],
+  toleranceDegRaw = 12
+): AncientDialHarmonicProfile {
+  const current = Array.isArray(currentAnglesDegRaw) ? currentAnglesDegRaw : [];
+  const target = Array.isArray(targetAnglesDegRaw) ? targetAnglesDegRaw : [];
+  const totalRings = Math.min(current.length, target.length);
+  const tolerance = Number.isFinite(toleranceDegRaw)
+    ? Math.max(2, Math.min(45, toleranceDegRaw))
+    : 12;
+
+  if (totalRings === 0) {
+    return {
+      proximityRatio: 0,
+      alignedRings: 0,
+      totalRings: 0,
+      harmonicGain: 0.08,
+      ringGlow: 0.15,
+      isSolved: false,
+      hintLabel: 'القرص صامت — أدر الحلقات بحثاً عن الرنين',
+    };
+  }
+
+  let alignedRings = 0;
+  let scoreSum = 0;
+
+  for (let i = 0; i < totalRings; i++) {
+    const c = current[i];
+    const t = target[i];
+    if (typeof c !== 'number' || !Number.isFinite(c) || typeof t !== 'number' || !Number.isFinite(t)) {
+      continue;
+    }
+    const normC = ((c % 360) + 360) % 360;
+    const normT = ((t % 360) + 360) % 360;
+    const rawDiff = Math.abs(normC - normT);
+    const circDiff = Math.min(rawDiff, 360 - rawDiff);
+    if (circDiff <= tolerance) {
+      alignedRings += 1;
+      scoreSum += 1.0;
+    } else {
+      scoreSum += Math.max(0, 1 - circDiff / 180);
+    }
+  }
+
+  const proximityRatio = Number(Math.max(0, Math.min(1, scoreSum / totalRings)).toFixed(3));
+  const isSolved = alignedRings === totalRings;
+  const harmonicGain = Number(Math.max(0.08, Math.min(1.0, 0.08 + proximityRatio * 0.92)).toFixed(3));
+  const ringGlow = Number(Math.max(0.15, Math.min(1.0, 0.15 + proximityRatio * 0.85)).toFixed(3));
+
+  const hintLabel = isSolved
+    ? 'تطابق القرص الأمازيغي — انفتح الختم!'
+    : proximityRatio >= 0.72
+      ? 'رنينٌ قوي — حلقة أخيرة قريبة من التطابق'
+      : proximityRatio >= 0.42
+        ? 'همسٌ حجري خافت يقترب'
+        : 'القرص صامت — أدر الحلقات بحثاً عن الرنين';
+
+  return {
+    proximityRatio,
+    alignedRings,
+    totalRings,
+    harmonicGain,
+    ringGlow,
+    isSolved,
+    hintLabel,
+  };
+}
