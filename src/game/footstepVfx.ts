@@ -661,3 +661,55 @@ export function computeSplashRippleProfile(
     active: true,
   };
 }
+
+
+export interface MudSplatDragProfile {
+  splatScale: number;
+  speedDragMult: number;
+  mudDroplets: number;
+  active: boolean;
+}
+
+/**
+ * Pure, NaN-safe rainy cedar trail & riverbank mud splat + stride drag evaluator.
+ * Adds tactile splash droplets and subtle movement drag when Ayyur crosses soaked earth.
+ */
+export function computeMudSplatDragProfile(
+  wetnessRaw: number,
+  isMuddyTerrain: boolean,
+  speedMetersPerSecRaw = 0
+): MudSplatDragProfile {
+  const wet = Number.isFinite(wetnessRaw) ? Math.max(0, Math.min(1, wetnessRaw)) : 0;
+  const speed = Number.isFinite(speedMetersPerSecRaw)
+    ? Math.max(0, Math.min(10, speedMetersPerSecRaw))
+    : 0;
+
+  if (!isMuddyTerrain || wet < 0.3) {
+    return {
+      splatScale: 0,
+      speedDragMult: 1.0,
+      mudDroplets: 0,
+      active: false,
+    };
+  }
+
+  const mudIntensity = (wet - 0.3) / 0.7;
+  const speedNorm = Math.min(1, speed / 6.5);
+  const splatScale = Number(
+    Math.max(0.35, Math.min(1.35, 0.38 + mudIntensity * 0.45 + speedNorm * 0.52)).toFixed(3)
+  );
+  const speedDragMult = Number(
+    Math.max(0.76, Math.min(0.96, 0.96 - mudIntensity * 0.2)).toFixed(3)
+  );
+  const mudDroplets = Math.max(
+    2,
+    Math.min(10, Math.round(2 + mudIntensity * 4 + speedNorm * 4))
+  );
+
+  return {
+    splatScale,
+    speedDragMult,
+    mudDroplets,
+    active: true,
+  };
+}

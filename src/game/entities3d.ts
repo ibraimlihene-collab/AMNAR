@@ -1510,3 +1510,43 @@ export function syncCreatureRig(rig: CreatureRig, state: CreatureState, elapsed:
     }
   }
 }
+
+
+export interface CreatureEyeGlowPulseProfile {
+  emissiveIntensity: number;
+  pulseHz: number;
+  eyeTintHex: number;
+  isHuntingGlow: boolean;
+}
+
+/**
+ * Pure, NaN-safe nocturnal predator eye-glint pulse evaluator for Middle Atlas creatures.
+ * Shifts from pale distant glints in fog to pulsing amber stalking and crimson pursuit eyes.
+ */
+export function computeCreatureEyeGlowPulse(
+  alertnessRaw: number,
+  distanceToPlayerRaw: number,
+  elapsedSecRaw = 0,
+  isChasing = false
+): CreatureEyeGlowPulseProfile {
+  const alert = Number.isFinite(alertnessRaw) ? Math.max(0, Math.min(1, alertnessRaw)) : 0;
+  const dist = Number.isFinite(distanceToPlayerRaw) ? Math.max(0, distanceToPlayerRaw) : 40;
+  const elapsed = Number.isFinite(elapsedSecRaw) ? elapsedSecRaw : 0;
+
+  const prox = Math.max(0, Math.min(1, 1 - dist / 38));
+  const isHuntingGlow = isChasing || alert >= 0.55;
+  const pulseHz = Number(
+    Math.max(0.8, Math.min(4.2, 0.9 + alert * 1.4 + (isChasing ? 1.5 : 0) + prox * 0.4)).toFixed(2)
+  );
+  const wave = 0.82 + 0.18 * Math.sin(elapsed * pulseHz * Math.PI * 2);
+  const baseGlow = 0.35 + alert * 0.85 + prox * 0.55 + (isChasing ? 0.65 : 0);
+  const emissiveIntensity = Number(Math.max(0.25, Math.min(2.4, baseGlow * wave)).toFixed(3));
+  const eyeTintHex = isChasing ? 0xff3b2f : alert >= 0.45 ? 0xffaa2b : 0x6ee7d8;
+
+  return {
+    emissiveIntensity,
+    pulseHz,
+    eyeTintHex,
+    isHuntingGlow,
+  };
+}

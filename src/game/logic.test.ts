@@ -12,7 +12,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
 import { computeAyyurAnimationWeights, computeAyyurSlopeLeanAngle, computeAyyurVitalPosture, computeWindCloakSway, computeBreathVaporProfile, computeFootprintSinkOffset, computeLanternArmStabilization, disposeObject3DResources } from './ayyurCharacter';
-import { computeFootstepDustTint, computeFootstepKineticProfile, computeFootstepVfxWeatherProfile, computeSnowFootprintDecay, computeSplashRippleProfile, computeStreamSplashProfile, FootstepVfxSystem } from './footstepVfx';
+import { computeCreatureEyeGlowPulse } from './entities3d';
+import { computeFootstepDustTint, computeFootstepKineticProfile, computeFootstepVfxWeatherProfile, computeMudSplatDragProfile, computeSnowFootprintDecay, computeSplashRippleProfile, computeStreamSplashProfile, FootstepVfxSystem } from './footstepVfx';
 import { computeFrostVignetteOverlay, computeLightningAfterimageGrade, computePulseChromaticAberration, computeSubterraneanFocusProfile, computeThermalVignetteTint, sanitizeBloomStrength, sanitizePostDynamicParams } from './postProcessing';
 import { computeBrazierFlameDynamics, computeLandmarkBeaconGlow, computeShrineResonancePulse, computeWindBannerFlutter } from './worldLandmarks';
 import {
@@ -5120,4 +5121,47 @@ test('computeSanctuaryArrivalPan sanitizes NaN elapsed time and invalid duration
   const safe = computeSanctuaryArrivalPan(Number.NaN, -2);
   assert.equal(safe.active, false);
   assert.equal(safe.fovBoostDeg, 0);
+});
+
+test('computeCreatureEyeGlowPulse intensifies to crimson rapid pulse when chasing close to Ayyur', () => {
+  const idle = computeCreatureEyeGlowPulse(0.1, 32, 0.5, false);
+  const stalking = computeCreatureEyeGlowPulse(0.65, 14, 0.5, false);
+  const chasing = computeCreatureEyeGlowPulse(0.95, 6, 0.5, true);
+  assert.equal(idle.eyeTintHex, 0x6ee7d8);
+  assert.equal(idle.isHuntingGlow, false);
+  assert.equal(stalking.eyeTintHex, 0xffaa2b);
+  assert.equal(stalking.isHuntingGlow, true);
+  assert.equal(chasing.eyeTintHex, 0xff3b2f);
+  assert.ok(chasing.pulseHz > stalking.pulseHz && chasing.pulseHz <= 4.2);
+  assert.ok(chasing.emissiveIntensity > idle.emissiveIntensity && chasing.emissiveIntensity <= 2.4);
+});
+
+test('computeCreatureEyeGlowPulse sanitizes NaN alertness, distance, and elapsed time safely', () => {
+  const safe = computeCreatureEyeGlowPulse(Number.NaN, Number.POSITIVE_INFINITY, Number.NaN, false);
+  assert.ok(safe.emissiveIntensity >= 0.25 && safe.emissiveIntensity <= 2.4);
+  assert.ok(safe.pulseHz >= 0.8 && safe.pulseHz <= 4.2);
+});
+
+test('computeMudSplatDragProfile activates sticky drag and mud droplets on wet muddy paths', () => {
+  const walkMud = computeMudSplatDragProfile(0.85, true, 2.0);
+  const sprintMud = computeMudSplatDragProfile(0.85, true, 6.2);
+  assert.equal(walkMud.active, true);
+  assert.ok(walkMud.speedDragMult >= 0.76 && walkMud.speedDragMult < 0.96);
+  assert.ok(sprintMud.splatScale > walkMud.splatScale && sprintMud.splatScale <= 1.35);
+  assert.ok(sprintMud.mudDroplets >= walkMud.mudDroplets && sprintMud.mudDroplets <= 10);
+});
+
+test('computeMudSplatDragProfile stays inactive on dry paths or non-muddy stone surfaces', () => {
+  const dry = computeMudSplatDragProfile(0.15, true, 5.0);
+  const stone = computeMudSplatDragProfile(0.95, false, 5.0);
+  assert.equal(dry.active, false);
+  assert.equal(dry.speedDragMult, 1.0);
+  assert.equal(stone.active, false);
+  assert.equal(stone.mudDroplets, 0);
+});
+
+test('computeMudSplatDragProfile sanitizes NaN wetness and speed safely', () => {
+  const safe = computeMudSplatDragProfile(Number.NaN, true, Number.POSITIVE_INFINITY);
+  assert.equal(safe.active, false);
+  assert.equal(safe.speedDragMult, 1.0);
 });
