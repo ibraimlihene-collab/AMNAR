@@ -401,3 +401,43 @@ export function computeDynamicResolutionScale(
 
   return { scale, shouldResize, tier };
 }
+
+
+export interface ParticleBudgetProfile {
+  scaleFactor: number;
+  snowMax: number;
+  rainMax: number;
+  emberMax: number;
+}
+
+/**
+ * Pure, NaN-safe ambient weather & ember particle budget scaler.
+ * Keeps Middle Atlas snowstorms, rain showers, and brazier embers fluid by scaling
+ * particle caps smoothly across quality presets, mobile GPUs, and live frame-time spikes.
+ */
+export function computeParticleBudgetScale(
+  quality: GraphicsQuality,
+  avgFrameMsRaw: number,
+  isMobile = false
+): ParticleBudgetProfile {
+  const frameMs = Number.isFinite(avgFrameMsRaw) && avgFrameMsRaw > 0 ? avgFrameMsRaw : 16.6;
+  const presetScale =
+    quality === 'low' ? 0.45 : quality === 'medium' ? 0.68 : quality === 'high' ? 0.88 : 1.0;
+  const mobileScale = isMobile ? 0.78 : 1.0;
+  const frameThrottle =
+    frameMs > 22 ? Math.max(0.55, 1.0 - ((frameMs - 22) / 30) * 0.45) : 1.0;
+
+  const scaleFactor = Number(
+    Math.max(0.35, Math.min(1.0, presetScale * mobileScale * frameThrottle)).toFixed(3)
+  );
+  const snowMax = Math.max(120, Math.min(900, Math.round(900 * scaleFactor)));
+  const rainMax = Math.max(140, Math.min(1000, Math.round(1000 * scaleFactor)));
+  const emberMax = Math.max(24, Math.min(160, Math.round(160 * scaleFactor)));
+
+  return {
+    scaleFactor,
+    snowMax,
+    rainMax,
+    emberMax,
+  };
+}

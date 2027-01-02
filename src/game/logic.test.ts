@@ -1,8 +1,8 @@
-import { computeAdaptiveShadowProfile, computeDynamicResolutionScale } from './graphicsConfig';
+import { computeAdaptiveShadowProfile, computeDynamicResolutionScale, computeParticleBudgetScale } from './graphicsConfig';
 import { computeBossIntroFraming, computeCameraShakeEnvelope, computeCinematicDollyEase } from './cinematicDirector';
 import { computeAncientDialHarmonic, computeMirrorBeamAlignmentScore, computeTifinaghResonanceHint } from './puzzleLogic';
 import { computeExpeditionReadinessBanner, computeObjectiveCompassBearing, computeRegionalCompletionBadge, computeStoryClueCompletionRate } from './questSystem';
-import { computeCaveReverbMix, computeCreatureHeartbeatMix, computeEchoReverbWetness, computeWindChimeHarmony } from './soundEngine';
+import { computeBlizzardHowlPitch, computeCaveReverbMix, computeCreatureHeartbeatMix, computeEchoReverbWetness, computeWindChimeHarmony } from './soundEngine';
 import { computeAmbushStalkPace, computeLanternAvoidanceVector, computePackAlertPropagation, computeSoundDecoyDistraction } from './creatureAI';
 import { computeAuroraNightIntensity, computeInscriptionGlow, computeKasbahTorchSync, computeRuinsDustMoteDrift, computeWaterfallMistDensity } from './worldLandmarks';
 import { computeCaveBioluminescence, computeFrostRimRoughness, computeMossCoverageBlend, computeWetSurfaceRoughness } from './materials';
@@ -4940,4 +4940,50 @@ test('computeKasbahTorchSync sanitizes NaN time, negative index, and zero total 
   const safe = computeKasbahTorchSync(Number.NaN, -5, 0);
   assert.equal(safe.isLit, false);
   assert.equal(safe.ignitionDelayHours, 0);
+});
+
+test('computeBlizzardHowlPitch raises pitch and filter resonance on high windy ridges', () => {
+  const calmValley = computeBlizzardHowlPitch(0.3, 4, 0);
+  const highRidge = computeBlizzardHowlPitch(1.6, 65, 0);
+  assert.equal(highRidge.isMuffled, false);
+  assert.ok(highRidge.baseFreqHz > calmValley.baseFreqHz && highRidge.baseFreqHz <= 520);
+  assert.ok(highRidge.filterQ > calmValley.filterQ && highRidge.filterQ <= 8.5);
+  assert.ok(highRidge.howlGain > calmValley.howlGain && highRidge.howlGain <= 0.85);
+});
+
+test('computeBlizzardHowlPitch muffles frequency and gain indoors and sanitizes NaN safely', () => {
+  const outdoor = computeBlizzardHowlPitch(1.2, 40, 0);
+  const indoor = computeBlizzardHowlPitch(1.2, 40, 0.9);
+  const safe = computeBlizzardHowlPitch(Number.NaN, Number.POSITIVE_INFINITY, Number.NaN);
+  assert.equal(indoor.isMuffled, true);
+  assert.ok(indoor.baseFreqHz < outdoor.baseFreqHz);
+  assert.ok(indoor.howlGain < outdoor.howlGain);
+  assert.equal(safe.howlGain, 0);
+  assert.ok(safe.baseFreqHz >= 140 && safe.baseFreqHz <= 520);
+});
+
+test('computeParticleBudgetScale scales snow, rain, and ember caps across graphics presets', () => {
+  const low = computeParticleBudgetScale('low', 16.6, false);
+  const high = computeParticleBudgetScale('high', 16.6, false);
+  const ultra = computeParticleBudgetScale('ultra', 16.6, false);
+  assert.ok(low.snowMax < high.snowMax && high.snowMax < ultra.snowMax);
+  assert.ok(low.rainMax < ultra.rainMax);
+  assert.ok(low.emberMax < ultra.emberMax);
+  assert.equal(ultra.scaleFactor, 1.0);
+});
+
+test('computeParticleBudgetScale throttles particle counts under heavy frame-time pressure and on mobile', () => {
+  const smooth = computeParticleBudgetScale('high', 16.0, false);
+  const heavy = computeParticleBudgetScale('high', 38.0, false);
+  const mobile = computeParticleBudgetScale('high', 16.0, true);
+  assert.ok(heavy.snowMax < smooth.snowMax);
+  assert.ok(mobile.snowMax < smooth.snowMax);
+  assert.ok(heavy.scaleFactor >= 0.35 && heavy.scaleFactor <= 1.0);
+});
+
+test('computeParticleBudgetScale sanitizes NaN and negative frame times safely', () => {
+  const safe = computeParticleBudgetScale('medium', Number.NaN, false);
+  const neg = computeParticleBudgetScale('medium', -20, false);
+  assert.equal(safe.scaleFactor, neg.scaleFactor);
+  assert.ok(safe.snowMax >= 120 && safe.snowMax <= 900);
 });

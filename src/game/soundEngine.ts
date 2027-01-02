@@ -1279,3 +1279,48 @@ export function computeCaveReverbMix(
     isSubterranean: false,
   };
 }
+
+
+export interface BlizzardHowlPitchProfile {
+  baseFreqHz: number;
+  filterQ: number;
+  howlGain: number;
+  isMuffled: boolean;
+}
+
+/**
+ * Pure, NaN-safe alpine blizzard wind-howl synthesizer parameter evaluator.
+ * Modulates fundamental howl pitch and bandpass resonance with ridge altitude and gust strength,
+ * while muffling cleanly behind Kasbah stone walls or cave entrances.
+ */
+export function computeBlizzardHowlPitch(
+  windStrengthRaw: number,
+  altitudeMetersRaw: number,
+  indoorBlendRaw = 0
+): BlizzardHowlPitchProfile {
+  const wind = Number.isFinite(windStrengthRaw) ? Math.max(0, Math.min(2.0, windStrengthRaw)) : 0;
+  const alt = Number.isFinite(altitudeMetersRaw) ? Math.max(0, Math.min(80, altitudeMetersRaw)) : 0;
+  const indoor = Number.isFinite(indoorBlendRaw) ? Math.max(0, Math.min(1, indoorBlendRaw)) : 0;
+
+  const isMuffled = indoor >= 0.5;
+  const windNorm = Math.min(1, wind / 1.6);
+  const altNorm = alt / 80;
+  const muffleScale = 1 - indoor * 0.58;
+
+  const rawFreq = (165 + windNorm * 235 + altNorm * 115) * (1 - indoor * 0.42);
+  const baseFreqHz = Math.round(Math.max(140, Math.min(520, rawFreq)));
+  const filterQ = Number(
+    Math.max(1.6, Math.min(8.5, (2.1 + windNorm * 4.6 + altNorm * 1.4) * (1 - indoor * 0.35))).toFixed(2)
+  );
+  const howlGain =
+    wind < 0.08
+      ? 0
+      : Number(Math.max(0, Math.min(0.85, (0.12 + windNorm * 0.62 + altNorm * 0.14) * muffleScale)).toFixed(3));
+
+  return {
+    baseFreqHz,
+    filterQ,
+    howlGain,
+    isMuffled,
+  };
+}
