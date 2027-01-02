@@ -4,7 +4,7 @@ import { computeAncientDialHarmonic, computeMirrorBeamAlignmentScore, computeTif
 import { computeExpeditionReadinessBanner, computeObjectiveCompassBearing, computeRegionalCompletionBadge, computeStoryClueCompletionRate } from './questSystem';
 import { computeCaveReverbMix, computeCreatureHeartbeatMix, computeEchoReverbWetness, computeWindChimeHarmony } from './soundEngine';
 import { computeAmbushStalkPace, computeLanternAvoidanceVector, computePackAlertPropagation, computeSoundDecoyDistraction } from './creatureAI';
-import { computeAuroraNightIntensity, computeInscriptionGlow, computeRuinsDustMoteDrift, computeWaterfallMistDensity } from './worldLandmarks';
+import { computeAuroraNightIntensity, computeInscriptionGlow, computeKasbahTorchSync, computeRuinsDustMoteDrift, computeWaterfallMistDensity } from './worldLandmarks';
 import { computeCaveBioluminescence, computeFrostRimRoughness, computeMossCoverageBlend, computeWetSurfaceRoughness } from './materials';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -36,6 +36,7 @@ import {
   computeNearestSanctuaryBearing,
   computeSnowDriftDepth,
   computeCliffEdgeWarning,
+  computeAvalancheZoneRisk,
 } from './terrainMath';
 import { computeBiomeTransitionPreloadRadius, computeMemoryBudgetLodBias, computePropCullDistance, computeSprintLodBias, computeWeatherLodScale, evaluateStreamingLod, StreamingLodController } from './streamingLod';
 import {
@@ -4892,4 +4893,51 @@ test('computeCampfireWarmthRecovery sanitizes NaN distance and blizzard intensit
   assert.equal(safeFar.inWarmAura, false);
   assert.equal(safeNear.inWarmAura, true);
   assert.ok(Number.isFinite(safeNear.warmthPerSec) && safeNear.warmthPerSec > 0);
+});
+
+test('computeAvalancheZoneRisk stays safe outside snow_mountains or on gentle slopes and triggers on steep snowpack under impulse', () => {
+  const forest = computeAvalancheZoneRisk('cedar_forest', 45, 0.5, 0.9);
+  const gentle = computeAvalancheZoneRisk('snow_mountains', 18, 0.5, 0.9);
+  const danger = computeAvalancheZoneRisk('snow_mountains', 38, 0.45, 0.25);
+  const triggered = computeAvalancheZoneRisk('snow_mountains', 48, 0.6, 0.95);
+  assert.equal(forest.isDangerZone, false);
+  assert.equal(gentle.isDangerZone, false);
+  assert.equal(danger.isDangerZone, true);
+  assert.equal(danger.isTriggered, false);
+  assert.equal(triggered.isTriggered, true);
+  assert.equal(triggered.warningLabel, 'انهيار ثلجي وشيك!');
+});
+
+test('computeAvalancheZoneRisk sanitizes NaN slope, snow depth, and noise impulse safely', () => {
+  const safe = computeAvalancheZoneRisk('snow_mountains', Number.NaN, Number.POSITIVE_INFINITY, Number.NaN);
+  assert.equal(safe.isDangerZone, false);
+  assert.equal(safe.riskScore, 0);
+});
+
+test('computeKasbahTorchSync stays unlit at noon, lights in staggered dusk wave, and stays fully lit at midnight', () => {
+  const noon = computeKasbahTorchSync(12, 0, 8);
+  const duskFirst = computeKasbahTorchSync(17.9, 0, 8);
+  const duskLast = computeKasbahTorchSync(17.9, 7, 8);
+  const midnight = computeKasbahTorchSync(0, 4, 8);
+  assert.equal(noon.isLit, false);
+  assert.equal(noon.phaseLabel, 'نهار');
+  assert.equal(duskFirst.isLit, true);
+  assert.equal(duskLast.isLit, false);
+  assert.equal(midnight.isLit, true);
+  assert.equal(midnight.warmIntensity, 1.0);
+  assert.equal(midnight.phaseLabel, 'مشتعل ليلاً');
+});
+
+test('computeKasbahTorchSync staggers ignition delay monotonically across torch indices', () => {
+  const t0 = computeKasbahTorchSync(18.0, 0, 8);
+  const t3 = computeKasbahTorchSync(18.0, 3, 8);
+  const t7 = computeKasbahTorchSync(18.0, 7, 8);
+  assert.ok(t0.ignitionDelayHours < t3.ignitionDelayHours);
+  assert.ok(t3.ignitionDelayHours < t7.ignitionDelayHours);
+});
+
+test('computeKasbahTorchSync sanitizes NaN time, negative index, and zero total torches safely', () => {
+  const safe = computeKasbahTorchSync(Number.NaN, -5, 0);
+  assert.equal(safe.isLit, false);
+  assert.equal(safe.ignitionDelayHours, 0);
 });

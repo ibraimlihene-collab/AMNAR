@@ -1085,3 +1085,73 @@ export function computeCliffEdgeWarning(
     warningLabel,
   };
 }
+
+
+export interface AvalancheZoneRiskProfile {
+  riskScore: number;
+  rumbleIntensity: number;
+  isDangerZone: boolean;
+  isTriggered: boolean;
+  warningLabel: string;
+}
+
+/**
+ * Pure, NaN-safe alpine snow-slide & avalanche trigger evaluator for steep Middle Atlas chutes.
+ * Combines slope steepness, accumulated snowpack depth, and kinetic/pulse noise impulses
+ * to warn Ayyur before destabilizing an alpine ridge.
+ */
+export function computeAvalancheZoneRisk(
+  biome: BiomeId,
+  slopeDegRaw: number,
+  snowDepthRaw: number,
+  noiseImpulseRaw = 0
+): AvalancheZoneRiskProfile {
+  if (biome !== 'snow_mountains') {
+    return {
+      riskScore: 0,
+      rumbleIntensity: 0,
+      isDangerZone: false,
+      isTriggered: false,
+      warningLabel: '',
+    };
+  }
+
+  const slope = Number.isFinite(slopeDegRaw) ? Math.max(0, Math.min(65, slopeDegRaw)) : 0;
+  const depth = Number.isFinite(snowDepthRaw) ? Math.max(0, Math.min(0.65, snowDepthRaw)) : 0;
+  const impulse = Number.isFinite(noiseImpulseRaw)
+    ? Math.max(0, Math.min(1, noiseImpulseRaw))
+    : 0;
+
+  if (slope < 24 || depth < 0.15) {
+    return {
+      riskScore: 0,
+      rumbleIntensity: 0,
+      isDangerZone: false,
+      isTriggered: false,
+      warningLabel: '',
+    };
+  }
+
+  const slopeFactor = Math.min(1, (slope - 24) / 26);
+  const depthFactor = Math.min(1, (depth - 0.15) / 0.45);
+  const rawRisk = slopeFactor * 0.44 + depthFactor * 0.31 + impulse * 0.35;
+  const riskScore = Number(Math.max(0, Math.min(1, rawRisk)).toFixed(3));
+  const isDangerZone = riskScore >= 0.45;
+  const isTriggered = riskScore >= 0.82;
+  const rumbleIntensity = isDangerZone
+    ? Number(Math.max(0.15, Math.min(1, (riskScore - 0.35) / 0.65)).toFixed(3))
+    : 0;
+  const warningLabel = isTriggered
+    ? 'انهيار ثلجي وشيك!'
+    : isDangerZone
+      ? 'ثلوج غير مستقرة — تحرّك بهدوء'
+      : '';
+
+  return {
+    riskScore,
+    rumbleIntensity,
+    isDangerZone,
+    isTriggered,
+    warningLabel,
+  };
+}

@@ -986,3 +986,75 @@ export function computeRuinsDustMoteDrift(
     densityScale,
   };
 }
+
+
+export interface KasbahTorchSyncProfile {
+  isLit: boolean;
+  warmIntensity: number;
+  ignitionDelayHours: number;
+  phaseLabel: 'نهار' | 'إشعال الغسق' | 'مشتعل ليلاً' | 'خفوت الفجر';
+}
+
+/**
+ * Pure, NaN-safe staggered dusk-ignition wave orchestrator for Kasbah courtyard torches.
+ * Lights village torches sequentially after 17:45, holds steady through the Atlas night,
+ * and dims smoothly in a dawn wave around 06:00.
+ */
+export function computeKasbahTorchSync(
+  timeOfDayRaw: number,
+  torchIndexRaw: number,
+  totalTorchesRaw = 8
+): KasbahTorchSyncProfile {
+  const hour = Number.isFinite(timeOfDayRaw) ? ((timeOfDayRaw % 24) + 24) % 24 : 12;
+  const total = Number.isFinite(totalTorchesRaw)
+    ? Math.max(1, Math.min(32, Math.floor(totalTorchesRaw)))
+    : 8;
+  const idx = Number.isFinite(torchIndexRaw)
+    ? Math.max(0, Math.min(total - 1, Math.floor(torchIndexRaw)))
+    : 0;
+
+  const slot = total > 1 ? idx / (total - 1) : 0;
+  const ignitionDelayHours = Number((slot * 0.45).toFixed(3));
+  const duskStart = 17.75 + ignitionDelayHours;
+  const duskFull = duskStart + 0.35;
+  const dawnStart = 5.75 + ignitionDelayHours;
+  const dawnOff = dawnStart + 0.35;
+
+  if (hour >= duskFull || hour < dawnStart) {
+    return {
+      isLit: true,
+      warmIntensity: 1.0,
+      ignitionDelayHours,
+      phaseLabel: 'مشتعل ليلاً',
+    };
+  }
+
+  if (hour >= duskStart && hour < duskFull) {
+    const t = (hour - duskStart) / 0.35;
+    const warmIntensity = Number(Math.max(0.05, Math.min(1, t)).toFixed(3));
+    return {
+      isLit: true,
+      warmIntensity,
+      ignitionDelayHours,
+      phaseLabel: 'إشعال الغسق',
+    };
+  }
+
+  if (hour >= dawnStart && hour < dawnOff) {
+    const t = 1 - (hour - dawnStart) / 0.35;
+    const warmIntensity = Number(Math.max(0, Math.min(1, t)).toFixed(3));
+    return {
+      isLit: warmIntensity > 0.05,
+      warmIntensity,
+      ignitionDelayHours,
+      phaseLabel: 'خفوت الفجر',
+    };
+  }
+
+  return {
+    isLit: false,
+    warmIntensity: 0,
+    ignitionDelayHours,
+    phaseLabel: 'نهار',
+  };
+}
