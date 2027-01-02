@@ -2,8 +2,8 @@ import { computeAdaptiveShadowProfile, computeDynamicResolutionScale } from './g
 import { computeCameraShakeEnvelope, computeCinematicDollyEase } from './cinematicDirector';
 import { computeMirrorBeamAlignmentScore, computeTifinaghResonanceHint } from './puzzleLogic';
 import { computeExpeditionReadinessBanner, computeRegionalCompletionBadge, computeStoryClueCompletionRate } from './questSystem';
-import { computeCreatureHeartbeatMix, computeEchoReverbWetness, computeWindChimeHarmony } from './soundEngine';
-import { computeAmbushStalkPace, computeLanternAvoidanceVector, computePackAlertPropagation } from './creatureAI';
+import { computeCaveReverbMix, computeCreatureHeartbeatMix, computeEchoReverbWetness, computeWindChimeHarmony } from './soundEngine';
+import { computeAmbushStalkPace, computeLanternAvoidanceVector, computePackAlertPropagation, computeSoundDecoyDistraction } from './creatureAI';
 import { computeAuroraNightIntensity, computeInscriptionGlow, computeWaterfallMistDensity } from './worldLandmarks';
 import { computeCaveBioluminescence, computeMossCoverageBlend, computeWetSurfaceRoughness } from './materials';
 import test from 'node:test';
@@ -4621,4 +4621,49 @@ test('computeLanternArmStabilization sanitizes NaN velocity, slope, and time saf
   assert.ok(Number.isFinite(safe.rollOffsetRad) && Math.abs(safe.rollOffsetRad) <= 0.22);
   assert.ok(safe.bobDampFactor >= 0.42 && safe.bobDampFactor <= 0.92);
   assert.ok(safe.stabilityScore >= 0.35 && safe.stabilityScore <= 1.0);
+});
+
+test('computeSoundDecoyDistraction pulls nearby creatures toward loud decoys and ignores out-of-range sounds', () => {
+  const near = computeSoundDecoyDistraction(9, 0.85, 0.15, 'cave_dweller');
+  const far = computeSoundDecoyDistraction(60, 0.85, 0.1, 'cave_dweller');
+  assert.equal(near.isDistracted, true);
+  assert.ok(near.durationSec >= 3.5 && near.durationSec <= 11.5);
+  assert.ok(near.priorityScore >= 0.22 && near.priorityScore <= 1);
+  assert.equal(far.isDistracted, false);
+  assert.equal(far.durationSec, 0);
+});
+
+test('computeSoundDecoyDistraction resists weak decoys during high-alert chase and sanitizes NaN safely', () => {
+  const chaseWeak = computeSoundDecoyDistraction(10, 0.4, 0.92, 'fog_shadow');
+  const safe = computeSoundDecoyDistraction(Number.NaN, Number.POSITIVE_INFINITY, Number.NaN, 'fog_shadow');
+  assert.equal(chaseWeak.isDistracted, false);
+  assert.equal(safe.isDistracted, false);
+  assert.ok(Number.isFinite(safe.investigationRadius) && safe.investigationRadius >= 10);
+});
+
+test('computeCaveReverbMix boosts wet echo and decay deep inside underground_caves and ancient_city', () => {
+  const shallow = computeCaveReverbMix('underground_caves', 5, 0.3, 0);
+  const deep = computeCaveReverbMix('underground_caves', 50, 0.9, 0);
+  const ruins = computeCaveReverbMix('ancient_city', 28, 0.7, 0);
+  assert.equal(deep.isSubterranean, true);
+  assert.equal(ruins.isSubterranean, true);
+  assert.ok(deep.wetMix > shallow.wetMix && deep.wetMix <= 0.78);
+  assert.ok(deep.decaySec > shallow.decaySec && deep.decaySec <= 4.8);
+  assert.ok(deep.lowPassHz < shallow.lowPassHz);
+});
+
+test('computeCaveReverbMix stays crisp outdoors and adds moderate stone reverb indoors', () => {
+  const outdoor = computeCaveReverbMix('cedar_forest', 0, 0.5, 0);
+  const indoor = computeCaveReverbMix('village', 0, 0.5, 0.85);
+  assert.equal(outdoor.isSubterranean, false);
+  assert.equal(outdoor.wetMix, 0.08);
+  assert.equal(outdoor.dryMix, 1.0);
+  assert.ok(indoor.wetMix > outdoor.wetMix && indoor.decaySec > outdoor.decaySec);
+});
+
+test('computeCaveReverbMix sanitizes NaN depth, openness, and indoor blend safely', () => {
+  const safe = computeCaveReverbMix('underground_caves', Number.NaN, Number.POSITIVE_INFINITY, Number.NaN);
+  assert.ok(safe.wetMix >= 0.08 && safe.wetMix <= 0.78);
+  assert.ok(safe.decaySec >= 0.6 && safe.decaySec <= 4.8);
+  assert.ok(safe.lowPassHz >= 1800 && safe.lowPassHz <= 6500);
 });

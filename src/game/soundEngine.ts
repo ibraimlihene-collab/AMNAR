@@ -1222,3 +1222,60 @@ export function computeCreatureHeartbeatMix(
     active: true,
   };
 }
+
+
+export interface CaveReverbMixProfile {
+  wetMix: number;
+  dryMix: number;
+  decaySec: number;
+  lowPassHz: number;
+  isSubterranean: boolean;
+}
+
+/**
+ * Pure, NaN-safe subterranean acoustics evaluator for underground caves and ancient ruins.
+ * Scales reverb wetness, tail decay, and high-frequency damping smoothly with depth and chamber openness.
+ */
+export function computeCaveReverbMix(
+  biome: BiomeId,
+  depthMetersRaw: number,
+  chamberOpennessRaw = 0.5,
+  indoorBlendRaw = 0
+): CaveReverbMixProfile {
+  const depth = Number.isFinite(depthMetersRaw) ? Math.max(0, Math.min(60, depthMetersRaw)) : 0;
+  const openness = Number.isFinite(chamberOpennessRaw)
+    ? Math.max(0, Math.min(1, chamberOpennessRaw))
+    : 0.5;
+  const indoor = Number.isFinite(indoorBlendRaw) ? Math.max(0, Math.min(1, indoorBlendRaw)) : 0;
+
+  const isSubterranean = biome === 'underground_caves' || biome === 'ancient_city';
+  if (isSubterranean) {
+    const depthRatio = depth / 60;
+    const baseWet = biome === 'underground_caves' ? 0.38 : 0.32;
+    const wetMix = Number(
+      Math.max(0.25, Math.min(0.78, baseWet + depthRatio * 0.28 + openness * 0.14)).toFixed(3)
+    );
+    const dryMix = Number(Math.max(0.45, Math.min(0.92, 0.92 - wetMix * 0.45)).toFixed(3));
+    const decaySec = Number(
+      Math.max(1.4, Math.min(4.8, 1.6 + depthRatio * 1.9 + openness * 1.3)).toFixed(2)
+    );
+    const lowPassHz = Math.round(Math.max(1800, Math.min(4800, 4400 - depthRatio * 1800 - (1 - openness) * 600)));
+    return { wetMix, dryMix, decaySec, lowPassHz, isSubterranean: true };
+  }
+
+  if (indoor >= 0.4) {
+    const wetMix = Number((0.14 + indoor * 0.16).toFixed(3));
+    const dryMix = Number((0.94 - indoor * 0.12).toFixed(3));
+    const decaySec = Number((0.85 + indoor * 0.75).toFixed(2));
+    const lowPassHz = Math.round(5200 - indoor * 1100);
+    return { wetMix, dryMix, decaySec, lowPassHz, isSubterranean: false };
+  }
+
+  return {
+    wetMix: 0.08,
+    dryMix: 1.0,
+    decaySec: 0.6,
+    lowPassHz: 6500,
+    isSubterranean: false,
+  };
+}

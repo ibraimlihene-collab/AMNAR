@@ -1039,3 +1039,71 @@ export function computeAmbushStalkPace(
     whisperThreatBoost: 0.06,
   };
 }
+
+
+export interface SoundDecoyDistractionProfile {
+  isDistracted: boolean;
+  durationSec: number;
+  investigationRadius: number;
+  priorityScore: number;
+}
+
+/**
+ * Pure, NaN-safe acoustic decoy evaluator for stealth play.
+ * Determines whether a thrown stone or noise lure pulls a nearby Atlas creature off patrol,
+ * accounting for archetype hearing sensitivity and current chase alert level.
+ */
+export function computeSoundDecoyDistraction(
+  distToDecoyRaw: number,
+  decoyLoudnessRaw: number,
+  currentAlertRaw: number,
+  archetype: CreatureArchetype = 'fog_shadow'
+): SoundDecoyDistractionProfile {
+  const dist = Number.isFinite(distToDecoyRaw) ? Math.max(0, distToDecoyRaw) : 999;
+  const loudness = Number.isFinite(decoyLoudnessRaw)
+    ? Math.max(0, Math.min(1, decoyLoudnessRaw))
+    : 0;
+  const alert = Number.isFinite(currentAlertRaw)
+    ? Math.max(0, Math.min(1, currentAlertRaw))
+    : 0;
+
+  const hearingFactor =
+    archetype === 'cave_dweller' || archetype === 'fog_shadow' ? 1.15 : 0.95;
+  const investigationRadius = Number(
+    Math.max(10, Math.min(34, (12 + loudness * 18) * hearingFactor)).toFixed(2)
+  );
+
+  if (loudness < 0.15 || dist > investigationRadius) {
+    return {
+      isDistracted: false,
+      durationSec: 0,
+      investigationRadius,
+      priorityScore: 0,
+    };
+  }
+
+  const prox = Math.max(0, 1 - dist / investigationRadius);
+  const rawPriority = (loudness * 0.65 + prox * 0.45) * hearingFactor - alert * 0.45;
+  const priorityScore = Number(Math.max(0, Math.min(1, rawPriority)).toFixed(3));
+
+  const chaseResistant = alert >= 0.85 && (loudness < 0.75 || dist > 14);
+  if (chaseResistant || priorityScore < 0.22) {
+    return {
+      isDistracted: false,
+      durationSec: 0,
+      investigationRadius,
+      priorityScore,
+    };
+  }
+
+  const durationSec = Number(
+    Math.max(3.5, Math.min(11.5, 3.8 + priorityScore * 7.2)).toFixed(2)
+  );
+
+  return {
+    isDistracted: true,
+    durationSec,
+    investigationRadius,
+    priorityScore,
+  };
+}
