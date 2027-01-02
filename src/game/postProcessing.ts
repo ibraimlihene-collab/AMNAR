@@ -393,3 +393,39 @@ export function computeSubterraneanFocusProfile(
     active: true,
   };
 }
+
+
+export interface LightningAfterimageGrade {
+  exposureLift: number;
+  coolDesaturate: number;
+  bloomSurge: number;
+  active: boolean;
+}
+
+/**
+ * Pure, NaN-safe retinal afterimage & exposure grade evaluator for mountain storm lightning strikes.
+ * Suppresses cleanly underground and attenuates indoors while delivering crisp blue-white flash contrast outdoors.
+ */
+export function computeLightningAfterimageGrade(
+  lightningFlashRaw: number,
+  indoorBlendRaw: number,
+  biome: string
+): LightningAfterimageGrade {
+  if (biome === 'underground_caves' || biome === 'ancient_city') {
+    return { exposureLift: 0, coolDesaturate: 0, bloomSurge: 0, active: false };
+  }
+  const flash = Number.isFinite(lightningFlashRaw) ? Math.max(0, Math.min(1, lightningFlashRaw)) : 0;
+  if (flash <= 0.02) {
+    return { exposureLift: 0, coolDesaturate: 0, bloomSurge: 0, active: false };
+  }
+  const indoor = Number.isFinite(indoorBlendRaw) ? Math.max(0, Math.min(1, indoorBlendRaw)) : 0;
+  const outdoorFactor = Math.max(0.18, 1 - indoor * 0.82);
+  const shaped = Math.pow(flash, 0.82) * outdoorFactor;
+
+  return {
+    exposureLift: Number(Math.min(0.38, shaped * 0.36).toFixed(3)),
+    coolDesaturate: Number(Math.min(0.42, shaped * 0.4).toFixed(3)),
+    bloomSurge: Number(Math.min(0.55, shaped * 0.52).toFixed(3)),
+    active: shaped > 0.02,
+  };
+}

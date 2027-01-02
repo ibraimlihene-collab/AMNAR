@@ -1073,3 +1073,65 @@ export function computeStoryClueCompletionRate(story: StoryFlags): StoryClueComp
     isComplete,
   };
 }
+
+
+export interface ExpeditionReadinessBanner {
+  score: number;
+  readyForCaves: boolean;
+  level: 'low' | 'caution' | 'ready';
+  label: string;
+  missingHint: string | null;
+}
+
+/**
+ * Pure, NaN-safe pre-cave expedition readiness evaluator checking battery, warmth,
+ * outer regional seals (>= 2), and Amazigh amulet status to give Ayyur an actionable Arabic banner.
+ */
+export function computeExpeditionReadinessBanner(params: {
+  batteryRaw: number;
+  temperatureRaw: number;
+  outerSealsCountRaw: number;
+  amuletEquipped: boolean;
+}): ExpeditionReadinessBanner {
+  const battery = Number.isFinite(params.batteryRaw) ? Math.max(0, Math.min(100, params.batteryRaw)) : 0;
+  const temp = Number.isFinite(params.temperatureRaw) ? Math.max(25, Math.min(40, params.temperatureRaw)) : 36.5;
+  const seals = Number.isFinite(params.outerSealsCountRaw)
+    ? Math.max(0, Math.min(4, Math.floor(params.outerSealsCountRaw)))
+    : 0;
+
+  const hasSeals = seals >= 2;
+  const hasBattery = battery >= 35;
+  const hasWarmth = temp >= 34.0;
+  const hasAmulet = Boolean(params.amuletEquipped);
+
+  const rawScore =
+    (hasSeals ? 25 : Math.round((seals / 2) * 20)) +
+    (hasBattery ? 25 : Math.round((battery / 35) * 20)) +
+    (hasWarmth ? 25 : 10) +
+    (hasAmulet ? 25 : 0);
+  const score = Math.max(0, Math.min(100, rawScore));
+
+  const readyForCaves = hasSeals && hasBattery && hasWarmth;
+  const level: 'low' | 'caution' | 'ready' =
+    readyForCaves && hasAmulet ? 'ready' : readyForCaves ? 'caution' : 'low';
+
+  let missingHint: string | null = null;
+  if (!hasSeals) {
+    missingHint = 'يلزم ختمَان إقليميان على الأقل لفتح بوابة الكهف';
+  } else if (!hasBattery) {
+    missingHint = 'اشحن البطارية فوق 35% قبل الهبوط للكهوف';
+  } else if (!hasWarmth) {
+    missingHint = 'استعد دفء جسدك قرب موقد قبل دخول الأعماق';
+  } else if (!hasAmulet) {
+    missingHint = 'قلّد التميمة الأمازيغية [6] للحماية من الظلال';
+  }
+
+  const label =
+    level === 'ready'
+      ? 'جاهز تماماً للهبوط إلى إفري ن تيلاس'
+      : level === 'caution'
+        ? 'جاهزية متوسطة · يُنصح بتقليد التميمة الأمازيغية'
+        : 'تحضير ناقص قبل دخول الكهوف الجوفية';
+
+  return { score, readyForCaves, level, label, missingHint };
+}

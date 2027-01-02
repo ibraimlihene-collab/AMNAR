@@ -1,7 +1,7 @@
 import { computeAdaptiveShadowProfile } from './graphicsConfig';
 import { computeCameraShakeEnvelope, computeCinematicDollyEase } from './cinematicDirector';
 import { computeMirrorBeamAlignmentScore, computeTifinaghResonanceHint } from './puzzleLogic';
-import { computeRegionalCompletionBadge, computeStoryClueCompletionRate } from './questSystem';
+import { computeExpeditionReadinessBanner, computeRegionalCompletionBadge, computeStoryClueCompletionRate } from './questSystem';
 import { computeCreatureHeartbeatMix, computeEchoReverbWetness, computeWindChimeHarmony } from './soundEngine';
 import { computeAmbushStalkPace, computeLanternAvoidanceVector, computePackAlertPropagation } from './creatureAI';
 import { computeAuroraNightIntensity, computeInscriptionGlow, computeWaterfallMistDensity } from './worldLandmarks';
@@ -13,7 +13,7 @@ import path from 'node:path';
 import * as THREE from 'three';
 import { computeAyyurAnimationWeights, computeAyyurSlopeLeanAngle, computeAyyurVitalPosture, computeWindCloakSway, computeFootprintSinkOffset, disposeObject3DResources } from './ayyurCharacter';
 import { computeFootstepDustTint, computeFootstepKineticProfile, computeFootstepVfxWeatherProfile, computeSnowFootprintDecay, computeStreamSplashProfile, FootstepVfxSystem } from './footstepVfx';
-import { computePulseChromaticAberration, computeSubterraneanFocusProfile, computeThermalVignetteTint, sanitizeBloomStrength, sanitizePostDynamicParams } from './postProcessing';
+import { computeLightningAfterimageGrade, computePulseChromaticAberration, computeSubterraneanFocusProfile, computeThermalVignetteTint, sanitizeBloomStrength, sanitizePostDynamicParams } from './postProcessing';
 import { computeBrazierFlameDynamics, computeLandmarkBeaconGlow, computeShrineResonancePulse, computeWindBannerFlutter } from './worldLandmarks';
 import {
   clampCameraAgainstWallBoxes,
@@ -4461,4 +4461,69 @@ test('computeBiomeTransitionPreloadRadius sanitizes NaN inputs safely', () => {
   assert.equal(safe.active, false);
   assert.equal(safe.preloadRadiusBoost, 1.0);
   assert.equal(safe.extraGraceFrames, 0);
+});
+
+test('computeLightningAfterimageGrade triggers crisp flash outdoors, attenuates indoors, and silences underground', () => {
+  const outdoor = computeLightningAfterimageGrade(0.9, 0, 'snow_mountains');
+  const indoor = computeLightningAfterimageGrade(0.9, 1.0, 'village');
+  const cave = computeLightningAfterimageGrade(0.9, 0, 'underground_caves');
+  assert.equal(outdoor.active, true);
+  assert.ok(outdoor.exposureLift > indoor.exposureLift * 3);
+  assert.ok(outdoor.bloomSurge > 0.35 && outdoor.bloomSurge <= 0.55);
+  assert.equal(cave.active, false);
+  assert.equal(cave.exposureLift, 0);
+});
+
+test('computeLightningAfterimageGrade sanitizes NaN and sub-threshold flash values safely', () => {
+  const low = computeLightningAfterimageGrade(0.01, 0, 'cedar_forest');
+  const nanVal = computeLightningAfterimageGrade(Number.NaN, Number.POSITIVE_INFINITY, 'cedar_forest');
+  assert.equal(low.active, false);
+  assert.equal(nanVal.active, false);
+  assert.equal(nanVal.bloomSurge, 0);
+});
+
+test('computeExpeditionReadinessBanner marks full 100% readiness when seals, battery, warmth, and amulet are met', () => {
+  const ready = computeExpeditionReadinessBanner({
+    batteryRaw: 85,
+    temperatureRaw: 36.6,
+    outerSealsCountRaw: 3,
+    amuletEquipped: true,
+  });
+  assert.equal(ready.score, 100);
+  assert.equal(ready.readyForCaves, true);
+  assert.equal(ready.level, 'ready');
+  assert.equal(ready.missingHint, null);
+});
+
+test('computeExpeditionReadinessBanner returns caution without amulet and low when seals or battery are missing', () => {
+  const noAmulet = computeExpeditionReadinessBanner({
+    batteryRaw: 60,
+    temperatureRaw: 36.0,
+    outerSealsCountRaw: 2,
+    amuletEquipped: false,
+  });
+  const lowPrep = computeExpeditionReadinessBanner({
+    batteryRaw: 15,
+    temperatureRaw: 32.0,
+    outerSealsCountRaw: 1,
+    amuletEquipped: false,
+  });
+  assert.equal(noAmulet.level, 'caution');
+  assert.equal(noAmulet.readyForCaves, true);
+  assert.ok(noAmulet.missingHint && noAmulet.missingHint.includes('التميمة'));
+  assert.equal(lowPrep.level, 'low');
+  assert.equal(lowPrep.readyForCaves, false);
+  assert.ok(lowPrep.score < 50);
+  assert.ok(lowPrep.missingHint && lowPrep.missingHint.includes('ختمَان'));
+});
+
+test('computeExpeditionReadinessBanner sanitizes NaN and out-of-range survival parameters safely', () => {
+  const safe = computeExpeditionReadinessBanner({
+    batteryRaw: Number.NaN,
+    temperatureRaw: Number.POSITIVE_INFINITY,
+    outerSealsCountRaw: -5,
+    amuletEquipped: false,
+  });
+  assert.ok(Number.isFinite(safe.score) && safe.score >= 0 && safe.score <= 100);
+  assert.equal(safe.readyForCaves, false);
 });

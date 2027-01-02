@@ -48,7 +48,7 @@ import {
   WeatherState,
 } from './graphicsConfig';
 import { createWorldMaterials, WorldMaterialLibrary } from './materials';
-import { computePulseChromaticAberration, computeSubterraneanFocusProfile, computeThermalVignetteTint, createPostProcessingPipeline, PostProcessingPipeline } from './postProcessing';
+import { computeLightningAfterimageGrade, computePulseChromaticAberration, computeSubterraneanFocusProfile, computeThermalVignetteTint, createPostProcessingPipeline, PostProcessingPipeline } from './postProcessing';
 import { computeBiomeTransitionPreloadRadius, computeMemoryBudgetLodBias, computeSprintLodBias } from './streamingLod';
 import { computeAuroraNightIntensity, computeBrazierFlameDynamics, computeLandmarkBeaconGlow, computeShrineResonancePulse, computeWaterfallMistDensity, computeWindBannerFlutter } from './worldLandmarks';
 import {
@@ -2328,15 +2328,27 @@ export class AmanarEngine {
         this.damageFlash,
         this.survival.dread
       );
+      const playerBiome = getBiomeAt(this.playerX, this.playerZ);
       const subFocus = computeSubterraneanFocusProfile(
-        getBiomeAt(this.playerX, this.playerZ),
+        playerBiome,
         this.indoorBlend,
         this.survival.lanternOn
       );
+      const lightningGrade = computeLightningAfterimageGrade(
+        this.lightning.flash,
+        this.indoorBlend,
+        playerBiome
+      );
       this.postProcessing.updateDynamic(
         motionBlur,
-        Math.min(1, combinedThreat + pulseAberration.threatPulseBoost + subFocus.vignetteDarken * 0.25),
-        thermalTint.warmthBoost
+        Math.min(
+          1,
+          combinedThreat +
+            pulseAberration.threatPulseBoost +
+            subFocus.vignetteDarken * 0.25 +
+            lightningGrade.coolDesaturate * 0.3
+        ),
+        Math.max(0, thermalTint.warmthBoost - lightningGrade.exposureLift * 0.2)
       );
     }
 
