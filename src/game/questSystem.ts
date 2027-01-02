@@ -1135,3 +1135,73 @@ export function computeExpeditionReadinessBanner(params: {
 
   return { score, readyForCaves, level, label, missingHint };
 }
+
+
+export interface ObjectiveCompassBearingProfile {
+  distanceMeters: number;
+  relativeBearingDeg: number;
+  isArrived: boolean;
+  directionLabel: string;
+}
+
+/**
+ * Pure, NaN-safe objective compass bearing evaluator for Ayyur's Arabic HUD compass.
+ * Computes distance and normalized relative angle [-180..180] from Ayyur's heading
+ * (yaw=0 facing -Z in Three.js) toward the active quest landmark.
+ */
+export function computeObjectiveCompassBearing(
+  playerXRaw: number,
+  playerZRaw: number,
+  playerYawRadRaw: number,
+  targetXRaw: number,
+  targetZRaw: number
+): ObjectiveCompassBearingProfile {
+  const px = Number.isFinite(playerXRaw) ? playerXRaw : 0;
+  const pz = Number.isFinite(playerZRaw) ? playerZRaw : 0;
+  const tx = Number.isFinite(targetXRaw) ? targetXRaw : 0;
+  const tz = Number.isFinite(targetZRaw) ? targetZRaw : 0;
+  const yaw = Number.isFinite(playerYawRadRaw) ? playerYawRadRaw : 0;
+
+  const dx = tx - px;
+  const dz = tz - pz;
+  const distanceMeters = Number(Math.hypot(dx, dz).toFixed(2));
+  const isArrived = distanceMeters <= 4.5;
+
+  if (isArrived) {
+    return {
+      distanceMeters,
+      relativeBearingDeg: 0,
+      isArrived: true,
+      directionLabel: 'وصلت إلى الموقع',
+    };
+  }
+
+  // Forward unit vector in Three.js when yaw = 0 is (0, -1), right is (+1, 0)
+  const fx = -Math.sin(yaw);
+  const fz = -Math.cos(yaw);
+  const rx = Math.cos(yaw);
+  const rz = -Math.sin(yaw);
+
+  const forwardDot = dx * fx + dz * fz;
+  const rightDot = dx * rx + dz * rz;
+  const relativeBearingDeg = Number(
+    ((Math.atan2(rightDot, forwardDot) * 180) / Math.PI).toFixed(2)
+  );
+
+  const absDeg = Math.abs(relativeBearingDeg);
+  const directionLabel =
+    absDeg <= 28
+      ? 'أمامك مباشرة'
+      : absDeg > 135
+        ? 'خلفك'
+        : relativeBearingDeg > 0
+          ? 'إلى يمينك'
+          : 'إلى يسارك';
+
+  return {
+    distanceMeters,
+    relativeBearingDeg,
+    isArrived: false,
+    directionLabel,
+  };
+}

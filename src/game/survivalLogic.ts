@@ -693,3 +693,58 @@ export function computeWindChillFactor(
 
   return { chillMultiplier, apparentDropC, severityLabel };
 }
+
+
+export interface CampfireWarmthRecoveryProfile {
+  warmthPerSec: number;
+  staminaBonusPerSec: number;
+  proximityFactor: number;
+  inWarmAura: boolean;
+  statusLabel: string;
+}
+
+/**
+ * Pure, NaN-safe hearth & trail-brazier recovery evaluator.
+ * Restores Ayyur's body warmth and stamina smoothly within 9m of a lit fire,
+ * while accounting for fierce alpine blizzard drafts.
+ */
+export function computeCampfireWarmthRecovery(
+  distToFireRaw: number,
+  fireLit: boolean,
+  blizzardIntensityRaw = 0
+): CampfireWarmthRecoveryProfile {
+  const dist = Number.isFinite(distToFireRaw) ? Math.max(0, distToFireRaw) : 999;
+  const blizzard = Number.isFinite(blizzardIntensityRaw)
+    ? Math.max(0, Math.min(1, blizzardIntensityRaw))
+    : 0;
+
+  if (!fireLit || dist > 9.0) {
+    return {
+      warmthPerSec: 0,
+      staminaBonusPerSec: 0,
+      proximityFactor: 0,
+      inWarmAura: false,
+      statusLabel: 'خارج نطاق الدفء',
+    };
+  }
+
+  const linear = Math.max(0, Math.min(1, 1 - dist / 9.0));
+  const proximityFactor = Number((linear * linear * 0.5 + linear * 0.5).toFixed(3));
+  const windPenalty = 1 - blizzard * 0.22;
+
+  const warmthPerSec = Number(
+    Math.max(0.4, Math.min(8.5, (0.8 + proximityFactor * 7.7) * windPenalty)).toFixed(3)
+  );
+  const staminaBonusPerSec = Number(
+    Math.max(0.5, Math.min(6.0, 0.6 + proximityFactor * 5.4)).toFixed(3)
+  );
+  const statusLabel = dist <= 3.5 ? 'دفء الموقد المشتعل' : 'وهج دافئ قريب';
+
+  return {
+    warmthPerSec,
+    staminaBonusPerSec,
+    proximityFactor,
+    inWarmAura: true,
+    statusLabel,
+  };
+}

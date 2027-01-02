@@ -1,7 +1,7 @@
 import { computeAdaptiveShadowProfile, computeDynamicResolutionScale } from './graphicsConfig';
 import { computeBossIntroFraming, computeCameraShakeEnvelope, computeCinematicDollyEase } from './cinematicDirector';
 import { computeAncientDialHarmonic, computeMirrorBeamAlignmentScore, computeTifinaghResonanceHint } from './puzzleLogic';
-import { computeExpeditionReadinessBanner, computeRegionalCompletionBadge, computeStoryClueCompletionRate } from './questSystem';
+import { computeExpeditionReadinessBanner, computeObjectiveCompassBearing, computeRegionalCompletionBadge, computeStoryClueCompletionRate } from './questSystem';
 import { computeCaveReverbMix, computeCreatureHeartbeatMix, computeEchoReverbWetness, computeWindChimeHarmony } from './soundEngine';
 import { computeAmbushStalkPace, computeLanternAvoidanceVector, computePackAlertPropagation, computeSoundDecoyDistraction } from './creatureAI';
 import { computeAuroraNightIntensity, computeInscriptionGlow, computeRuinsDustMoteDrift, computeWaterfallMistDensity } from './worldLandmarks';
@@ -60,6 +60,7 @@ import {
   createInitialSurvivalState,
   deserializeSavePayload,
   computeWindChillFactor,
+  computeCampfireWarmthRecovery,
   serializeSavePayload,
   computeAmuletWardBonus,
   computeFrostShiverIntensity,
@@ -4843,4 +4844,52 @@ test('computeFrostVignetteOverlay sanitizes NaN warmth and snow intensity safely
   const safe = computeFrostVignetteOverlay(Number.NaN, Number.POSITIVE_INFINITY, false);
   assert.equal(safe.active, false);
   assert.equal(safe.frostIntensity, 0);
+});
+
+test('computeObjectiveCompassBearing reports ahead, right, left, behind, and arrival cleanly', () => {
+  const ahead = computeObjectiveCompassBearing(0, 0, 0, 0, -30);
+  const right = computeObjectiveCompassBearing(0, 0, 0, 25, 0);
+  const left = computeObjectiveCompassBearing(0, 0, 0, -25, 0);
+  const behind = computeObjectiveCompassBearing(0, 0, 0, 0, 25);
+  const arrived = computeObjectiveCompassBearing(10, 10, 0, 12, 11);
+  assert.equal(ahead.directionLabel, 'أمامك مباشرة');
+  assert.equal(right.directionLabel, 'إلى يمينك');
+  assert.equal(left.directionLabel, 'إلى يسارك');
+  assert.equal(behind.directionLabel, 'خلفك');
+  assert.equal(arrived.isArrived, true);
+  assert.equal(arrived.directionLabel, 'وصلت إلى الموقع');
+});
+
+test('computeObjectiveCompassBearing sanitizes NaN coordinates and yaw safely', () => {
+  const safe = computeObjectiveCompassBearing(Number.NaN, Number.POSITIVE_INFINITY, Number.NaN, 10, -10);
+  assert.ok(Number.isFinite(safe.distanceMeters) && safe.distanceMeters >= 0);
+  assert.ok(safe.relativeBearingDeg >= -180 && safe.relativeBearingDeg <= 180);
+});
+
+test('computeCampfireWarmthRecovery restores warmth and stamina near lit hearths and stops when unlit or far', () => {
+  const unlit = computeCampfireWarmthRecovery(2.0, false, 0);
+  const far = computeCampfireWarmthRecovery(14.0, true, 0);
+  const close = computeCampfireWarmthRecovery(1.5, true, 0);
+  assert.equal(unlit.inWarmAura, false);
+  assert.equal(unlit.warmthPerSec, 0);
+  assert.equal(far.inWarmAura, false);
+  assert.equal(close.inWarmAura, true);
+  assert.ok(close.warmthPerSec > 5.0 && close.warmthPerSec <= 8.5);
+  assert.ok(close.staminaBonusPerSec > 3.5 && close.staminaBonusPerSec <= 6.0);
+  assert.equal(close.statusLabel, 'دفء الموقد المشتعل');
+});
+
+test('computeCampfireWarmthRecovery attenuates warmth recovery slightly during intense blizzards', () => {
+  const calm = computeCampfireWarmthRecovery(2.5, true, 0);
+  const blizzard = computeCampfireWarmthRecovery(2.5, true, 1.0);
+  assert.ok(blizzard.warmthPerSec < calm.warmthPerSec);
+  assert.ok(blizzard.warmthPerSec >= 0.4);
+});
+
+test('computeCampfireWarmthRecovery sanitizes NaN distance and blizzard intensity safely', () => {
+  const safeFar = computeCampfireWarmthRecovery(Number.NaN, true, Number.POSITIVE_INFINITY);
+  const safeNear = computeCampfireWarmthRecovery(2.0, true, Number.NaN);
+  assert.equal(safeFar.inWarmAura, false);
+  assert.equal(safeNear.inWarmAura, true);
+  assert.ok(Number.isFinite(safeNear.warmthPerSec) && safeNear.warmthPerSec > 0);
 });
