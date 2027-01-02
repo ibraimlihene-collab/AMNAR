@@ -1,3 +1,5 @@
+import { computeLanternPostBeaconRange } from './worldLandmarks';
+import { computeStalkerLineOfSightMemory } from './creatureAI';
 import { computeStaminaExhaustionRecovery } from './survivalLogic';
 import { computeStreamCrossingDepth } from './terrainMath';
 import { computeAdaptiveShadowProfile, computeDynamicResolutionScale, computeParticleBudgetScale } from './graphicsConfig';
@@ -5316,4 +5318,47 @@ test('computeStreamCrossingDepth sanitizes NaN distances and invalid widths safe
   assert.equal(safe.inStream, false);
   assert.equal(safe.depthMeters, 0);
   assert.equal(safe.wadeSpeedMult, 1.0);
+});
+
+test('computeLanternPostBeaconRange expands halo scatter in fog while shrinking direct sight distance', () => {
+  const clearNight = computeLanternPostBeaconRange(0.05, 0.9, true);
+  const denseFog = computeLanternPostBeaconRange(0.9, 0.9, true);
+  assert.equal(clearNight.isVisibleInFog, true);
+  assert.ok(clearNight.visibleRangeMeters > denseFog.visibleRangeMeters);
+  assert.ok(denseFog.haloRadiusMeters > clearNight.haloRadiusMeters && denseFog.haloRadiusMeters <= 6.2);
+  assert.ok(denseFog.glowStrength >= clearNight.glowStrength && denseFog.glowStrength <= 1.25);
+});
+
+test('computeLanternPostBeaconRange returns zero when unlit and sanitizes NaN safely', () => {
+  const unlit = computeLanternPostBeaconRange(0.5, 0.9, false);
+  const safe = computeLanternPostBeaconRange(Number.NaN, Number.POSITIVE_INFINITY, true);
+  assert.equal(unlit.isVisibleInFog, false);
+  assert.equal(unlit.visibleRangeMeters, 0);
+  assert.equal(safe.isVisibleInFog, true);
+  assert.ok(safe.visibleRangeMeters >= 18 && safe.visibleRangeMeters <= 85);
+});
+
+test('computeStalkerLineOfSightMemory stays locked in direct sight and decays to searching then lost', () => {
+  const locked = computeStalkerLineOfSightMemory(5, true, 0.5);
+  const searching = computeStalkerLineOfSightMemory(3, false, 0);
+  const lost = computeStalkerLineOfSightMemory(8, false, 0);
+  assert.equal(locked.state, 'locked');
+  assert.equal(locked.memoryConfidence, 1);
+  assert.equal(searching.state, 'searching');
+  assert.ok(searching.memoryConfidence > 0.2 && searching.remainingSearchSec > 0);
+  assert.equal(lost.state, 'lost');
+  assert.equal(lost.remainingSearchSec, 0);
+});
+
+test('computeStalkerLineOfSightMemory decays faster when Ayyur crouches in stealth', () => {
+  const standing = computeStalkerLineOfSightMemory(3.5, false, 0);
+  const crouching = computeStalkerLineOfSightMemory(3.5, false, 0.9);
+  assert.ok(crouching.memoryConfidence < standing.memoryConfidence);
+  assert.ok(crouching.remainingSearchSec < standing.remainingSearchSec);
+});
+
+test('computeStalkerLineOfSightMemory sanitizes NaN time and stealth values safely', () => {
+  const safe = computeStalkerLineOfSightMemory(Number.NaN, false, Number.POSITIVE_INFINITY);
+  assert.equal(safe.state, 'searching');
+  assert.equal(safe.memoryConfidence, 1);
 });

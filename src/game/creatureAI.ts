@@ -1155,3 +1155,50 @@ export function computeTerritoryPatrolSpeed(
     mode,
   };
 }
+
+
+export interface StalkerLineOfSightMemoryProfile {
+  memoryConfidence: number;
+  state: 'locked' | 'searching' | 'lost';
+  remainingSearchSec: number;
+}
+
+/**
+ * Pure, NaN-safe stalker line-of-sight memory decay evaluator.
+ * Drops last-known position confidence when Ayyur breaks sight behind Atlas boulders or cedar trunks,
+ * decaying faster when crouching in stealth with a dimmed lantern.
+ */
+export function computeStalkerLineOfSightMemory(
+  secondsOutOfSightRaw: number,
+  hasDirectSight: boolean,
+  playerStealthFactorRaw = 0
+): StalkerLineOfSightMemoryProfile {
+  if (hasDirectSight) {
+    return {
+      memoryConfidence: 1.0,
+      state: 'locked',
+      remainingSearchSec: 8.0,
+    };
+  }
+
+  const outSec = Number.isFinite(secondsOutOfSightRaw)
+    ? Math.max(0, secondsOutOfSightRaw)
+    : 0;
+  const stealth = Number.isFinite(playerStealthFactorRaw)
+    ? Math.max(0, Math.min(1, playerStealthFactorRaw))
+    : 0;
+
+  const decayRate = 0.125 * (1 + stealth * 0.85);
+  const memoryConfidence = Number(Math.max(0, Math.min(1, 1 - outSec * decayRate)).toFixed(3));
+  const state: 'searching' | 'lost' = memoryConfidence >= 0.2 ? 'searching' : 'lost';
+  const remainingSearchSec =
+    state === 'lost'
+      ? 0
+      : Number(Math.max(0, Math.min(8.0, ((memoryConfidence - 0.2) / decayRate))).toFixed(2));
+
+  return {
+    memoryConfidence,
+    state,
+    remainingSearchSec,
+  };
+}

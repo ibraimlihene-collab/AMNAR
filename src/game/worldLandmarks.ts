@@ -1058,3 +1058,51 @@ export function computeKasbahTorchSync(
     phaseLabel: 'نهار',
   };
 }
+
+
+export interface LanternPostBeaconRangeProfile {
+  visibleRangeMeters: number;
+  haloRadiusMeters: number;
+  glowStrength: number;
+  isVisibleInFog: boolean;
+}
+
+/**
+ * Pure, NaN-safe Kasbah trail lantern post beacon range & fog-scatter halo evaluator.
+ * Expands warm volumetric halo scatter in thick Middle Atlas mist while scaling clear sight range.
+ */
+export function computeLanternPostBeaconRange(
+  fogDensityRaw: number,
+  darknessRaw: number,
+  isLit = true
+): LanternPostBeaconRangeProfile {
+  if (!isLit) {
+    return {
+      visibleRangeMeters: 0,
+      haloRadiusMeters: 0,
+      glowStrength: 0,
+      isVisibleInFog: false,
+    };
+  }
+
+  const fog = Number.isFinite(fogDensityRaw) ? Math.max(0, Math.min(1, fogDensityRaw)) : 0;
+  const darkness = Number.isFinite(darknessRaw) ? Math.max(0, Math.min(1, darknessRaw)) : 0.5;
+
+  const baseRange = 54 + darkness * 31;
+  const visibleRangeMeters = Number(
+    Math.max(18, Math.min(85, baseRange * (1 - fog * 0.68))).toFixed(2)
+  );
+  const haloRadiusMeters = Number(
+    Math.max(1.6, Math.min(6.2, 1.8 + fog * 3.1 + darkness * 1.3)).toFixed(2)
+  );
+  const glowStrength = Number(
+    Math.max(0.25, Math.min(1.25, 0.35 + darkness * 0.65 + fog * 0.25)).toFixed(3)
+  );
+
+  return {
+    visibleRangeMeters,
+    haloRadiusMeters,
+    glowStrength,
+    isVisibleInFog: visibleRangeMeters >= 18,
+  };
+}
