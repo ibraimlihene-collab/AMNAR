@@ -453,3 +453,51 @@ export function computeBossIntroFraming(
     vignetteBoost,
   };
 }
+
+
+export interface SanctuaryArrivalPanProfile {
+  yawSweepDeg: number;
+  fovBoostDeg: number;
+  elevationLiftM: number;
+  letterboxAlpha: number;
+  active: boolean;
+}
+
+/**
+ * Pure, NaN-safe serene wide-angle discovery camera pan evaluator for Atlas sanctuaries.
+ * Lifts gently into a wide letterboxed panorama and returns smoothly to third-person gameplay.
+ */
+export function computeSanctuaryArrivalPan(
+  elapsedSecRaw: number,
+  durationSecRaw = 3.8
+): SanctuaryArrivalPanProfile {
+  const duration = Number.isFinite(durationSecRaw) && durationSecRaw > 0.2 ? durationSecRaw : 3.8;
+  const elapsed = Number.isFinite(elapsedSecRaw) ? Math.max(0, elapsedSecRaw) : 0;
+
+  if (elapsed <= 0 || elapsed >= duration) {
+    return {
+      yawSweepDeg: 0,
+      fovBoostDeg: 0,
+      elevationLiftM: 0,
+      letterboxAlpha: 0,
+      active: false,
+    };
+  }
+
+  const t = elapsed / duration;
+  const bell = Math.sin(t * Math.PI);
+  const smoothT = t * t * (3 - 2 * t);
+
+  const yawSweepDeg = Number((-14 + smoothT * 28).toFixed(2));
+  const fovBoostDeg = Number((bell * 6.5).toFixed(2));
+  const elevationLiftM = Number((bell * 1.35).toFixed(3));
+  const letterboxAlpha = Number(Math.min(0.72, bell * 0.85).toFixed(3));
+
+  return {
+    yawSweepDeg,
+    fovBoostDeg,
+    elevationLiftM,
+    letterboxAlpha,
+    active: true,
+  };
+}

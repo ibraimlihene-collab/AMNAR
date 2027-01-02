@@ -1845,3 +1845,52 @@ export function computeFrostRimRoughness(
     isFrosted,
   };
 }
+
+
+export interface WetMossEmissiveTintProfile {
+  saturationBoost: number;
+  sheenRoughness: number;
+  emissiveStrength: number;
+  tintHex: number;
+  active: boolean;
+}
+
+/**
+ * Pure, NaN-safe wet emerald moss saturation & nocturnal damp-sheen evaluator.
+ * Enriches moss-draped waterfall boulders and cedar roots during rainstorms and mist.
+ */
+export function computeWetMossEmissiveTint(
+  wetnessRaw: number,
+  mossCoverageRaw: number,
+  nightFactorRaw = 0
+): WetMossEmissiveTintProfile {
+  const wet = Number.isFinite(wetnessRaw) ? Math.max(0, Math.min(1, wetnessRaw)) : 0;
+  const moss = Number.isFinite(mossCoverageRaw) ? Math.max(0, Math.min(1, mossCoverageRaw)) : 0;
+  const night = Number.isFinite(nightFactorRaw) ? Math.max(0, Math.min(1, nightFactorRaw)) : 0;
+
+  if (moss < 0.15 || wet < 0.15) {
+    return {
+      saturationBoost: 0,
+      sheenRoughness: 0.9,
+      emissiveStrength: 0,
+      tintHex: 0x4a6b4e,
+      active: false,
+    };
+  }
+
+  const blend = moss * wet;
+  const saturationBoost = Number(Math.max(0, Math.min(0.45, blend * 0.45)).toFixed(3));
+  const sheenRoughness = Number(Math.max(0.34, Math.min(0.92, 0.88 - blend * 0.5)).toFixed(3));
+  const emissiveStrength = Number(
+    Math.max(0, Math.min(0.28, blend * (0.06 + night * 0.22))).toFixed(3)
+  );
+  const tintHex = night >= 0.55 ? 0x3a9464 : 0x2d7a4f;
+
+  return {
+    saturationBoost,
+    sheenRoughness,
+    emissiveStrength,
+    tintHex,
+    active: true,
+  };
+}

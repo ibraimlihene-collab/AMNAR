@@ -1,11 +1,11 @@
 import { computeAdaptiveShadowProfile, computeDynamicResolutionScale, computeParticleBudgetScale } from './graphicsConfig';
-import { computeBossIntroFraming, computeCameraShakeEnvelope, computeCinematicDollyEase } from './cinematicDirector';
+import { computeBossIntroFraming, computeCameraShakeEnvelope, computeCinematicDollyEase, computeSanctuaryArrivalPan } from './cinematicDirector';
 import { computeAncientDialHarmonic, computeMirrorBeamAlignmentScore, computeRuneSequenceHintProgress, computeTifinaghResonanceHint } from './puzzleLogic';
 import { computeExpeditionReadinessBanner, computeObjectiveCompassBearing, computeRegionalCompletionBadge, computeStoryClueCompletionRate } from './questSystem';
 import { computeBlizzardHowlPitch, computeCaveReverbMix, computeCreatureHeartbeatMix, computeEchoReverbWetness, computeWindChimeHarmony } from './soundEngine';
 import { computeAmbushStalkPace, computeLanternAvoidanceVector, computePackAlertPropagation, computeSoundDecoyDistraction, computeTerritoryPatrolSpeed } from './creatureAI';
 import { computeAuroraNightIntensity, computeInscriptionGlow, computeKasbahTorchSync, computeRuinsDustMoteDrift, computeWaterfallMistDensity } from './worldLandmarks';
-import { computeCaveBioluminescence, computeFrostRimRoughness, computeMossCoverageBlend, computeWetSurfaceRoughness } from './materials';
+import { computeCaveBioluminescence, computeFrostRimRoughness, computeMossCoverageBlend, computeWetMossEmissiveTint, computeWetSurfaceRoughness } from './materials';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -5075,4 +5075,49 @@ test('computeRuneSequenceHintProgress handles empty arrays and invalid entries s
   assert.equal(empty.isComplete, false);
   assert.equal(blank.matchedCount, 0);
   assert.equal(blank.hasMismatch, false);
+});
+
+test('computeWetMossEmissiveTint deepens saturation and lowers roughness on rain-soaked emerald moss', () => {
+  const dayWet = computeWetMossEmissiveTint(0.85, 0.9, 0.1);
+  const nightWet = computeWetMossEmissiveTint(0.85, 0.9, 0.9);
+  assert.equal(dayWet.active, true);
+  assert.ok(dayWet.saturationBoost > 0.25 && dayWet.saturationBoost <= 0.45);
+  assert.ok(dayWet.sheenRoughness < 0.65 && dayWet.sheenRoughness >= 0.34);
+  assert.ok(nightWet.emissiveStrength > dayWet.emissiveStrength && nightWet.emissiveStrength <= 0.28);
+  assert.equal(nightWet.tintHex, 0x3a9464);
+});
+
+test('computeWetMossEmissiveTint stays inactive on dry bare rock and sanitizes NaN safely', () => {
+  const dry = computeWetMossEmissiveTint(0.05, 0.8, 0.5);
+  const safe = computeWetMossEmissiveTint(Number.NaN, Number.POSITIVE_INFINITY, Number.NaN);
+  assert.equal(dry.active, false);
+  assert.equal(dry.saturationBoost, 0);
+  assert.equal(safe.active, false);
+});
+
+test('computeSanctuaryArrivalPan peaks wide-angle FOV and letterbox mid-pan and settles cleanly at completion', () => {
+  const start = computeSanctuaryArrivalPan(0, 4.0);
+  const mid = computeSanctuaryArrivalPan(2.0, 4.0);
+  const end = computeSanctuaryArrivalPan(4.0, 4.0);
+  assert.equal(start.active, false);
+  assert.equal(mid.active, true);
+  assert.ok(mid.fovBoostDeg > 5.5 && mid.fovBoostDeg <= 6.5);
+  assert.ok(mid.elevationLiftM > 1.1 && mid.elevationLiftM <= 1.35);
+  assert.ok(mid.letterboxAlpha > 0.6 && mid.letterboxAlpha <= 0.72);
+  assert.equal(end.active, false);
+  assert.equal(end.letterboxAlpha, 0);
+});
+
+test('computeSanctuaryArrivalPan sweeps yaw smoothly from left to right across the sanctuary vista', () => {
+  const early = computeSanctuaryArrivalPan(0.8, 4.0);
+  const late = computeSanctuaryArrivalPan(3.2, 4.0);
+  assert.ok(early.yawSweepDeg < 0);
+  assert.ok(late.yawSweepDeg > 0);
+  assert.ok(late.yawSweepDeg > early.yawSweepDeg);
+});
+
+test('computeSanctuaryArrivalPan sanitizes NaN elapsed time and invalid duration safely', () => {
+  const safe = computeSanctuaryArrivalPan(Number.NaN, -2);
+  assert.equal(safe.active, false);
+  assert.equal(safe.fovBoostDeg, 0);
 });
