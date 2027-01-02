@@ -703,3 +703,82 @@ export function computeAncientDialHarmonic(
     hintLabel,
   };
 }
+
+
+export interface RuneSequenceHintProfile {
+  matchedCount: number;
+  totalLength: number;
+  progressRatio: number;
+  isComplete: boolean;
+  hasMismatch: boolean;
+  chimePitchHz: number;
+  hintLabel: string;
+}
+
+/**
+ * Pure, NaN-safe Tifinagh rune sequence progress & harmonic chime evaluator for ancient seal doors.
+ * Tracks exact prefix matches, flags divergences cleanly, and raises audio chime pitch with each rune.
+ */
+export function computeRuneSequenceHintProgress(
+  enteredRunesRaw: readonly string[],
+  targetRunesRaw: readonly string[]
+): RuneSequenceHintProfile {
+  const target = Array.isArray(targetRunesRaw)
+    ? targetRunesRaw.filter((r): r is string => typeof r === 'string' && r.trim().length > 0).map((r) => r.trim())
+    : [];
+  const entered = Array.isArray(enteredRunesRaw)
+    ? enteredRunesRaw.filter((r): r is string => typeof r === 'string' && r.trim().length > 0).map((r) => r.trim())
+    : [];
+
+  const totalLength = target.length;
+  if (totalLength === 0) {
+    return {
+      matchedCount: 0,
+      totalLength: 0,
+      progressRatio: 0,
+      isComplete: false,
+      hasMismatch: false,
+      chimePitchHz: 260,
+      hintLabel: 'أدخل رموز تيفيناغ بالترتيب الصحيح',
+    };
+  }
+
+  let matchedCount = 0;
+  let hasMismatch = false;
+  const checkLen = Math.min(entered.length, totalLength);
+  for (let i = 0; i < checkLen; i++) {
+    if (entered[i] === target[i]) {
+      matchedCount += 1;
+    } else {
+      hasMismatch = true;
+      break;
+    }
+  }
+  if (!hasMismatch && entered.length > totalLength) {
+    hasMismatch = true;
+  }
+
+  const progressRatio = Number(Math.max(0, Math.min(1, matchedCount / totalLength)).toFixed(3));
+  const isComplete = !hasMismatch && matchedCount === totalLength;
+  const chimePitchHz = hasMismatch
+    ? 195
+    : Math.round(260 + progressRatio * 360);
+
+  const hintLabel = isComplete
+    ? 'اكتمل نقش تيفيناغ — انفتح الباب!'
+    : hasMismatch
+      ? 'رمز غير متطابق — أعد المحاولة'
+      : matchedCount > 0
+        ? 'توافق جزئي — واصل النقش'
+        : 'أدخل رموز تيفيناغ بالترتيب الصحيح';
+
+  return {
+    matchedCount,
+    totalLength,
+    progressRatio,
+    isComplete,
+    hasMismatch,
+    chimePitchHz,
+    hintLabel,
+  };
+}

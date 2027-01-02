@@ -760,3 +760,51 @@ export function computeMoonlightShadowShift(
     isMoonlit: arc > 0.04 && cloud < 0.95,
   };
 }
+
+
+export interface CampfireBounceFillProfile {
+  fillIntensity: number;
+  tintR: number;
+  tintG: number;
+  tintB: number;
+  active: boolean;
+}
+
+/**
+ * Pure, NaN-safe warm ground-bounce fill light evaluator around village hearths and cave torches.
+ * Approximates indirect amber bounce onto Ayyur's cloak and nearby stone masonry within 14m.
+ */
+export function computeCampfireBounceFill(
+  distToFireRaw: number,
+  fireIntensityRaw: number,
+  elapsedSecRaw = 0
+): CampfireBounceFillProfile {
+  const dist = Number.isFinite(distToFireRaw) ? Math.max(0, distToFireRaw) : 999;
+  const fire = Number.isFinite(fireIntensityRaw) ? Math.max(0, Math.min(2.0, fireIntensityRaw)) : 0;
+  const elapsed = Number.isFinite(elapsedSecRaw) ? elapsedSecRaw : 0;
+
+  if (fire <= 0.05 || dist >= 14.0) {
+    return {
+      fillIntensity: 0,
+      tintR: 1.0,
+      tintG: 0.56,
+      tintB: 0.22,
+      active: false,
+    };
+  }
+
+  const falloff = Math.pow(Math.max(0, 1 - dist / 14.0), 1.6);
+  const flicker = 0.92 + 0.08 * Math.sin(elapsed * 7.4) * Math.cos(elapsed * 3.1);
+  const fillIntensity = Number(
+    Math.max(0, Math.min(1.15, falloff * fire * 0.82 * flicker)).toFixed(3)
+  );
+  const warmthShift = Math.min(1, falloff * 0.7 + 0.3);
+
+  return {
+    fillIntensity,
+    tintR: 1.0,
+    tintG: Number((0.46 + warmthShift * 0.2).toFixed(3)),
+    tintB: Number((0.14 + warmthShift * 0.14).toFixed(3)),
+    active: fillIntensity > 0.01,
+  };
+}

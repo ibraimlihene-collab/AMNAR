@@ -1,6 +1,6 @@
 import { computeAdaptiveShadowProfile, computeDynamicResolutionScale, computeParticleBudgetScale } from './graphicsConfig';
 import { computeBossIntroFraming, computeCameraShakeEnvelope, computeCinematicDollyEase } from './cinematicDirector';
-import { computeAncientDialHarmonic, computeMirrorBeamAlignmentScore, computeTifinaghResonanceHint } from './puzzleLogic';
+import { computeAncientDialHarmonic, computeMirrorBeamAlignmentScore, computeRuneSequenceHintProgress, computeTifinaghResonanceHint } from './puzzleLogic';
 import { computeExpeditionReadinessBanner, computeObjectiveCompassBearing, computeRegionalCompletionBadge, computeStoryClueCompletionRate } from './questSystem';
 import { computeBlizzardHowlPitch, computeCaveReverbMix, computeCreatureHeartbeatMix, computeEchoReverbWetness, computeWindChimeHarmony } from './soundEngine';
 import { computeAmbushStalkPace, computeLanternAvoidanceVector, computePackAlertPropagation, computeSoundDecoyDistraction, computeTerritoryPatrolSpeed } from './creatureAI';
@@ -53,6 +53,7 @@ import {
   computeAlpenglowRimTint,
   computeBrazierFlickerColor,
   computeMoonlightShadowShift,
+  computeCampfireBounceFill,
 } from './dynamicLighting';
 import {
   applyCreatureDamage,
@@ -5026,4 +5027,52 @@ test('computeBreathVaporProfile sanitizes NaN temperature, stamina, and indoor b
   const safe = computeBreathVaporProfile(Number.NaN, Number.POSITIVE_INFINITY, Number.NaN);
   assert.equal(safe.active, false);
   assert.equal(safe.puffOpacity, 0);
+});
+
+test('computeCampfireBounceFill provides strong warm amber fill near hearths and fades to zero beyond 14m', () => {
+  const close = computeCampfireBounceFill(2.0, 1.2, 0.5);
+  const mid = computeCampfireBounceFill(8.0, 1.2, 0.5);
+  const far = computeCampfireBounceFill(16.0, 1.2, 0.5);
+  assert.equal(close.active, true);
+  assert.ok(close.fillIntensity > mid.fillIntensity && close.fillIntensity <= 1.15);
+  assert.ok(close.tintR > close.tintG && close.tintG > close.tintB);
+  assert.equal(far.active, false);
+  assert.equal(far.fillIntensity, 0);
+});
+
+test('computeCampfireBounceFill sanitizes NaN distance, intensity, and elapsed time safely', () => {
+  const safe = computeCampfireBounceFill(Number.NaN, Number.POSITIVE_INFINITY, Number.NaN);
+  assert.equal(safe.active, false);
+  assert.equal(safe.fillIntensity, 0);
+});
+
+test('computeRuneSequenceHintProgress tracks partial matches, completion, and ascending chime pitch', () => {
+  const target = ['ⵣ', 'ⴰ', 'ⵎ', 'ⵏ'];
+  const partial = computeRuneSequenceHintProgress(['ⵣ', 'ⴰ'], target);
+  const done = computeRuneSequenceHintProgress(['ⵣ', 'ⴰ', 'ⵎ', 'ⵏ'], target);
+  assert.equal(partial.matchedCount, 2);
+  assert.equal(partial.hasMismatch, false);
+  assert.equal(partial.isComplete, false);
+  assert.equal(done.isComplete, true);
+  assert.equal(done.progressRatio, 1);
+  assert.ok(done.chimePitchHz > partial.chimePitchHz);
+  assert.equal(done.hintLabel, 'اكتمل نقش تيفيناغ — انفتح الباب!');
+});
+
+test('computeRuneSequenceHintProgress flags mismatch cleanly when an entered rune diverges', () => {
+  const res = computeRuneSequenceHintProgress(['ⵣ', 'ⵔ'], ['ⵣ', 'ⴰ', 'ⵎ']);
+  assert.equal(res.hasMismatch, true);
+  assert.equal(res.isComplete, false);
+  assert.equal(res.matchedCount, 1);
+  assert.equal(res.chimePitchHz, 195);
+  assert.equal(res.hintLabel, 'رمز غير متطابق — أعد المحاولة');
+});
+
+test('computeRuneSequenceHintProgress handles empty arrays and invalid entries safely', () => {
+  const empty = computeRuneSequenceHintProgress([], []);
+  const blank = computeRuneSequenceHintProgress(['', '   '], ['ⵣ', 'ⴰ']);
+  assert.equal(empty.totalLength, 0);
+  assert.equal(empty.isComplete, false);
+  assert.equal(blank.matchedCount, 0);
+  assert.equal(blank.hasMismatch, false);
 });
