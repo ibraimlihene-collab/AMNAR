@@ -1324,3 +1324,59 @@ export function computeBlizzardHowlPitch(
     isMuffled,
   };
 }
+
+
+export interface WaterfallRoarAttenuationProfile {
+  roarGain: number;
+  rumbleGain: number;
+  lowpassHz: number;
+  isBehindCurtain: boolean;
+  audible: boolean;
+}
+
+/**
+ * Pure, NaN-safe spatial waterfall roar & behind-curtain grotto muffling evaluator.
+ * Shapes high-frequency spray rolloff across distance and drops cutoff sharply when Ayyur
+ * steps behind the falling water curtain into a hidden Atlas cavern.
+ */
+export function computeWaterfallRoarAttenuation(
+  distanceMetersRaw: number,
+  behindCurtain = false,
+  maxHearingRangeRaw = 55
+): WaterfallRoarAttenuationProfile {
+  const maxRange =
+    Number.isFinite(maxHearingRangeRaw) && maxHearingRangeRaw > 5 ? maxHearingRangeRaw : 55;
+  const dist = Number.isFinite(distanceMetersRaw) ? Math.max(0, distanceMetersRaw) : maxRange + 10;
+
+  if (dist >= maxRange) {
+    return {
+      roarGain: 0,
+      rumbleGain: 0,
+      lowpassHz: 420,
+      isBehindCurtain: false,
+      audible: false,
+    };
+  }
+
+  const prox = Math.max(0, Math.min(1, 1 - dist / maxRange));
+  const curve = Math.pow(prox, 1.45);
+  const isBehind = Boolean(behindCurtain && dist <= 12);
+
+  const roarGain = Number(
+    Math.max(0, Math.min(0.92, curve * (isBehind ? 0.68 : 0.92))).toFixed(3)
+  );
+  const rumbleGain = Number(
+    Math.max(0, Math.min(0.75, Math.pow(prox, 1.15) * (isBehind ? 0.75 : 0.56))).toFixed(3)
+  );
+  const lowpassHz = isBehind
+    ? Math.round(Math.max(380, Math.min(950, 440 + prox * 460)))
+    : Math.round(Math.max(520, Math.min(6200, 620 + curve * 5580)));
+
+  return {
+    roarGain,
+    rumbleGain,
+    lowpassHz,
+    isBehindCurtain: isBehind,
+    audible: roarGain > 0.01,
+  };
+}

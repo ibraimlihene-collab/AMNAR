@@ -1,8 +1,8 @@
 import { computeAdaptiveShadowProfile, computeDynamicResolutionScale, computeParticleBudgetScale } from './graphicsConfig';
 import { computeBossIntroFraming, computeCameraShakeEnvelope, computeCinematicDollyEase, computeSanctuaryArrivalPan } from './cinematicDirector';
 import { computeAncientDialHarmonic, computeMirrorBeamAlignmentScore, computeRuneSequenceHintProgress, computeTifinaghResonanceHint } from './puzzleLogic';
-import { computeExpeditionReadinessBanner, computeObjectiveCompassBearing, computeRegionalCompletionBadge, computeStoryClueCompletionRate } from './questSystem';
-import { computeBlizzardHowlPitch, computeCaveReverbMix, computeCreatureHeartbeatMix, computeEchoReverbWetness, computeWindChimeHarmony } from './soundEngine';
+import { computeBiomeDiscoveryReward, computeExpeditionReadinessBanner, computeObjectiveCompassBearing, computeRegionalCompletionBadge, computeStoryClueCompletionRate } from './questSystem';
+import { computeBlizzardHowlPitch, computeCaveReverbMix, computeCreatureHeartbeatMix, computeEchoReverbWetness, computeWaterfallRoarAttenuation, computeWindChimeHarmony } from './soundEngine';
 import { computeAmbushStalkPace, computeLanternAvoidanceVector, computePackAlertPropagation, computeSoundDecoyDistraction, computeTerritoryPatrolSpeed } from './creatureAI';
 import { computeAuroraNightIntensity, computeInscriptionGlow, computeKasbahTorchSync, computeRuinsDustMoteDrift, computeWaterfallMistDensity } from './worldLandmarks';
 import { computeCaveBioluminescence, computeFrostRimRoughness, computeMossCoverageBlend, computeWetMossEmissiveTint, computeWetSurfaceRoughness } from './materials';
@@ -5211,4 +5211,59 @@ test('computeDreadHeartbeatVignette sanitizes NaN dread and elapsed time safely'
   assert.equal(safe.active, false);
   assert.equal(safe.vignetteAlpha, 0);
   assert.equal(safe.beatBpm, 62);
+});
+
+test('computeWaterfallRoarAttenuation attenuates gain with distance and drops lowpass behind waterfall curtain', () => {
+  const close = computeWaterfallRoarAttenuation(4, false, 55);
+  const mid = computeWaterfallRoarAttenuation(28, false, 55);
+  const behind = computeWaterfallRoarAttenuation(4, true, 55);
+  assert.equal(close.audible, true);
+  assert.ok(close.roarGain > mid.roarGain && close.roarGain <= 0.92);
+  assert.equal(behind.isBehindCurtain, true);
+  assert.ok(behind.lowpassHz < close.lowpassHz && behind.lowpassHz <= 950);
+  assert.ok(behind.rumbleGain > close.rumbleGain);
+});
+
+test('computeWaterfallRoarAttenuation returns silent beyond hearing range and sanitizes NaN safely', () => {
+  const far = computeWaterfallRoarAttenuation(80, false, 55);
+  const safe = computeWaterfallRoarAttenuation(Number.NaN, true, -10);
+  assert.equal(far.audible, false);
+  assert.equal(far.roarGain, 0);
+  assert.equal(safe.audible, false);
+  assert.equal(safe.roarGain, 0);
+});
+
+test('computeBiomeDiscoveryReward awards XP and Arabic discovery banner on first entry into a biome', () => {
+  const res = computeBiomeDiscoveryReward('cedar_forest', ['village']);
+  assert.equal(res.isNewDiscovery, true);
+  assert.equal(res.xpBonus, 150);
+  assert.equal(res.discoveredCount, 2);
+  assert.equal(res.totalBiomes, 7);
+  assert.equal(res.isAllExplored, false);
+  assert.ok(res.bannerTitle.includes('غابة الأرز المظلمة'));
+});
+
+test('computeBiomeDiscoveryReward returns zero XP on revisit and awards completion bonus at 7/7 biomes', () => {
+  const revisit = computeBiomeDiscoveryReward('village', ['village', 'cedar_forest']);
+  const finalBiome = computeBiomeDiscoveryReward('ancient_city', [
+    'village',
+    'cedar_forest',
+    'fog_region',
+    'ancient_ruins',
+    'snow_mountains',
+    'underground_caves',
+  ]);
+  assert.equal(revisit.isNewDiscovery, false);
+  assert.equal(revisit.xpBonus, 0);
+  assert.equal(finalBiome.isAllExplored, true);
+  assert.equal(finalBiome.explorationPct, 100);
+  assert.equal(finalBiome.xpBonus, 550);
+  assert.ok(finalBiome.bannerTitle.includes('جميع أقاليم الأطلس السبعة'));
+});
+
+test('computeBiomeDiscoveryReward ignores duplicate or unknown biome IDs safely', () => {
+  const unknown = computeBiomeDiscoveryReward('mars_crater', ['village', 'village', 'unknown_zone']);
+  assert.equal(unknown.isNewDiscovery, false);
+  assert.equal(unknown.discoveredCount, 1);
+  assert.equal(unknown.xpBonus, 0);
 });

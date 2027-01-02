@@ -1205,3 +1205,82 @@ export function computeObjectiveCompassBearing(
     directionLabel,
   };
 }
+
+
+export interface BiomeDiscoveryRewardProfile {
+  isNewDiscovery: boolean;
+  xpBonus: number;
+  discoveredCount: number;
+  totalBiomes: number;
+  explorationPct: number;
+  isAllExplored: boolean;
+  bannerTitle: string;
+}
+
+const KNOWN_BIOME_LABELS: Record<string, { label: string; xp: number }> = {
+  village: { label: 'قرية أيت أمانار', xp: 150 },
+  cedar_forest: { label: 'غابة الأرز المظلمة', xp: 150 },
+  fog_region: { label: 'إقليم الضباب الصامت', xp: 150 },
+  ancient_ruins: { label: 'أطلال الأطلس العتيقة', xp: 150 },
+  snow_mountains: { label: 'قمم الثلج العاتية', xp: 150 },
+  underground_caves: { label: 'كهوف إفري ن تيلاس', xp: 250 },
+  ancient_city: { label: 'المدينة الجوفية المنسية', xp: 250 },
+};
+
+/**
+ * Pure, NaN-safe first-entry biome discovery reward & exploration progress evaluator.
+ * Deduplicates visited regions across AMANAR's 7 biomes and awards a mastery bonus at 7/7.
+ */
+export function computeBiomeDiscoveryReward(
+  biomeId: string,
+  discoveredBiomesRaw: readonly string[]
+): BiomeDiscoveryRewardProfile {
+  const totalBiomes = Object.keys(KNOWN_BIOME_LABELS).length;
+  const visited = new Set<string>();
+  if (Array.isArray(discoveredBiomesRaw)) {
+    for (const id of discoveredBiomesRaw) {
+      if (typeof id === 'string' && id in KNOWN_BIOME_LABELS) {
+        visited.add(id);
+      }
+    }
+  }
+
+  const meta = typeof biomeId === 'string' ? KNOWN_BIOME_LABELS[biomeId] : undefined;
+  if (!meta) {
+    const count = visited.size;
+    return {
+      isNewDiscovery: false,
+      xpBonus: 0,
+      discoveredCount: count,
+      totalBiomes,
+      explorationPct: Math.round((count / totalBiomes) * 100),
+      isAllExplored: count === totalBiomes,
+      bannerTitle: '',
+    };
+  }
+
+  const isNewDiscovery = !visited.has(biomeId);
+  if (isNewDiscovery) {
+    visited.add(biomeId);
+  }
+  const discoveredCount = visited.size;
+  const isAllExplored = discoveredCount === totalBiomes;
+  const explorationPct = Math.round((discoveredCount / totalBiomes) * 100);
+  const xpBonus = isNewDiscovery ? meta.xp + (isAllExplored ? 300 : 0) : 0;
+
+  const bannerTitle = !isNewDiscovery
+    ? ''
+    : isAllExplored
+      ? `استكشفت جميع أقاليم الأطلس السبعة! (+${xpBonus} خبرة)`
+      : `اكتشفت ${meta.label} (+${xpBonus} خبرة)`;
+
+  return {
+    isNewDiscovery,
+    xpBonus,
+    discoveredCount,
+    totalBiomes,
+    explorationPct,
+    isAllExplored,
+    bannerTitle,
+  };
+}
